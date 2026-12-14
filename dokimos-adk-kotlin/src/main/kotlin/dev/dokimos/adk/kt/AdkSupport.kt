@@ -22,6 +22,8 @@ import com.google.adk.kt.types.Part
 import com.google.adk.kt.types.Role
 import com.google.adk.kt.types.Schema
 import com.google.adk.kt.types.UsageMetadata
+import com.google.adk.kt.workflow.Node
+import com.google.adk.kt.workflow.Workflow
 import dev.dokimos.core.AsyncTask
 import dev.dokimos.core.CallMetrics
 import dev.dokimos.core.Example
@@ -52,11 +54,11 @@ import java.util.concurrent.atomic.AtomicReference
  * Utilities and adapters for integrating Dokimos with Google Agent Development Kit (ADK) for Kotlin
  * (`com.google.adk.kt`).
  *
- * Bridges ADK Kotlin types ([Model], [BaseAgent], [LlmAgent], [Runner], [Session], [Event],
- * [BaseTool], [FunctionDeclaration], [Schema], [UsageMetadata], and [GroundingMetadata]) into
- * Dokimos evaluation primitives ([JudgeLM], [Task], [AsyncTask], [MeasuredTask], [CallMetrics],
- * [AgentTrace], [ToolCall], [ToolDefinition], [ConversationTrajectory], and
- * [ConversationalApplication]).
+ * Bridges ADK Kotlin types ([Model], [Node], [Workflow], [BaseAgent], [LlmAgent], [Runner],
+ * [Session], [Event], [BaseTool], [FunctionDeclaration], [Schema], [UsageMetadata], and
+ * [GroundingMetadata]) into Dokimos evaluation primitives ([JudgeLM], [Task], [AsyncTask],
+ * [MeasuredTask], [CallMetrics], [AgentTrace], [ToolCall], [ToolDefinition],
+ * [ConversationTrajectory], and [ConversationalApplication]).
  */
 object AdkSupport {
 
@@ -79,6 +81,7 @@ object AdkSupport {
     const val TASKS_KEY: String = "tasks"
 
     private const val DEFAULT_USER_ID: String = "dokimos-eval-user"
+    private const val DEFAULT_APP_NAME: String = "dokimos_eval"
     private val DEFAULT_ASYNC_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val MAPPER = ObjectMapper()
     private val ERROR_KEYS = setOf("error", "errorMessage", "error_message", "exception")
@@ -138,13 +141,13 @@ object AdkSupport {
     }
 
     /**
-     * Adapts an ADK Kotlin [BaseAgent] into a Dokimos [JudgeLM] using an [InMemoryRunner].
+     * Adapts an ADK Kotlin [Node] (such as a [BaseAgent] or [Workflow]) into a Dokimos [JudgeLM].
      *
-     * @param agent the ADK [BaseAgent] to use as a judge
-     * @return a [JudgeLM] backed by the agent
+     * @param node the ADK [Node] or [BaseAgent] to use as a judge
+     * @return a [JudgeLM] backed by the node
      */
     @JvmStatic
-    fun asJudge(agent: BaseAgent): JudgeLM = asJudge(InMemoryRunner(agent = agent))
+    fun asJudge(node: Node): JudgeLM = asJudge(runnerFor(node))
 
     // ==================== Synchronous Tasks ====================
 
@@ -180,17 +183,17 @@ object AdkSupport {
         }
 
     /**
-     * Creates a synchronous [Task] from an ADK [BaseAgent] that captures only the final text
-     * response.
+     * Creates a synchronous [Task] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures only the final text response.
      *
-     * @param agent the ADK [BaseAgent] under test
+     * @param node the ADK [Node] or [BaseAgent] under test
      * @param inputKey the example input key (defaults to [INPUT_KEY])
      * @param outputKey the output map key (defaults to [OUTPUT_KEY])
      * @return a [Task] returning `mapOf(outputKey to text)`
      */
     @JvmStatic
-    fun simpleTask(agent: BaseAgent, inputKey: String = INPUT_KEY, outputKey: String = OUTPUT_KEY): Task =
-        simpleTask(InMemoryRunner(agent = agent), inputKey, outputKey)
+    fun simpleTask(node: Node, inputKey: String = INPUT_KEY, outputKey: String = OUTPUT_KEY): Task =
+        simpleTask(runnerFor(node), inputKey, outputKey)
 
     /**
      * Creates a synchronous [Task] from an ADK [Runner] that captures the full agent execution
@@ -215,10 +218,10 @@ object AdkSupport {
     }
 
     /**
-     * Creates a synchronous [Task] from an ADK [BaseAgent] that captures the full agent execution
-     * trace (`output`, `toolCalls`, and `reasoningSteps`).
+     * Creates a synchronous [Task] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures the full agent execution trace (`output`, `toolCalls`, and `reasoningSteps`).
      *
-     * @param agent the ADK [BaseAgent] under test
+     * @param node the ADK [Node] or [BaseAgent] under test
      * @param inputKey the example input key (defaults to [INPUT_KEY])
      * @param outputKey the final response output key (defaults to [OUTPUT_KEY])
      * @param toolCallsKey the tool calls output key (defaults to [TOOL_CALLS_KEY])
@@ -226,11 +229,11 @@ object AdkSupport {
      */
     @JvmStatic
     fun agentTask(
-        agent: BaseAgent,
+        node: Node,
         inputKey: String = INPUT_KEY,
         outputKey: String = OUTPUT_KEY,
         toolCallsKey: String = TOOL_CALLS_KEY,
-    ): Task = agentTask(InMemoryRunner(agent = agent), inputKey, outputKey, toolCallsKey)
+    ): Task = agentTask(runnerFor(node), inputKey, outputKey, toolCallsKey)
 
     // ==================== RAG Tasks ====================
 
@@ -260,10 +263,11 @@ object AdkSupport {
     }
 
     /**
-     * Creates a synchronous RAG [Task] from an ADK [BaseAgent] that captures the agent trace plus
-     * retrieved context strings under [contextKey] for Dokimos RAG evaluators.
+     * Creates a synchronous RAG [Task] from an ADK [Node] (such as a [BaseAgent] or [Workflow])
+     * that captures the agent trace plus retrieved context strings under [contextKey] for Dokimos
+     * RAG evaluators.
      *
-     * @param agent the ADK [BaseAgent] under test
+     * @param node the ADK [Node] or [BaseAgent] under test
      * @param inputKey the example input key (defaults to [INPUT_KEY])
      * @param outputKey the final response output key (defaults to [OUTPUT_KEY])
      * @param contextKey the retrieved contexts output key (defaults to [CONTEXT_KEY])
@@ -273,12 +277,12 @@ object AdkSupport {
      */
     @JvmStatic
     fun ragTask(
-        agent: BaseAgent,
+        node: Node,
         inputKey: String = INPUT_KEY,
         outputKey: String = OUTPUT_KEY,
         contextKey: String = CONTEXT_KEY,
         retrievalToolNames: List<String> = emptyList(),
-    ): Task = ragTask(InMemoryRunner(agent = agent), inputKey, outputKey, contextKey, retrievalToolNames)
+    ): Task = ragTask(runnerFor(node), inputKey, outputKey, contextKey, retrievalToolNames)
 
     // ==================== Asynchronous Tasks ====================
 
@@ -341,25 +345,25 @@ object AdkSupport {
             val start = System.nanoTime()
             val events = runRunnerSuspend(runner, input)
             val latencyMs = maxOf(0L, (System.nanoTime() - start) / 1_000_000L)
-            val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner.agent) else null
+            val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner) else null
             val metrics = toCallMetrics(events, latencyMs, effectiveModelId, priceTable)
             TaskResult(mapOf(outputKey to extractFinalResponseText(events)), metrics)
         }
     }
 
     /**
-     * Creates an [AsyncTask] from an ADK [BaseAgent] that captures the final text response and
-     * [CallMetrics].
+     * Creates an [AsyncTask] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures the final text response and [CallMetrics].
      */
     @JvmStatic
     fun asyncTask(
-        agent: BaseAgent,
+        node: Node,
         modelId: String? = null,
         priceTable: PriceTable? = null,
         inputKey: String = INPUT_KEY,
         outputKey: String = OUTPUT_KEY,
         scope: CoroutineScope = DEFAULT_ASYNC_SCOPE,
-    ): AsyncTask = asyncTask(InMemoryRunner(agent = agent), modelId, priceTable, inputKey, outputKey, scope)
+    ): AsyncTask = asyncTask(runnerFor(node), modelId, priceTable, inputKey, outputKey, scope)
 
     /**
      * Creates an [AsyncTask] from an ADK [Runner] that captures the full agent execution trace
@@ -381,27 +385,26 @@ object AdkSupport {
             val events = runRunnerSuspend(runner, input)
             val latencyMs = maxOf(0L, (System.nanoTime() - start) / 1_000_000L)
             val trace = toAgentTrace(events)
-            val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner.agent) else null
+            val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner) else null
             val metrics = toCallMetrics(events, latencyMs, effectiveModelId, priceTable)
             TaskResult(traceToOutputMap(trace, outputKey, toolCallsKey), metrics)
         }
     }
 
     /**
-     * Creates an [AsyncTask] from an ADK [BaseAgent] that captures the full agent execution trace
-     * and [CallMetrics].
+     * Creates an [AsyncTask] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures the full agent execution trace and [CallMetrics].
      */
     @JvmStatic
     fun asyncAgentTask(
-        agent: BaseAgent,
+        node: Node,
         modelId: String? = null,
         priceTable: PriceTable? = null,
         inputKey: String = INPUT_KEY,
         outputKey: String = OUTPUT_KEY,
         toolCallsKey: String = TOOL_CALLS_KEY,
         scope: CoroutineScope = DEFAULT_ASYNC_SCOPE,
-    ): AsyncTask =
-        asyncAgentTask(InMemoryRunner(agent = agent), modelId, priceTable, inputKey, outputKey, toolCallsKey, scope)
+    ): AsyncTask = asyncAgentTask(runnerFor(node), modelId, priceTable, inputKey, outputKey, toolCallsKey, scope)
 
     /**
      * Creates an [AsyncTask] from an ADK [Runner] that captures the agent trace, retrieved
@@ -423,19 +426,19 @@ object AdkSupport {
             val start = System.nanoTime()
             val events = runRunnerSuspend(runner, input)
             val latencyMs = maxOf(0L, (System.nanoTime() - start) / 1_000_000L)
-            val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner.agent) else null
+            val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner) else null
             val metrics = toCallMetrics(events, latencyMs, effectiveModelId, priceTable)
             TaskResult(eventsToRagOutputMap(events, outputKey, contextKey, retrievalToolNames), metrics)
         }
     }
 
     /**
-     * Creates an [AsyncTask] from an ADK [BaseAgent] that captures the agent trace, retrieved
-     * context strings under [contextKey], and [CallMetrics].
+     * Creates an [AsyncTask] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures the agent trace, retrieved context strings under [contextKey], and [CallMetrics].
      */
     @JvmStatic
     fun asyncRagTask(
-        agent: BaseAgent,
+        node: Node,
         modelId: String? = null,
         priceTable: PriceTable? = null,
         inputKey: String = INPUT_KEY,
@@ -444,7 +447,7 @@ object AdkSupport {
         retrievalToolNames: List<String> = emptyList(),
         scope: CoroutineScope = DEFAULT_ASYNC_SCOPE,
     ): AsyncTask = asyncRagTask(
-        InMemoryRunner(agent = agent),
+        runnerFor(node),
         modelId,
         priceTable,
         inputKey,
@@ -558,23 +561,24 @@ object AdkSupport {
         val start = System.nanoTime()
         val events = runBlocking { runRunnerSuspend(runner, input) }
         val latencyMs = maxOf(0L, (System.nanoTime() - start) / 1_000_000L)
-        val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner.agent) else null
+        val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner) else null
         val metrics = toCallMetrics(events, latencyMs, effectiveModelId, priceTable)
         TaskResult(mapOf(outputKey to extractFinalResponseText(events)), metrics)
     }
 
     /**
-     * Creates a [MeasuredTask] from an ADK [BaseAgent], capturing the final text response along
-     * with aggregated token counts, latency, and optional USD cost.
+     * Creates a [MeasuredTask] from an ADK [Node] (such as a [BaseAgent] or [Workflow]),
+     * capturing the final text response along with aggregated token counts, latency, and optional
+     * USD cost.
      */
     @JvmStatic
     fun measuredTask(
-        agent: BaseAgent,
+        node: Node,
         modelId: String? = null,
         priceTable: PriceTable? = null,
         inputKey: String = INPUT_KEY,
         outputKey: String = OUTPUT_KEY,
-    ): MeasuredTask = measuredTask(InMemoryRunner(agent = agent), modelId, priceTable, inputKey, outputKey)
+    ): MeasuredTask = measuredTask(runnerFor(node), modelId, priceTable, inputKey, outputKey)
 
     /**
      * Creates a [MeasuredTask] from an ADK [Runner] that captures both the full agent trace
@@ -594,25 +598,24 @@ object AdkSupport {
         val events = runBlocking { runRunnerSuspend(runner, input) }
         val latencyMs = maxOf(0L, (System.nanoTime() - start) / 1_000_000L)
         val trace = toAgentTrace(events)
-        val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner.agent) else null
+        val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner) else null
         val metrics = toCallMetrics(events, latencyMs, effectiveModelId, priceTable)
         TaskResult(traceToOutputMap(trace, outputKey, toolCallsKey), metrics)
     }
 
     /**
-     * Creates a [MeasuredTask] from an ADK [BaseAgent] that captures both the full agent trace and
-     * [CallMetrics].
+     * Creates a [MeasuredTask] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures both the full agent trace and [CallMetrics].
      */
     @JvmStatic
     fun measuredAgentTask(
-        agent: BaseAgent,
+        node: Node,
         modelId: String? = null,
         priceTable: PriceTable? = null,
         inputKey: String = INPUT_KEY,
         outputKey: String = OUTPUT_KEY,
         toolCallsKey: String = TOOL_CALLS_KEY,
-    ): MeasuredTask =
-        measuredAgentTask(InMemoryRunner(agent = agent), modelId, priceTable, inputKey, outputKey, toolCallsKey)
+    ): MeasuredTask = measuredAgentTask(runnerFor(node), modelId, priceTable, inputKey, outputKey, toolCallsKey)
 
     /**
      * Creates a [MeasuredTask] from an ADK [Runner] that captures the agent trace, retrieved RAG
@@ -632,18 +635,18 @@ object AdkSupport {
         val start = System.nanoTime()
         val events = runBlocking { runRunnerSuspend(runner, input) }
         val latencyMs = maxOf(0L, (System.nanoTime() - start) / 1_000_000L)
-        val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner.agent) else null
+        val effectiveModelId = modelId ?: if (priceTable != null) resolveModelId(runner) else null
         val metrics = toCallMetrics(events, latencyMs, effectiveModelId, priceTable)
         TaskResult(eventsToRagOutputMap(events, outputKey, contextKey, retrievalToolNames), metrics)
     }
 
     /**
-     * Creates a [MeasuredTask] from an ADK [BaseAgent] that captures the agent trace, retrieved RAG
-     * contexts under [contextKey], and [CallMetrics].
+     * Creates a [MeasuredTask] from an ADK [Node] (such as a [BaseAgent] or [Workflow]) that
+     * captures the agent trace, retrieved RAG contexts under [contextKey], and [CallMetrics].
      */
     @JvmStatic
     fun measuredRagTask(
-        agent: BaseAgent,
+        node: Node,
         modelId: String? = null,
         priceTable: PriceTable? = null,
         inputKey: String = INPUT_KEY,
@@ -651,7 +654,7 @@ object AdkSupport {
         contextKey: String = CONTEXT_KEY,
         retrievalToolNames: List<String> = emptyList(),
     ): MeasuredTask = measuredRagTask(
-        InMemoryRunner(agent = agent),
+        runnerFor(node),
         modelId,
         priceTable,
         inputKey,
@@ -663,11 +666,11 @@ object AdkSupport {
     // ==================== AgentTrace & Tool Extraction ====================
 
     /**
-     * Runs an ADK [BaseAgent] with the given [input] using an [InMemoryRunner] and captures the
-     * resulting [AgentTrace].
+     * Runs an ADK [Node] (such as a [BaseAgent] or [Workflow]) with the given [input] and captures
+     * the resulting [AgentTrace].
      */
     @JvmStatic
-    fun toAgentTrace(agent: BaseAgent, input: String): AgentTrace = toAgentTrace(InMemoryRunner(agent = agent), input)
+    fun toAgentTrace(node: Node, input: String): AgentTrace = toAgentTrace(runnerFor(node), input)
 
     /**
      * Runs an ADK [Runner] with the given [input] in a fresh session and captures the resulting
@@ -702,6 +705,9 @@ object AdkSupport {
         if (events.isEmpty()) return emptyList()
 
         val cleanEvents = nonPartialEvents(events)
+        val usedResponse = Array(cleanEvents.size) { idx ->
+            BooleanArray(cleanEvents[idx].functionResponses().size)
+        }
         val result = ArrayList<ToolCall>()
 
         for (i in cleanEvents.indices) {
@@ -709,38 +715,45 @@ object AdkSupport {
             val calls = event.functionCalls()
             if (calls.isEmpty()) continue
 
-            val turnResponses = ArrayList<FunctionResponse>()
-            turnResponses.addAll(event.functionResponses())
-            for (j in i + 1 until cleanEvents.size) {
-                val next = cleanEvents[j]
-                if (next.functionCalls().isNotEmpty()) {
-                    break
-                }
-                turnResponses.addAll(next.functionResponses())
-            }
-
-            val used = BooleanArray(turnResponses.size)
             for (fc in calls) {
+                if (fc.name.isBlank()) continue
                 val fcId = fc.id
                 var matched: FunctionResponse? = null
+
+                // 1. Match by non-empty call ID across subsequent events (handles parallel branches)
                 if (!fcId.isNullOrBlank()) {
-                    for (r in turnResponses.indices) {
-                        if (!used[r] && fcId == turnResponses[r].id) {
-                            matched = turnResponses[r]
-                            used[r] = true
-                            break
+                    for (j in i until cleanEvents.size) {
+                        val responses = cleanEvents[j].functionResponses()
+                        for (r in responses.indices) {
+                            if (!usedResponse[j][r] && fcId == responses[r].id) {
+                                matched = responses[r]
+                                usedResponse[j][r] = true
+                                break
+                            }
                         }
+                        if (matched != null) break
                     }
                 }
-                if (matched == null && fc.name.isNotBlank()) {
-                    for (r in turnResponses.indices) {
-                        if (!used[r] && fc.name == turnResponses[r].name) {
-                            matched = turnResponses[r]
-                            used[r] = true
+
+                // 2. Fallback: match by tool name within the same execution stream
+                if (matched == null) {
+                    for (j in i until cleanEvents.size) {
+                        val next = cleanEvents[j]
+                        if (j > i && next.functionCalls().isNotEmpty() && sameExecutionStream(event, next)) {
                             break
                         }
+                        val responses = next.functionResponses()
+                        for (r in responses.indices) {
+                            if (!usedResponse[j][r] && fc.name == responses[r].name) {
+                                matched = responses[r]
+                                usedResponse[j][r] = true
+                                break
+                            }
+                        }
+                        if (matched != null) break
                     }
                 }
+
                 val toolCall = toToolCall(fc, matched)
                 val meta = LinkedHashMap<String, Any>(toolCall.metadata())
                 if (event.author.isNotBlank()) {
@@ -797,12 +810,13 @@ object AdkSupport {
     // ==================== Tool Definitions & Schema Conversion ====================
 
     /**
-     * Extracts [ToolDefinition]s from an ADK [BaseAgent], including tools from its sub-agents.
+     * Extracts [ToolDefinition]s from an ADK [Node], including tools from sub-agents and
+     * [Workflow] nodes.
      */
     @JvmStatic
-    fun toToolDefinitions(agent: BaseAgent): List<ToolDefinition> {
+    fun toToolDefinitions(node: Node): List<ToolDefinition> {
         val tools = ArrayList<BaseTool>()
-        collectAgentTools(agent, tools, Collections.newSetFromMap(IdentityHashMap()))
+        collectAgentTools(node, tools, Collections.newSetFromMap(IdentityHashMap()))
         return toToolDefinitions(tools)
     }
 
@@ -1045,12 +1059,11 @@ object AdkSupport {
     }
 
     /**
-     * Adapts an ADK [BaseAgent] as a stateful Dokimos [ConversationalApplication] suitable for use
-     * with `ConversationSimulator`.
+     * Adapts an ADK [Node] (such as a [BaseAgent] or [Workflow]) as a stateful Dokimos
+     * [ConversationalApplication] suitable for use with `ConversationSimulator`.
      */
     @JvmStatic
-    fun asConversationalApp(agent: BaseAgent): ConversationalApplication =
-        asConversationalApp(InMemoryRunner(agent = agent))
+    fun asConversationalApp(node: Node): ConversationalApplication = asConversationalApp(runnerFor(node))
 
     /**
      * Adapts an ADK [Runner] as a stateful Dokimos [ConversationalApplication] suitable for use
@@ -1242,7 +1255,50 @@ object AdkSupport {
         }
     }
 
+    private fun extractOutputText(event: Event): String {
+        val out = event.output
+        if (out != null) {
+            return when (out) {
+                is Content -> extractContentText(out)
+                is String -> out
+                else -> serializeResult(out)
+            }
+        }
+        return extractEventText(event)
+    }
+
+    private fun hasRootOutputTarget(event: Event): Boolean {
+        val targets = event.nodeInfo?.outputFor ?: return false
+        return targets.any { it.isNotBlank() && '/' !in it }
+    }
+
     private fun extractFinalResponseText(events: List<Event>): String {
+        for (i in events.indices.reversed()) {
+            val event = events[i]
+            if (event.partial) continue
+            if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
+                continue
+            }
+            if (hasRootOutputTarget(event)) {
+                val text = extractOutputText(event)
+                if (text.isNotBlank()) {
+                    return text
+                }
+            }
+        }
+        for (i in events.indices.reversed()) {
+            val event = events[i]
+            if (event.partial) continue
+            if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
+                continue
+            }
+            if (!event.nodeInfo?.outputFor.isNullOrEmpty()) {
+                val text = extractOutputText(event)
+                if (text.isNotBlank()) {
+                    return text
+                }
+            }
+        }
         for (i in events.indices.reversed()) {
             val event = events[i]
             if (event.partial) continue
@@ -1262,7 +1318,7 @@ object AdkSupport {
             if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
                 continue
             }
-            val text = extractEventText(event)
+            val text = extractOutputText(event)
             if (text.isNotBlank()) {
                 return text
             }
@@ -1270,8 +1326,10 @@ object AdkSupport {
         return ""
     }
 
-    private fun extractEventText(event: Event): String {
-        val parts: List<Part> = event.content?.parts ?: return ""
+    private fun extractEventText(event: Event): String = extractContentText(event.content)
+
+    private fun extractContentText(content: Content?): String {
+        val parts: List<Part> = content?.parts ?: return ""
         val sb = StringBuilder()
         for (part in parts) {
             if (part.thought == true) continue
@@ -1282,6 +1340,23 @@ object AdkSupport {
             }
         }
         return sb.toString().trim()
+    }
+
+    private fun sameExecutionStream(a: Event, b: Event): Boolean {
+        val pathA = a.nodeInfo?.path.orEmpty()
+        val pathB = b.nodeInfo?.path.orEmpty()
+        if (pathA.isNotBlank() || pathB.isNotBlank()) {
+            return pathA == pathB
+        }
+        val branchA = a.branch.orEmpty()
+        val branchB = b.branch.orEmpty()
+        if (branchA.isNotBlank() || branchB.isNotBlank()) {
+            return branchA == branchB
+        }
+        if (a.author.isNotBlank() || b.author.isNotBlank()) {
+            return a.author == b.author
+        }
+        return true
     }
 
     private fun extractInput(example: Example, inputKey: String): String {
@@ -1355,26 +1430,50 @@ object AdkSupport {
         }
     }
 
-    private fun collectAgentTools(agent: BaseAgent, sink: MutableList<BaseTool>, visited: MutableSet<BaseAgent>) {
-        if (!visited.add(agent)) return
-        if (agent is LlmAgent) {
-            sink.addAll(agent.tools)
+    internal fun runnerFor(node: Node): Runner = if (node is BaseAgent) {
+        InMemoryRunner(agent = node)
+    } else {
+        InMemoryRunner(app = App(appName = DEFAULT_APP_NAME, rootNode = node))
+    }
+
+    private fun collectAgentTools(node: Node, sink: MutableList<BaseTool>, visited: MutableSet<Node>) {
+        if (!visited.add(node)) return
+        if (node is LlmAgent) {
+            sink.addAll(node.tools)
         }
-        for (sub in agent.subAgents) {
-            collectAgentTools(sub, sink, visited)
+        if (node is BaseAgent) {
+            for (sub in node.subAgents) {
+                collectAgentTools(sub, sink, visited)
+            }
+        }
+        if (node is Workflow) {
+            for (edge in node.edges) {
+                collectAgentTools(edge.from, sink, visited)
+                collectAgentTools(edge.to, sink, visited)
+            }
         }
     }
 
-    internal fun resolveModelId(agent: BaseAgent): String? =
-        resolveModelId(agent, Collections.newSetFromMap(IdentityHashMap()))
+    internal fun resolveModelId(runner: Runner): String? = resolveModelId(runner.node ?: runner.agent)
 
-    private fun resolveModelId(agent: BaseAgent, visited: MutableSet<BaseAgent>): String? {
-        if (!visited.add(agent)) return null
-        if (agent is LlmAgent && agent.model.name.isNotBlank()) {
-            return agent.model.name
+    internal fun resolveModelId(node: Node): String? =
+        resolveModelId(node, Collections.newSetFromMap(IdentityHashMap()))
+
+    private fun resolveModelId(node: Node, visited: MutableSet<Node>): String? {
+        if (!visited.add(node)) return null
+        if (node is LlmAgent && node.model.name.isNotBlank()) {
+            return node.model.name
         }
-        for (sub in agent.subAgents) {
-            resolveModelId(sub, visited)?.let { return it }
+        if (node is BaseAgent) {
+            for (sub in node.subAgents) {
+                resolveModelId(sub, visited)?.let { return it }
+            }
+        }
+        if (node is Workflow) {
+            for (edge in node.edges) {
+                resolveModelId(edge.from, visited)?.let { return it }
+                resolveModelId(edge.to, visited)?.let { return it }
+            }
         }
         return null
     }
@@ -1417,14 +1516,14 @@ fun Model.asJudge(): JudgeLM = AdkSupport.asJudge(this)
 /** Adapts this ADK [Runner] into a Dokimos [JudgeLM]. */
 fun Runner.asJudge(): JudgeLM = AdkSupport.asJudge(this)
 
-/** Adapts this ADK [BaseAgent] into a Dokimos [JudgeLM]. */
-fun BaseAgent.asJudge(): JudgeLM = AdkSupport.asJudge(this)
+/** Adapts this ADK [Node] (such as a [BaseAgent] or [Workflow]) into a Dokimos [JudgeLM]. */
+fun Node.asJudge(): JudgeLM = AdkSupport.asJudge(this)
 
-/** Runs this ADK [BaseAgent] on [input] and returns the captured [AgentTrace]. */
-fun BaseAgent.toAgentTrace(input: String): AgentTrace = AdkSupport.toAgentTrace(this, input)
+/** Runs this ADK [Node] on [input] and returns the captured [AgentTrace]. */
+fun Node.toAgentTrace(input: String): AgentTrace = AdkSupport.toAgentTrace(this, input)
 
-/** Suspending variant that runs this [BaseAgent] on [input] and returns the [AgentTrace]. */
-suspend fun BaseAgent.runTrace(input: String): AgentTrace = InMemoryRunner(agent = this).runTrace(input)
+/** Suspending variant that runs this [Node] on [input] and returns the [AgentTrace]. */
+suspend fun Node.runTrace(input: String): AgentTrace = AdkSupport.runnerFor(this).runTrace(input)
 
 /** Runs this ADK [Runner] on [input] and returns the captured [AgentTrace]. */
 fun Runner.toAgentTrace(input: String): AgentTrace = AdkSupport.toAgentTrace(this, input)
@@ -1443,8 +1542,8 @@ fun Session.toAgentTrace(): AgentTrace = AdkSupport.toAgentTrace(this)
 /** Converts this list of ADK [Event]s into a Dokimos [AgentTrace]. */
 fun List<Event>.toAgentTrace(): AgentTrace = AdkSupport.toAgentTrace(this)
 
-/** Extracts [ToolDefinition]s from this [BaseAgent] and its sub-agents. */
-fun BaseAgent.toToolDefinitions(): List<ToolDefinition> = AdkSupport.toToolDefinitions(this)
+/** Extracts [ToolDefinition]s from this [Node], its sub-agents, and any [Workflow] edges. */
+fun Node.toToolDefinitions(): List<ToolDefinition> = AdkSupport.toToolDefinitions(this)
 
 /** Converts this ADK [BaseTool] into a Dokimos [ToolDefinition]. */
 fun BaseTool.toToolDefinition(): ToolDefinition = AdkSupport.toToolDefinition(this)
@@ -1463,8 +1562,8 @@ fun Session.toConversationTrajectory(scenario: String = ""): ConversationTraject
 fun List<Event>.toConversationTrajectory(scenario: String = ""): ConversationTrajectory =
     AdkSupport.toConversationTrajectory(this, scenario)
 
-/** Wraps this ADK [BaseAgent] as a stateful Dokimos [ConversationalApplication]. */
-fun BaseAgent.asConversationalApp(): ConversationalApplication = AdkSupport.asConversationalApp(this)
+/** Wraps this ADK [Node] as a stateful Dokimos [ConversationalApplication]. */
+fun Node.asConversationalApp(): ConversationalApplication = AdkSupport.asConversationalApp(this)
 
 /** Wraps this ADK [Runner] as a stateful Dokimos [ConversationalApplication]. */
 fun Runner.asConversationalApp(): ConversationalApplication = AdkSupport.asConversationalApp(this)

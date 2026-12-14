@@ -25,6 +25,10 @@ Dokimos ships two dedicated modules:
 
 Add `dokimos-adk-java` (for ADK Java) or `dokimos-adk-kotlin` (for ADK Kotlin) to your project. The ADK artifacts are `provided` dependencies so you bring the ADK version your application already uses.
 
+:::info ADK 2.0 compatibility
+Starting with this version, `dokimos-adk-java` and `dokimos-adk-kotlin` target **ADK 2.0+** (built on `Node` and `Workflow` APIs). If your application is still on ADK 1.x, use Dokimos `0.31.0`.
+:::
+
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java (ADK for Java)">
 
@@ -39,7 +43,7 @@ Add `dokimos-adk-java` (for ADK Java) or `dokimos-adk-kotlin` (for ADK Kotlin) t
 <dependency>
     <groupId>com.google.adk</groupId>
     <artifactId>google-adk</artifactId>
-    <version>1.12.0</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
@@ -47,7 +51,7 @@ Add `dokimos-adk-java` (for ADK Java) or `dokimos-adk-kotlin` (for ADK Kotlin) t
 
 ```kotlin
 implementation("dev.dokimos:dokimos-adk-java:${dokimosVersion}")
-implementation("com.google.adk:google-adk:1.12.0")
+implementation("com.google.adk:google-adk:2.0.0")
 ```
 
   </TabItem>
@@ -64,7 +68,7 @@ implementation("com.google.adk:google-adk:1.12.0")
 <dependency>
     <groupId>com.google.adk</groupId>
     <artifactId>google-adk-kotlin-core-jvm</artifactId>
-    <version>1.4.0</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
@@ -72,7 +76,7 @@ implementation("com.google.adk:google-adk:1.12.0")
 
 ```kotlin
 implementation("dev.dokimos:dokimos-adk-kotlin:${dokimosVersion}")
-implementation("com.google.adk:google-adk-kotlin-core-jvm:1.4.0")
+implementation("com.google.adk:google-adk-kotlin-core-jvm:2.0.0")
 ```
 
   </TabItem>

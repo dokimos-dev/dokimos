@@ -456,7 +456,7 @@ class AdkSupportTest {
             .containsExactly("Full refunds within 30 days of purchase.")
 
         val customKeyTask = AdkSupport.ragTask(
-            agent = agent,
+            node = agent,
             inputKey = "question",
             outputKey = "answer",
             contextKey = "retrievedContext",

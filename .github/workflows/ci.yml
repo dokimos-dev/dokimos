@@ -167,12 +167,14 @@ jobs:
           - module: dokimos-embabel
             property: embabel.version
             version: '0.4.0'
+          # ADK 2.0 introduced the Node/Workflow API (breaking compatibility with 1.x),
+          # so we track the 2.x line here; ADK 1.x users stay on Dokimos 0.31.0.
           - module: dokimos-adk-java
             property: google-adk.version
-            version: '1.12.0'
+            version: '2.0.0'
           - module: dokimos-adk-kotlin
             property: google-adk-kotlin.version
-            version: '1.4.0'
+            version: '2.0.0'
 
     steps:
       - uses: actions/checkout@v4

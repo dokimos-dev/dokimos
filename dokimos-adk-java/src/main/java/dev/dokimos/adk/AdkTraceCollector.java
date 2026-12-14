@@ -1,7 +1,6 @@
 package dev.dokimos.adk;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.adk.agents.BaseAgent;
 import com.google.adk.agents.CallbackContext;
 import com.google.adk.agents.InvocationContext;
 import com.google.adk.events.Event;
@@ -9,6 +8,7 @@ import com.google.adk.models.LlmResponse;
 import com.google.adk.plugins.BasePlugin;
 import com.google.adk.tools.BaseTool;
 import com.google.adk.tools.ToolContext;
+import com.google.adk.workflow.Node;
 import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentResponseUsageMetadata;
 import dev.dokimos.core.CallMetrics;
@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -119,15 +120,16 @@ public final class AdkTraceCollector extends BasePlugin {
         hasObservedActivity = true;
         runStartNanos = System.nanoTime();
         if (invocationContext != null) {
-            BaseAgent agent = invocationContext.agent();
-            if (agent != null) {
-                for (BaseTool tool : AdkSupport.collectTools(agent)) {
+            Optional<Node> nodeOpt = invocationContext.node();
+            Node root = (nodeOpt != null && nodeOpt.isPresent()) ? nodeOpt.get() : invocationContext.agent();
+            if (root != null) {
+                for (BaseTool tool : AdkSupport.collectTools(root)) {
                     if (tool != null && tool.name() != null && !tool.name().isBlank()) {
                         observedTools.putIfAbsent(tool.name(), tool);
                     }
                 }
                 if (observedModelId == null) {
-                    observedModelId = AdkSupport.resolveModelId(agent);
+                    observedModelId = AdkSupport.resolveModelId(root);
                 }
             }
             if (invocationContext.userContent().isPresent()) {
@@ -477,10 +479,6 @@ public final class AdkTraceCollector extends BasePlugin {
         boolean[] usedCallback = new boolean[callbacks.size()];
         List<ToolCall> merged = new ArrayList<>(fromEvents.size());
         for (ToolCall eventCall : fromEvents) {
-            if (eventCall.result() != null) {
-                merged.add(eventCall);
-                continue;
-            }
             ToolCall matchedCb = null;
             Object callId = eventCall.metadata().get("id");
             if (callId instanceof String idStr && !idStr.isBlank()) {
@@ -503,7 +501,9 @@ public final class AdkTraceCollector extends BasePlugin {
                     }
                 }
             }
-            if (matchedCb != null) {
+            if (eventCall.result() != null) {
+                merged.add(eventCall);
+            } else if (matchedCb != null) {
                 Map<String, Object> combinedMeta = new LinkedHashMap<>(eventCall.metadata());
                 combinedMeta.putAll(matchedCb.metadata());
                 merged.add(ToolCall.builder()
@@ -514,6 +514,11 @@ public final class AdkTraceCollector extends BasePlugin {
                         .build());
             } else {
                 merged.add(eventCall);
+            }
+        }
+        for (int i = 0; i < callbacks.size(); i++) {
+            if (!usedCallback[i]) {
+                merged.add(callbacks.get(i));
             }
         }
         return List.copyOf(merged);

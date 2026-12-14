@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.google.adk.agents.AgentMode;
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.apps.App;
@@ -19,6 +20,7 @@ import com.google.adk.workflow.FunctionNode;
 import com.google.adk.workflow.FunctionNodes;
 import com.google.adk.workflow.JoinNode;
 import com.google.adk.workflow.NodeInfo;
+import com.google.adk.workflow.Route;
 import com.google.adk.workflow.ToolNodes;
 import com.google.adk.workflow.Workflow;
 import com.google.genai.types.Content;
@@ -392,5 +394,186 @@ class AdkWorkflowTest {
         assertThat(metrics.tokensIn()).isEqualTo(50);
         assertThat(metrics.tokensOut()).isEqualTo(25);
         assertThat(metrics.costUsd()).isCloseTo(0.075, within(1e-9));
+    }
+
+    public record StructuredSummary(String category, int priority) {}
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void conditionalRoutingRecordsVisitedNodesAndRoutes() {
+        FunctionNode<String, String> router = FunctionNodes.of("router", String.class, String.class, (ctx, input) -> {
+            if (input.contains("refund")) {
+                ctx.routes(List.of(new Route.Tag("billing")));
+            }
+            return input;
+        });
+        FunctionNode<String, String> billing =
+                FunctionNodes.of("billing_handler", String.class, String.class, (ctx, s) -> "billing:" + s);
+        FunctionNode<String, String> general =
+                FunctionNodes.of("general_handler", String.class, String.class, (ctx, s) -> "general:" + s);
+
+        Workflow workflow = Workflow.builder()
+                .name("routing_wf")
+                .edges(g -> g.fromStart().then(router).route(r -> {
+                    r.on("billing").then(billing);
+                    r.otherwise(general);
+                }))
+                .build();
+
+        AgentTrace billingTrace = AdkSupport.toAgentTrace(workflow, "I want a refund");
+        assertThat(billingTrace.finalResponse()).isEqualTo("billing:I want a refund");
+        assertThat((List<String>) billingTrace.metadata().get("visitedNodes"))
+                .containsExactly("router", "billing_handler");
+        assertThat((Map<String, List<Object>>) billingTrace.metadata().get("routes"))
+                .containsEntry("router", List.of("billing"));
+
+        AgentTrace fallbackTrace = AdkSupport.toAgentTrace(workflow, "Just saying hi");
+        assertThat(fallbackTrace.finalResponse()).isEqualTo("general:Just saying hi");
+        assertThat((List<String>) fallbackTrace.metadata().get("visitedNodes"))
+                .containsExactly("router", "general_handler");
+        assertThat(fallbackTrace.metadata()).doesNotContainKey("routes");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void loopWorkflowCapturesRepeatedNodeVisitsInVisitedNodes() {
+        AtomicInteger attempts = new AtomicInteger(0);
+        FunctionNode<String, String> worker = FunctionNodes.of("work", String.class, String.class, (ctx, input) -> {
+            int n = attempts.incrementAndGet();
+            return input + "#" + n;
+        });
+        FunctionNode<String, String> checker = FunctionNodes.of("check", String.class, String.class, (ctx, input) -> {
+            if (attempts.get() < 2) {
+                ctx.routes(List.of(new Route.Flag(false)));
+            } else {
+                ctx.routes(List.of(new Route.Flag(true)));
+            }
+            return input;
+        });
+        FunctionNode<String, String> done =
+                FunctionNodes.of("done", String.class, String.class, (ctx, input) -> "completed:" + input);
+
+        Workflow loopWorkflow = Workflow.builder()
+                .name("loop_wf")
+                .edges(g -> {
+                    g.fromStart().chain(worker, checker).route(r -> {
+                        r.on(false).then(worker);
+                        r.on(true).then(done);
+                    });
+                })
+                .build();
+
+        AgentTrace trace = AdkSupport.toAgentTrace(loopWorkflow, "job");
+        assertThat(trace.finalResponse()).isEqualTo("completed:job#1#2");
+        assertThat((List<String>) trace.metadata().get("visitedNodes"))
+                .containsExactly("work", "check", "work", "check", "done");
+        assertThat((Map<String, List<Object>>) trace.metadata().get("routes"))
+                .containsEntry("check", List.of(false, true));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void structuredOutputWorkflowPopulatesMetadataOutputAndNodeOutputs() {
+        FunctionNode<String, String> step1 =
+                FunctionNodes.of("classify", String.class, String.class, (ctx, s) -> "urgent");
+        FunctionNode<String, StructuredSummary> step2 = FunctionNodes.of(
+                "summarize", String.class, StructuredSummary.class, (ctx, cat) -> new StructuredSummary(cat, 1));
+
+        Workflow workflow = Workflow.builder()
+                .name("structured_wf")
+                .edges(g -> g.fromStart().chain(step1, step2))
+                .build();
+
+        AgentTrace trace = AdkSupport.toAgentTrace(workflow, "help");
+        StructuredSummary summary = trace.metadataAs("output", StructuredSummary.class);
+        assertThat(summary).isEqualTo(new StructuredSummary("urgent", 1));
+        assertThat((Map<String, Object>) trace.metadata().get("nodeOutputs"))
+                .containsEntry("classify", "urgent")
+                .containsKey("summarize");
+    }
+
+    @Test
+    void toolCallInWorkflowIncludesNodeMetadataAndSupportsAgentModes() {
+        FunctionTool weatherTool = FunctionTool.create(WorkflowTools.class, "lookupWeather");
+
+        LlmAgent singleTurnAgent = LlmAgent.builder()
+                .name("single_turn_weather")
+                .mode(AgentMode.SINGLE_TURN)
+                .model(fakeToolCallingLlm("lookup_weather", Map.of("city", "Paris"), "21C in Paris"))
+                .instruction("Look up weather")
+                .tools(weatherTool)
+                .build();
+
+        AtomicInteger taskCall = new AtomicInteger(0);
+        BaseLlm taskModel = new BaseLlm("gemini-3.8-flash") {
+            @Override
+            public Flowable<LlmResponse> generateContent(LlmRequest llmRequest, boolean stream) {
+                int step = taskCall.incrementAndGet();
+                if (step == 1) {
+                    Part finishCall = Part.builder()
+                            .functionCall(FunctionCall.builder()
+                                    .id("finish-1")
+                                    .name("finish_task")
+                                    .args(Map.of("result", "Task done for Paris"))
+                                    .build())
+                            .build();
+                    return Flowable.just(LlmResponse.builder()
+                            .content(Content.builder()
+                                    .role("model")
+                                    .parts(finishCall)
+                                    .build())
+                            .build());
+                }
+                return Flowable.just(LlmResponse.builder()
+                        .content(Content.builder()
+                                .role("model")
+                                .parts(Part.fromText("Finished"))
+                                .build())
+                        .build());
+            }
+
+            @Override
+            public BaseLlmConnection connect(LlmRequest llmRequest) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        LlmAgent taskAgent = LlmAgent.builder()
+                .name("task_finisher")
+                .mode(AgentMode.TASK)
+                .model(taskModel)
+                .instruction("Finish the task")
+                .build();
+
+        Workflow workflow = Workflow.builder()
+                .name("agent_modes_wf")
+                .edges(g -> g.fromStart().chain(singleTurnAgent, taskAgent))
+                .build();
+
+        AgentTrace trace = AdkSupport.toAgentTrace(workflow, "Paris");
+        assertThat(trace.toolCalls()).hasSize(2);
+        ToolCall weatherCall = trace.toolCalls().get(0);
+        assertThat(weatherCall.name()).isEqualTo("lookup_weather");
+        assertThat(weatherCall.metadata())
+                .containsEntry("nodeName", "single_turn_weather")
+                .containsKey("nodePath");
+        assertThat(weatherCall.metadata().get("nodePath").toString()).startsWith("agent_modes_wf@");
+
+        ToolCall finishCall = trace.toolCalls().get(1);
+        assertThat(finishCall.name()).isEqualTo("finish_task");
+        assertThat(finishCall.metadata()).containsEntry("nodeName", "task_finisher");
+        assertThat(trace.finalResponse()).contains("Task done for Paris");
+    }
+
+    @Test
+    void plainNonWorkflowAgentDoesNotAddWorkflowMetadataKeys() {
+        LlmAgent plainAgent = LlmAgent.builder()
+                .name("plain_agent")
+                .model(fakeTextLlm("plain reply", 10, 5))
+                .instruction("Answer simply")
+                .build();
+
+        AgentTrace trace = AdkSupport.toAgentTrace(plainAgent, "hi");
+        assertThat(trace.finalResponse()).isEqualTo("plain reply");
+        assertThat(trace.metadata()).doesNotContainKeys("visitedNodes", "routes", "nodeOutputs", "output");
     }
 }

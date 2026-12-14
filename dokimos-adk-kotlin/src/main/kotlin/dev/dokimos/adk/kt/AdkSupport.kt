@@ -23,6 +23,8 @@ import com.google.adk.kt.types.Role
 import com.google.adk.kt.types.Schema
 import com.google.adk.kt.types.UsageMetadata
 import com.google.adk.kt.workflow.Node
+import com.google.adk.kt.workflow.NodeInfo
+import com.google.adk.kt.workflow.Route
 import com.google.adk.kt.workflow.Workflow
 import dev.dokimos.core.AsyncTask
 import dev.dokimos.core.CallMetrics
@@ -762,6 +764,15 @@ object AdkSupport {
                 if (!event.branch.isNullOrBlank()) {
                     meta["branch"] = event.branch!!
                 }
+                event.nodeInfo?.let { info ->
+                    if (info.path.isNotBlank()) {
+                        meta["nodePath"] = info.path
+                    }
+                    val nodeName = info.name
+                    if (!nodeName.isNullOrBlank()) {
+                        meta["nodeName"] = nodeName
+                    }
+                }
                 result.add(
                     ToolCall.builder()
                         .name(toolCall.name())
@@ -1190,6 +1201,11 @@ object AdkSupport {
         var hasIn = false
         var hasOut = false
         var hasThoughts = false
+        val visitedNodes = ArrayList<String>()
+        var lastVisitedPath: String? = null
+        val routes = LinkedHashMap<String, MutableList<Any>>()
+        val nodeOutputs = LinkedHashMap<String, Any>()
+        var rootOutput: Any? = null
 
         for (event in cleanEvents) {
             if (modelId == null && !event.modelVersion.isNullOrBlank()) {
@@ -1222,6 +1238,43 @@ object AdkSupport {
                     builder.addReasoningStep(part.text!!)
                 }
             }
+
+            event.nodeInfo?.let { info ->
+                val path = info.path
+                val nodeName = info.name
+                if (path.isNotBlank() && !nodeName.isNullOrBlank() && path != lastVisitedPath) {
+                    visitedNodes.add(nodeName)
+                    lastVisitedPath = path
+                }
+                if (!isUserTextEvent(event) && !info.outputFor.isNullOrEmpty()) {
+                    val outputValue = extractNodeOutputValue(event, info)
+                    if (outputValue != null) {
+                        val key = nodeName?.takeIf { it.isNotBlank() }
+                            ?: path.takeIf { it.isNotBlank() }
+                            ?: event.author.takeIf { it.isNotBlank() }
+                        if (key != null) {
+                            nodeOutputs[key] = outputValue
+                        }
+                    }
+                    if (hasRootOutputTarget(event) &&
+                        event.output != null &&
+                        event.output !is Content
+                    ) {
+                        rootOutput = event.output
+                    }
+                }
+            }
+
+            val emittedRoutes = event.actions.route
+            if (!emittedRoutes.isNullOrEmpty()) {
+                val routeNode = event.nodeInfo?.name?.takeIf { it.isNotBlank() }
+                    ?: event.author.takeIf { it.isNotBlank() }
+                    ?: "unknown"
+                val scalars = routes.getOrPut(routeNode) { ArrayList() }
+                for (route in emittedRoutes) {
+                    scalars.add(unwrapRouteValue(route))
+                }
+            }
         }
 
         val metadata = LinkedHashMap<String, Any>()
@@ -1230,11 +1283,39 @@ object AdkSupport {
         if (hasIn) metadata["promptTokenCount"] = totalIn
         if (hasOut) metadata["candidatesTokenCount"] = totalOut
         if (hasThoughts) metadata["thoughtsTokenCount"] = totalThoughts
+        if (visitedNodes.isNotEmpty()) metadata["visitedNodes"] = visitedNodes.toList()
+        if (routes.isNotEmpty()) {
+            metadata["routes"] = Collections.unmodifiableMap(routes.mapValues { (_, v) -> v.toList() })
+        }
+        if (nodeOutputs.isNotEmpty()) metadata["nodeOutputs"] = Collections.unmodifiableMap(nodeOutputs)
+        rootOutput?.let { metadata["output"] = it }
 
         return builder
             .finalResponse(extractFinalResponseText(cleanEvents))
             .metadata(metadata)
             .build()
+    }
+
+    private fun extractNodeOutputValue(event: Event, info: NodeInfo): Any? {
+        val out = event.output
+        if (out != null) {
+            return if (out is Content) {
+                extractContentText(out).takeIf { it.isNotEmpty() }
+            } else {
+                out
+            }
+        }
+        if (info.messageAsOutput) {
+            return extractEventText(event).takeIf { it.isNotEmpty() }
+        }
+        return null
+    }
+
+    private fun unwrapRouteValue(route: Route): Any = when (route) {
+        is Route.Tag -> route.value
+        is Route.Num -> route.value
+        is Route.Flag -> route.value
+        Route.Default -> Route.DEFAULT_ROUTE_SENTINEL
     }
 
     private fun isUserTextEvent(event: Event): Boolean {
@@ -1272,11 +1353,14 @@ object AdkSupport {
         return targets.any { it.isNotBlank() && '/' !in it }
     }
 
+    private fun hasFunctionResponsesWithoutOutput(event: Event): Boolean =
+        event.functionResponses().isNotEmpty() && event.output == null
+
     private fun extractFinalResponseText(events: List<Event>): String {
         for (i in events.indices.reversed()) {
             val event = events[i]
             if (event.partial) continue
-            if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
+            if (isUserTextEvent(event) || hasFunctionResponsesWithoutOutput(event)) {
                 continue
             }
             if (hasRootOutputTarget(event)) {
@@ -1289,7 +1373,7 @@ object AdkSupport {
         for (i in events.indices.reversed()) {
             val event = events[i]
             if (event.partial) continue
-            if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
+            if (isUserTextEvent(event) || hasFunctionResponsesWithoutOutput(event)) {
                 continue
             }
             if (!event.nodeInfo?.outputFor.isNullOrEmpty()) {
@@ -1302,7 +1386,7 @@ object AdkSupport {
         for (i in events.indices.reversed()) {
             val event = events[i]
             if (event.partial) continue
-            if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
+            if (isUserTextEvent(event) || hasFunctionResponsesWithoutOutput(event)) {
                 continue
             }
             if (event.isFinalResponse) {
@@ -1315,7 +1399,7 @@ object AdkSupport {
         for (i in events.indices.reversed()) {
             val event = events[i]
             if (event.partial) continue
-            if (isUserTextEvent(event) || event.functionResponses().isNotEmpty()) {
+            if (isUserTextEvent(event) || hasFunctionResponsesWithoutOutput(event)) {
                 continue
             }
             val text = extractOutputText(event)

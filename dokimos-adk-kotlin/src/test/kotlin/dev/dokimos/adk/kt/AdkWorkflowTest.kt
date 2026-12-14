@@ -1,5 +1,6 @@
 package dev.dokimos.adk.kt
 
+import com.google.adk.kt.agents.AgentMode
 import com.google.adk.kt.agents.Instruction
 import com.google.adk.kt.agents.LlmAgent
 import com.google.adk.kt.apps.App
@@ -21,11 +22,13 @@ import com.google.adk.kt.types.Type
 import com.google.adk.kt.types.UsageMetadata
 import com.google.adk.kt.workflow.JoinNode
 import com.google.adk.kt.workflow.NodeInfo
+import com.google.adk.kt.workflow.Route
 import com.google.adk.kt.workflow.Start
 import com.google.adk.kt.workflow.asNode
 import com.google.adk.kt.workflow.node
 import com.google.adk.kt.workflow.workflow
 import dev.dokimos.core.Example
+import dev.dokimos.core.OutputType
 import dev.dokimos.core.PriceTable
 import dev.dokimos.core.agents.ToolCall
 import dev.dokimos.core.conversation.ConversationTrajectory
@@ -354,5 +357,160 @@ class AdkWorkflowTest {
         assertThat(metrics!!.tokensIn()).isEqualTo(50)
         assertThat(metrics.tokensOut()).isEqualTo(25)
         assertThat(metrics.costUsd()).isCloseTo(0.075, within(1e-9))
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `conditional routing records visitedNodes and routes`() {
+        val router = node<String, String>("router") { ctx, input ->
+            if ("refund" in input) {
+                ctx.routes = listOf(Route.Tag("billing"))
+            }
+            input
+        }
+        val billing = node<String, String>("billing_handler") { _, s -> "billing:$s" }
+        val general = node<String, String>("general_handler") { _, s -> "general:$s" }
+
+        val wf = workflow("routing_wf") {
+            Start.then(router).route {
+                on("billing") then billing
+                otherwise(general)
+            }
+        }
+
+        val billingTrace = wf.toAgentTrace("I want a refund")
+        assertThat(billingTrace.finalResponse()).isEqualTo("billing:I want a refund")
+        assertThat(billingTrace.metadata()["visitedNodes"] as List<String>)
+            .containsExactly("router", "billing_handler")
+        assertThat(billingTrace.metadata()["routes"] as Map<String, List<Any>>)
+            .containsEntry("router", listOf("billing"))
+
+        val fallbackTrace = wf.toAgentTrace("Just saying hi")
+        assertThat(fallbackTrace.finalResponse()).isEqualTo("general:Just saying hi")
+        assertThat(fallbackTrace.metadata()["visitedNodes"] as List<String>)
+            .containsExactly("router", "general_handler")
+        assertThat(fallbackTrace.metadata()).doesNotContainKey("routes")
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `loop workflow captures repeated node visits in visitedNodes`() {
+        val attempts = AtomicInteger(0)
+        val worker = node<String, String>("work") { _, input ->
+            val n = attempts.incrementAndGet()
+            "$input#$n"
+        }
+        val checker = node<String, String>("check") { ctx, input ->
+            ctx.routes = listOf(Route.Flag(attempts.get() >= 2))
+            input
+        }
+        val done = node<String, String>("done") { _, input -> "completed:$input" }
+
+        val loopWf = workflow("loop_wf") {
+            Start.then(worker).then(checker).route {
+                on(false) then worker
+                on(true) then done
+            }
+        }
+
+        val trace = loopWf.toAgentTrace("job")
+        assertThat(trace.finalResponse()).isEqualTo("completed:job#1#2")
+        assertThat(trace.metadata()["visitedNodes"] as List<String>)
+            .containsExactly("work", "check", "work", "check", "done")
+        assertThat(trace.metadata()["routes"] as Map<String, List<Any>>)
+            .containsEntry("check", listOf(false, true))
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `structured output workflow populates metadata output and nodeOutputs`() {
+        val step1 = node<String, String>("classify") { _, _ -> "urgent" }
+        val step2 = node<String, Map<String, String>>("summarize") { _, cat ->
+            mapOf("category" to cat, "priority" to "high")
+        }
+
+        val wf = workflow("structured_wf") {
+            Start.then(step1).then(step2)
+        }
+
+        val trace = wf.toAgentTrace("help")
+        val summary = trace.metadataAs("output", object : OutputType<Map<String, String>>() {})
+        assertThat(summary).containsEntry("category", "urgent").containsEntry("priority", "high")
+        assertThat(trace.metadata()["nodeOutputs"] as Map<String, Any>)
+            .containsEntry("classify", "urgent")
+            .containsKey("summarize")
+    }
+
+    @Test
+    fun `tool call in workflow includes node metadata and supports AgentMode`() {
+        val weatherTool = createSimpleTool("lookup_weather", "city") { mapOf("city" to it, "tempC" to 21) }
+
+        val singleTurnAgent = LlmAgent(
+            name = "single_turn_weather",
+            mode = AgentMode.SINGLE_TURN,
+            model = fakeToolCallingModel("lookup_weather", mapOf("city" to "Paris"), "21C in Paris"),
+            instruction = Instruction("Look up weather"),
+            tools = listOf(weatherTool),
+        )
+
+        val taskCall = AtomicInteger(0)
+        val taskModel = object : Model {
+            override val name: String = "gemini-3.8-flash"
+
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> {
+                val step = taskCall.incrementAndGet()
+                if (step == 1) {
+                    val finish = FunctionCall(
+                        id = "finish-1",
+                        name = "finish_task",
+                        args = mapOf("result" to "Task done for Paris"),
+                    )
+                    return flowOf(
+                        LlmResponse(
+                            content = Content(role = Role.MODEL, parts = listOf(Part(functionCall = finish))),
+                        ),
+                    )
+                }
+                return flowOf(LlmResponse(content = Content.fromText(Role.MODEL, "Finished")))
+            }
+        }
+        val taskAgent = LlmAgent(
+            name = "task_finisher",
+            mode = AgentMode.TASK,
+            model = taskModel,
+            instruction = Instruction("Finish the task"),
+        )
+
+        val wf = workflow("agent_modes_wf") {
+            Start.then(singleTurnAgent).then(taskAgent)
+        }
+
+        val trace = wf.toAgentTrace("Paris")
+        assertThat(trace.toolCalls()).hasSize(2)
+        val weatherCall = trace.toolCalls()[0]
+        assertThat(weatherCall.name()).isEqualTo("lookup_weather")
+        assertThat(weatherCall.metadata())
+            .containsEntry("nodeName", "single_turn_weather")
+            .containsKey("nodePath")
+        assertThat(weatherCall.metadata()["nodePath"].toString()).startsWith("agent_modes_wf@")
+
+        val finishCall = trace.toolCalls()[1]
+        assertThat(finishCall.name()).isEqualTo("finish_task")
+        assertThat(finishCall.metadata()).containsEntry("nodeName", "task_finisher")
+        assertThat(trace.finalResponse()).contains("Task done for Paris")
+    }
+
+    @Test
+    fun `plain non-workflow agent does not add workflow metadata keys`() {
+        val plainAgent = LlmAgent(
+            name = "plain_agent",
+            model = fakeTextModel("plain reply", promptTokens = 10, outputTokens = 5),
+            instruction = Instruction("Answer simply"),
+        )
+
+        val trace = plainAgent.toAgentTrace("hi")
+        assertThat(trace.finalResponse()).isEqualTo("plain reply")
+        assertThat(trace.metadata())
+            .doesNotContainKeys("visitedNodes", "routes", "nodeOutputs", "output")
     }
 }

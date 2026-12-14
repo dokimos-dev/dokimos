@@ -19,6 +19,7 @@ import com.google.adk.tools.BaseTool;
 import com.google.adk.workflow.Edge;
 import com.google.adk.workflow.Node;
 import com.google.adk.workflow.NodeInfo;
+import com.google.adk.workflow.Route;
 import com.google.adk.workflow.Workflow;
 import com.google.genai.types.Content;
 import com.google.genai.types.FunctionCall;
@@ -831,6 +832,11 @@ public final class AdkSupport {
         int promptTokens = 0;
         int candidatesTokens = 0;
         int thoughtsTokens = 0;
+        List<String> visitedNodes = new ArrayList<>();
+        String lastVisitedPath = null;
+        Map<String, List<Object>> routes = new LinkedHashMap<>();
+        Map<String, Object> nodeOutputs = new LinkedHashMap<>();
+        Object rootOutput = null;
 
         for (Event event : cleanEvents) {
             for (String thought : extractThoughtTexts(event)) {
@@ -847,6 +853,46 @@ public final class AdkSupport {
                 candidatesTokens += u.candidatesTokenCount().orElse(0);
                 thoughtsTokens += u.thoughtsTokenCount().orElse(0);
             }
+            if (event.nodeInfo().isPresent()) {
+                NodeInfo info = event.nodeInfo().get();
+                String path = info.path();
+                String nodeName = info.name().orElse("");
+                if (!path.isBlank() && !nodeName.isBlank() && !path.equals(lastVisitedPath)) {
+                    visitedNodes.add(nodeName);
+                    lastVisitedPath = path;
+                }
+                if (!isUserTextEvent(event) && !info.outputFor().isEmpty()) {
+                    Object outputValue = extractNodeOutputValue(event, info);
+                    if (outputValue != null) {
+                        String key = !nodeName.isBlank() ? nodeName : (!path.isBlank() ? path : event.author());
+                        if (key != null && !key.isBlank()) {
+                            nodeOutputs.put(key, outputValue);
+                        }
+                    }
+                    if (hasRootOutputTarget(event)
+                            && event.output().isPresent()
+                            && !(event.output().get() instanceof Content)) {
+                        rootOutput = event.output().get();
+                    }
+                }
+            }
+            if (event.actions() != null && event.actions().route().isPresent()) {
+                List<Route> emittedRoutes = event.actions().route().get();
+                if (!emittedRoutes.isEmpty()) {
+                    String routeNode = event.nodeInfo()
+                            .flatMap(NodeInfo::name)
+                            .filter(s -> !s.isBlank())
+                            .orElseGet(() ->
+                                    event.author() != null && !event.author().isBlank() ? event.author() : "unknown");
+                    List<Object> scalars = routes.computeIfAbsent(routeNode, k -> new ArrayList<>());
+                    for (Route r : emittedRoutes) {
+                        Object scalar = unwrapRouteValue(r);
+                        if (scalar != null) {
+                            scalars.add(scalar);
+                        }
+                    }
+                }
+            }
         }
 
         if (modelVersion != null) {
@@ -860,6 +906,20 @@ public final class AdkSupport {
         }
         if (thoughtsTokens > 0) {
             builder.metadata("thoughtsTokenCount", thoughtsTokens);
+        }
+        if (!visitedNodes.isEmpty()) {
+            builder.metadata("visitedNodes", List.copyOf(visitedNodes));
+        }
+        if (!routes.isEmpty()) {
+            Map<String, List<Object>> immutableRoutes = new LinkedHashMap<>();
+            routes.forEach((k, v) -> immutableRoutes.put(k, List.copyOf(v)));
+            builder.metadata("routes", Collections.unmodifiableMap(immutableRoutes));
+        }
+        if (!nodeOutputs.isEmpty()) {
+            builder.metadata("nodeOutputs", Collections.unmodifiableMap(nodeOutputs));
+        }
+        if (rootOutput != null) {
+            builder.metadata("output", rootOutput);
         }
 
         String finalResponse = extractFinalResponse(cleanEvents);
@@ -1736,8 +1796,49 @@ public final class AdkSupport {
             if (callEvent.branch().isPresent() && !callEvent.branch().get().isBlank()) {
                 builder.metadata("branch", callEvent.branch().get());
             }
+            if (callEvent.nodeInfo().isPresent()) {
+                NodeInfo info = callEvent.nodeInfo().get();
+                if (!info.path().isBlank()) {
+                    builder.metadata("nodePath", info.path());
+                }
+                if (info.name().isPresent() && !info.name().get().isBlank()) {
+                    builder.metadata("nodeName", info.name().get());
+                }
+            }
         }
         return builder.build();
+    }
+
+    private static Object extractNodeOutputValue(Event event, NodeInfo info) {
+        if (event.output().isPresent()) {
+            Object out = event.output().get();
+            if (out instanceof Content content) {
+                String text = extractNonThoughtText(content);
+                return text.isEmpty() ? null : text;
+            }
+            return out;
+        }
+        if (info.messageAsOutput()) {
+            String text = extractNonThoughtText(event);
+            return text.isEmpty() ? null : text;
+        }
+        return null;
+    }
+
+    private static Object unwrapRouteValue(Route route) {
+        if (route instanceof Route.Tag tag) {
+            return tag.value();
+        }
+        if (route instanceof Route.Num num) {
+            return num.value();
+        }
+        if (route instanceof Route.Flag flag) {
+            return flag.value();
+        }
+        if (route instanceof Route.Default) {
+            return Route.DEFAULT_ROUTE_SENTINEL;
+        }
+        return route != null ? route.toString() : null;
     }
 
     private static String serializeFunctionResponse(FunctionResponse response) {
@@ -1832,7 +1933,7 @@ public final class AdkSupport {
             if (isUserTextEvent(event)) {
                 continue;
             }
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
+            if (hasFunctionResponsesWithoutOutput(event)) {
                 continue;
             }
             if (hasRootOutputTarget(event)) {
@@ -1847,7 +1948,7 @@ public final class AdkSupport {
             if (isUserTextEvent(event)) {
                 continue;
             }
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
+            if (hasFunctionResponsesWithoutOutput(event)) {
                 continue;
             }
             if (event.nodeInfo().isPresent()
@@ -1863,7 +1964,7 @@ public final class AdkSupport {
             if (isUserTextEvent(event)) {
                 continue;
             }
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
+            if (hasFunctionResponsesWithoutOutput(event)) {
                 continue;
             }
             if (event.finalResponse()) {
@@ -1878,7 +1979,7 @@ public final class AdkSupport {
             if (isUserTextEvent(event)) {
                 continue;
             }
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
+            if (hasFunctionResponsesWithoutOutput(event)) {
                 continue;
             }
             String text = extractOutputText(event);
@@ -1887,6 +1988,12 @@ public final class AdkSupport {
             }
         }
         return "";
+    }
+
+    private static boolean hasFunctionResponsesWithoutOutput(Event event) {
+        return event.functionResponses() != null
+                && !event.functionResponses().isEmpty()
+                && event.output().isEmpty();
     }
 
     private static boolean isUserTextEvent(Event event) {

@@ -15,11 +15,11 @@ Dokimos ships two dedicated modules:
 
 ## What you get
 
-- **One-line judge**: turn an ADK model (`Gemini` / `BaseLlm` / `Model`), `Runner`, `BaseAgent` (`LlmAgent`), or Kotlin `suspend (String) -> String` lambda into a Dokimos `JudgeLM` with `AdkSupport.asJudge(...)` (or `.asJudge()` in Kotlin).
-- **Sync, async, and measured tasks**: wrap any ADK model, `Runner`, or `BaseAgent` into a Dokimos `Task`, `AsyncTask`, or `MeasuredTask` (with token usage, latency, and `PriceTable` cost).
-- **Agent trace & tool-call capture**: fold ADK `Event` streams or `Session` histories into an `AgentTrace` with `AdkSupport.toAgentTrace(...)` (or `.toAgentTrace(...)` / `suspend fun BaseAgent.runTrace(...)` in Kotlin), or attach the passive `AdkTraceCollector` plugin to your `Runner` / `InMemoryRunner` / `App` to capture `ToolCall`s and full `ToolDefinition` schemas automatically.
+- **One-line judge**: turn an ADK model (`Gemini` / `BaseLlm` / `Model`), `Runner`, `Node` (`BaseAgent`, `LlmAgent`, `Workflow`, etc.), or Kotlin `suspend (String) -> String` lambda into a Dokimos `JudgeLM` with `AdkSupport.asJudge(...)` (or `.asJudge()` in Kotlin).
+- **Sync, async, and measured tasks**: wrap any ADK model, `Runner`, or `Node` (`LlmAgent` or `Workflow`) into a Dokimos `Task`, `AsyncTask`, or `MeasuredTask` (with token usage, latency, and `PriceTable` cost).
+- **Agent & workflow trace capture**: fold ADK `Event` streams or `Session` histories into an `AgentTrace` with `AdkSupport.toAgentTrace(...)` (or `.toAgentTrace(...)` / `suspend fun Node.runTrace(...)` in Kotlin), or attach the passive `AdkTraceCollector` plugin to your `Runner` / `App` to capture `ToolCall`s, full `ToolDefinition` schemas, and ADK 2.0 workflow execution details (`visitedNodes`, `routes`, `nodeOutputs`, structured `output`) automatically.
 - **RAG context extraction**: `AdkSupport.ragTask(...)` and `AdkSupport.extractTexts(...)` pull retrieved context from Gemini `GroundingMetadata` chunks (`retrievedContext`, `ragChunk`, `web`) and retrieval tool `FunctionResponse`s (`VertexAiRagRetrieval` or custom search tools).
-- **Multi-turn conversations & simulation**: convert ADK `Session`s into `ConversationTrajectory` instances and adapt any `Runner` or `BaseAgent` as a `ConversationalApplication` for `ConversationSimulator`.
+- **Multi-turn conversations & simulation**: convert ADK `Session`s into `ConversationTrajectory` instances and adapt any `Runner` or `Node` as a `ConversationalApplication` for `ConversationSimulator`.
 
 ## Setup
 
@@ -509,6 +509,103 @@ val task = AdkSupport.measuredAgentTask(agent, priceTable = prices)
 
 See [Cost and Pricing](../evaluation/cost-and-pricing) for details on `PriceTable` and `CallMetrics`.
 
+## Evaluate ADK 2.0 Workflows
+
+ADK 2.0 unifies agents and deterministic graph pipelines under `Node` and `Workflow`. Because `AdkSupport` accepts any `Node`, you can pass a `Workflow` directly to `simpleTask`, `agentTask`, `asyncAgentTask`, `measuredAgentTask`, `toAgentTrace`, `toToolDefinitions`, or `asConversationalApp`, or attach `AdkTraceCollector` to an `App.Builder` via `AdkSupport.attach(appBuilder)`.
+
+When events come from an ADK 2.0 workflow, `AdkSupport.toAgentTrace(...)` and `AdkTraceCollector.trace()` also record graph execution metadata (without changing non-workflow traces):
+
+- `trace.metadata().get("visitedNodes")` — ordered list of executed node names (preserving loop revisits while deduplicating multi-event turns).
+- `trace.metadata().get("routes")` — map of routing node name to emitted `Route` scalar values.
+- `trace.metadata().get("nodeOutputs")` — map of node name to each node's emitted output.
+- `trace.metadata().get("output")` — raw structured output from the root workflow's terminal node (typed deserialization via `trace.metadataAs("output", MyRecord.class)`).
+- `toolCall.metadata()` includes `"nodeName"` and `"nodePath"` for tool calls inside a workflow.
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+import com.google.adk.apps.App;
+import com.google.adk.runner.Runner;
+import com.google.adk.workflow.FunctionNode;
+import com.google.adk.workflow.FunctionNodes;
+import com.google.adk.workflow.Route;
+import com.google.adk.workflow.Workflow;
+import dev.dokimos.adk.AdkSupport;
+import dev.dokimos.adk.AdkTraceCollector;
+import dev.dokimos.core.agents.AgentTrace;
+import dev.dokimos.core.agents.ToolDefinition;
+import java.util.List;
+
+FunctionNode<String, String> router = FunctionNodes.of("triage", String.class, String.class, (ctx, input) -> {
+    if (input.contains("refund")) {
+        ctx.routes(List.of(new Route.Tag("billing")));
+    }
+    return input;
+});
+
+Workflow workflow = Workflow.builder()
+    .name("support_workflow")
+    .edges(g -> {
+        g.fromStart().then(router).route(r -> {
+            r.on("billing").then(billingAgent);
+            r.otherwise(generalAgent);
+        });
+    })
+    .build();
+
+// Direct evaluation (automatically wraps Workflow in an App + Runner)
+AgentTrace trace = AdkSupport.toAgentTrace(workflow, "I need a refund");
+List<ToolDefinition> tools = AdkSupport.toToolDefinitions(workflow);
+
+// Or passive collection on App.Builder
+App.Builder appBuilder = App.builder().name("support_app").rootNode(workflow);
+AdkTraceCollector collector = AdkSupport.attach(appBuilder);
+Runner runner = Runner.builder().app(appBuilder.build()).build();
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+import com.google.adk.kt.apps.App
+import com.google.adk.kt.runners.InMemoryRunner
+import com.google.adk.kt.workflow.Route
+import com.google.adk.kt.workflow.Start
+import com.google.adk.kt.workflow.node
+import com.google.adk.kt.workflow.workflow
+import dev.dokimos.adk.kt.AdkSupport
+import dev.dokimos.adk.kt.toAgentTrace
+import dev.dokimos.adk.kt.toToolDefinitions
+
+val router = node<String, String>("triage") { ctx, input ->
+    if ("refund" in input) {
+        ctx.routes = listOf(Route.Tag("billing"))
+    }
+    input
+}
+
+val supportWorkflow = workflow("support_workflow") {
+    Start.then(router).route {
+        on("billing") then billingAgent
+        otherwise(generalAgent)
+    }
+}
+
+// Direct evaluation with Kotlin extensions
+val trace = supportWorkflow.toAgentTrace("I need a refund")
+val visited = trace.metadata()["visitedNodes"]
+val tools = supportWorkflow.toToolDefinitions()
+
+// Or passive collection on App.Builder
+val appBuilder = App.builder().appName("support_app").rootNode(supportWorkflow)
+val collector = AdkSupport.attach(appBuilder)
+val runner = InMemoryRunner(app = appBuilder.build())
+```
+
+  </TabItem>
+</Tabs>
+
 ## Complete examples
 
-See [`AdkAgentEvaluationExample.java`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/java/dev/dokimos/examples/adk/AdkAgentEvaluationExample.java) and [`AdkKotlinAgentEvaluationExample.kt`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/kotlin/dev/dokimos/examples/adk/AdkKotlinAgentEvaluationExample.kt) in `dokimos-examples` for self-contained runnable examples demonstrating `AdkTraceCollector`, tool-call evaluation, and `measuredAgentTask` / `asyncAgentTask`.
+See [`AdkAgentEvaluationExample.java`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/java/dev/dokimos/examples/adk/AdkAgentEvaluationExample.java), [`AdkKotlinAgentEvaluationExample.kt`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/kotlin/dev/dokimos/examples/adk/AdkKotlinAgentEvaluationExample.kt), [`AdkWorkflowEvaluationExample.java`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/java/dev/dokimos/examples/adk/AdkWorkflowEvaluationExample.java), and [`AdkKotlinWorkflowEvaluationExample.kt`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/kotlin/dev/dokimos/examples/adk/AdkKotlinWorkflowEvaluationExample.kt) in `dokimos-examples` for self-contained runnable examples demonstrating `AdkTraceCollector`, tool-call evaluation, ADK 2.0 `Workflow` evaluation, and `measuredAgentTask` / `asyncAgentTask`.

@@ -4,7 +4,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.adk.agents.BaseAgent;
 import com.google.adk.agents.LlmAgent;
+import com.google.adk.agents.NodeViewAgent;
 import com.google.adk.agents.RunConfig;
+import com.google.adk.apps.App;
 import com.google.adk.events.Event;
 import com.google.adk.models.BaseLlm;
 import com.google.adk.models.LlmRequest;
@@ -14,6 +16,11 @@ import com.google.adk.runner.InMemoryRunner;
 import com.google.adk.runner.Runner;
 import com.google.adk.sessions.Session;
 import com.google.adk.tools.BaseTool;
+import com.google.adk.workflow.Edge;
+import com.google.adk.workflow.Node;
+import com.google.adk.workflow.NodeInfo;
+import com.google.adk.workflow.Route;
+import com.google.adk.workflow.Workflow;
 import com.google.genai.types.Content;
 import com.google.genai.types.FunctionCall;
 import com.google.genai.types.FunctionDeclaration;
@@ -62,9 +69,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Bridges Google Agent Development Kit (ADK) for Java types ({@link BaseAgent},
- * {@link LlmAgent}, {@link Runner}, {@link InMemoryRunner}, {@link BaseLlm},
- * {@link Event}, {@link Session}, {@link BaseTool}, {@link FunctionDeclaration},
+ * Bridges Google Agent Development Kit (ADK) for Java types ({@link Node}, {@link Workflow},
+ * {@link BaseAgent}, {@link LlmAgent}, {@link Runner}, {@link InMemoryRunner}, {@link App},
+ * {@link BaseLlm}, {@link Event}, {@link Session}, {@link BaseTool}, {@link FunctionDeclaration},
  * {@link GroundingMetadata}, and {@link AdkTraceCollector})
  * to Dokimos evaluation types ({@link JudgeLM}, {@link Task}, {@link AsyncTask},
  * {@link MeasuredTask}, {@link TaskResult}, {@link AgentTrace},
@@ -84,6 +91,8 @@ public final class AdkSupport {
 
     /** Default user ID used when creating isolated evaluation sessions. */
     public static final String DEFAULT_USER_ID = "dokimos-eval";
+
+    private static final String DEFAULT_APP_NAME = "dokimos_eval";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -120,15 +129,15 @@ public final class AdkSupport {
     }
 
     /**
-     * Exposes an ADK {@link BaseAgent} as a Dokimos {@link JudgeLM} using an
-     * {@link InMemoryRunner}. Each judge call runs in an isolated session.
+     * Exposes an ADK {@link Node} (such as a {@link BaseAgent} or {@link Workflow}) as a Dokimos
+     * {@link JudgeLM}. Each judge call runs in an isolated session.
      *
-     * @param agent the ADK agent (must not be null)
-     * @return a JudgeLM backed by the agent
+     * @param node the ADK node or agent (must not be null)
+     * @return a JudgeLM backed by the node
      */
-    public static JudgeLM asJudge(BaseAgent agent) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return asJudge(new InMemoryRunner(agent));
+    public static JudgeLM asJudge(Node node) {
+        Objects.requireNonNull(node, "node must not be null");
+        return asJudge(runnerFor(node));
     }
 
     // -------------------------------------------------------------------------
@@ -167,15 +176,15 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates a simple {@link Task} that runs an ADK {@link BaseAgent} via an
-     * {@link InMemoryRunner} and stores the final response under {@code output}.
+     * Creates a simple {@link Task} that runs an ADK {@link Node} (such as a {@link BaseAgent} or
+     * {@link Workflow}) and stores the final response under {@code output}.
      *
-     * @param agent the ADK agent (must not be null)
+     * @param node the ADK node or agent (must not be null)
      * @return a synchronous Task
      */
-    public static Task simpleTask(BaseAgent agent) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return simpleTask(new InMemoryRunner(agent));
+    public static Task simpleTask(Node node) {
+        Objects.requireNonNull(node, "node must not be null");
+        return simpleTask(runnerFor(node));
     }
 
     /**
@@ -193,15 +202,15 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates a {@link Task} for evaluating an ADK {@link BaseAgent} with agent evaluators
-     * using an {@link InMemoryRunner}.
+     * Creates a {@link Task} for evaluating an ADK {@link Node} (such as a {@link BaseAgent} or
+     * {@link Workflow}) with agent evaluators.
      *
-     * @param agent the ADK agent (must not be null)
+     * @param node the ADK node or agent (must not be null)
      * @return a Task producing the agent trace output map
      */
-    public static Task agentTask(BaseAgent agent) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return agentTask(new InMemoryRunner(agent));
+    public static Task agentTask(Node node) {
+        Objects.requireNonNull(node, "node must not be null");
+        return agentTask(runnerFor(node));
     }
 
     /**
@@ -224,17 +233,17 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates a RAG evaluation {@link Task} that runs an ADK {@link BaseAgent} via an
-     * {@link InMemoryRunner} and populates both {@code output} and {@code context}.
+     * Creates a RAG evaluation {@link Task} that runs an ADK {@link Node} (such as a
+     * {@link BaseAgent} or {@link Workflow}) and populates both {@code output} and {@code context}.
      *
-     * @param agent              the ADK agent (must not be null)
+     * @param node               the ADK node or agent (must not be null)
      * @param retrievalToolNames optional names of retrieval tools whose {@link FunctionResponse}s
      *                           carry retrieved context
      * @return a Task suitable for RAG evaluation
      */
-    public static Task ragTask(BaseAgent agent, String... retrievalToolNames) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return ragTask(new InMemoryRunner(agent), retrievalToolNames);
+    public static Task ragTask(Node node, String... retrievalToolNames) {
+        Objects.requireNonNull(node, "node must not be null");
+        return ragTask(runnerFor(node), retrievalToolNames);
     }
 
     // -------------------------------------------------------------------------
@@ -269,15 +278,15 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates an {@link AsyncTask} backed by an ADK {@link BaseAgent} via an
-     * {@link InMemoryRunner}, storing the final response under {@code output}.
+     * Creates an {@link AsyncTask} backed by an ADK {@link Node} (such as a {@link BaseAgent} or
+     * {@link Workflow}), storing the final response under {@code output}.
      *
-     * @param agent the ADK agent (must not be null)
+     * @param node the ADK node or agent (must not be null)
      * @return an AsyncTask
      */
-    public static AsyncTask asyncTask(BaseAgent agent) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return asyncTask(new InMemoryRunner(agent));
+    public static AsyncTask asyncTask(Node node) {
+        Objects.requireNonNull(node, "node must not be null");
+        return asyncTask(runnerFor(node));
     }
 
     /**
@@ -295,15 +304,15 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates an {@link AsyncTask} for evaluating an ADK {@link BaseAgent} with agent evaluators
-     * using an {@link InMemoryRunner}.
+     * Creates an {@link AsyncTask} for evaluating an ADK {@link Node} (such as a {@link BaseAgent}
+     * or {@link Workflow}) with agent evaluators.
      *
-     * @param agent the ADK agent (must not be null)
+     * @param node the ADK node or agent (must not be null)
      * @return an AsyncTask producing the agent trace output map
      */
-    public static AsyncTask asyncAgentTask(BaseAgent agent) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return asyncAgentTask(new InMemoryRunner(agent));
+    public static AsyncTask asyncAgentTask(Node node) {
+        Objects.requireNonNull(node, "node must not be null");
+        return asyncAgentTask(runnerFor(node));
     }
 
     /**
@@ -323,17 +332,17 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates an {@link AsyncTask} for RAG evaluation backed by an ADK {@link BaseAgent} via an
-     * {@link InMemoryRunner}, populating {@code output} and {@code context}.
+     * Creates an {@link AsyncTask} for RAG evaluation backed by an ADK {@link Node} (such as a
+     * {@link BaseAgent} or {@link Workflow}), populating {@code output} and {@code context}.
      *
-     * @param agent              the ADK agent (must not be null)
+     * @param node               the ADK node or agent (must not be null)
      * @param retrievalToolNames optional names of retrieval tools whose {@link FunctionResponse}s
      *                           carry retrieved context
      * @return an AsyncTask suitable for RAG evaluation
      */
-    public static AsyncTask asyncRagTask(BaseAgent agent, String... retrievalToolNames) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return asyncRagTask(new InMemoryRunner(agent), retrievalToolNames);
+    public static AsyncTask asyncRagTask(Node node, String... retrievalToolNames) {
+        Objects.requireNonNull(node, "node must not be null");
+        return asyncRagTask(runnerFor(node), retrievalToolNames);
     }
 
     // -------------------------------------------------------------------------
@@ -452,7 +461,7 @@ public final class AdkSupport {
      */
     public static MeasuredTask measuredTask(Runner runner, String modelId, PriceTable prices) {
         Objects.requireNonNull(runner, "runner must not be null");
-        String resolvedModelId = (modelId != null && !modelId.isBlank()) ? modelId : resolveModelId(runner.agent());
+        String resolvedModelId = (modelId != null && !modelId.isBlank()) ? modelId : resolveModelId(runner);
         return example -> {
             long startNanos = System.nanoTime();
             List<Event> events = runEvents(runner, extractInput(example));
@@ -464,17 +473,17 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates a {@link MeasuredTask} that runs an ADK {@link BaseAgent} via an
-     * {@link InMemoryRunner}, recording latency, aggregated token usage, and cost.
+     * Creates a {@link MeasuredTask} that runs an ADK {@link Node} (such as a {@link BaseAgent}
+     * or {@link Workflow}), recording latency, aggregated token usage, and cost.
      *
-     * @param agent   the ADK agent (must not be null)
-     * @param modelId the model identifier for cost lookup (may be null; falls back to the agent or event model)
+     * @param node    the ADK node or agent (must not be null)
+     * @param modelId the model identifier for cost lookup (may be null; falls back to the node or event model)
      * @param prices  the price table for cost lookup (may be null)
      * @return a MeasuredTask
      */
-    public static MeasuredTask measuredTask(BaseAgent agent, String modelId, PriceTable prices) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return measuredTask(new InMemoryRunner(agent), modelId, prices);
+    public static MeasuredTask measuredTask(Node node, String modelId, PriceTable prices) {
+        Objects.requireNonNull(node, "node must not be null");
+        return measuredTask(runnerFor(node), modelId, prices);
     }
 
     /**
@@ -489,7 +498,7 @@ public final class AdkSupport {
      */
     public static MeasuredTask measuredAgentTask(Runner runner, String modelId, PriceTable prices) {
         Objects.requireNonNull(runner, "runner must not be null");
-        String resolvedModelId = (modelId != null && !modelId.isBlank()) ? modelId : resolveModelId(runner.agent());
+        String resolvedModelId = (modelId != null && !modelId.isBlank()) ? modelId : resolveModelId(runner);
         return example -> {
             long startNanos = System.nanoTime();
             List<Event> events = runEvents(runner, extractInput(example));
@@ -501,17 +510,17 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates a {@link MeasuredTask} for evaluating an ADK {@link BaseAgent} with agent
-     * evaluators via an {@link InMemoryRunner} while capturing {@link CallMetrics}.
+     * Creates a {@link MeasuredTask} for evaluating an ADK {@link Node} (such as a {@link BaseAgent}
+     * or {@link Workflow}) with agent evaluators while capturing {@link CallMetrics}.
      *
-     * @param agent   the ADK agent (must not be null)
-     * @param modelId the model identifier for cost lookup (may be null; falls back to the agent or event model)
+     * @param node    the ADK node or agent (must not be null)
+     * @param modelId the model identifier for cost lookup (may be null; falls back to the node or event model)
      * @param prices  the price table for cost lookup (may be null)
      * @return a MeasuredTask producing the agent trace output map and call metrics
      */
-    public static MeasuredTask measuredAgentTask(BaseAgent agent, String modelId, PriceTable prices) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return measuredAgentTask(new InMemoryRunner(agent), modelId, prices);
+    public static MeasuredTask measuredAgentTask(Node node, String modelId, PriceTable prices) {
+        Objects.requireNonNull(node, "node must not be null");
+        return measuredAgentTask(runnerFor(node), modelId, prices);
     }
 
     /**
@@ -529,7 +538,7 @@ public final class AdkSupport {
     public static MeasuredTask measuredRagTask(
             Runner runner, String modelId, PriceTable prices, String... retrievalToolNames) {
         Objects.requireNonNull(runner, "runner must not be null");
-        String resolvedModelId = (modelId != null && !modelId.isBlank()) ? modelId : resolveModelId(runner.agent());
+        String resolvedModelId = (modelId != null && !modelId.isBlank()) ? modelId : resolveModelId(runner);
         return example -> {
             long startNanos = System.nanoTime();
             List<Event> events = runEvents(runner, extractInput(example));
@@ -541,11 +550,11 @@ public final class AdkSupport {
     }
 
     /**
-     * Creates a {@link MeasuredTask} for RAG evaluation that runs an ADK {@link BaseAgent}
-     * via an {@link InMemoryRunner}, populating {@code output}, {@code context}, and
+     * Creates a {@link MeasuredTask} for RAG evaluation that runs an ADK {@link Node} (such as a
+     * {@link BaseAgent} or {@link Workflow}), populating {@code output}, {@code context}, and
      * {@link CallMetrics}.
      *
-     * @param agent              the ADK agent (must not be null)
+     * @param node               the ADK node or agent (must not be null)
      * @param modelId            the model identifier for cost lookup (may be null)
      * @param prices             the price table for cost lookup (may be null)
      * @param retrievalToolNames optional names of retrieval tools whose {@link FunctionResponse}s
@@ -553,9 +562,9 @@ public final class AdkSupport {
      * @return a MeasuredTask suitable for RAG evaluation
      */
     public static MeasuredTask measuredRagTask(
-            BaseAgent agent, String modelId, PriceTable prices, String... retrievalToolNames) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return measuredRagTask(new InMemoryRunner(agent), modelId, prices, retrievalToolNames);
+            Node node, String modelId, PriceTable prices, String... retrievalToolNames) {
+        Objects.requireNonNull(node, "node must not be null");
+        return measuredRagTask(runnerFor(node), modelId, prices, retrievalToolNames);
     }
 
     // -------------------------------------------------------------------------
@@ -588,6 +597,35 @@ public final class AdkSupport {
         Objects.requireNonNull(runnerBuilder, "runnerBuilder must not be null");
         AdkTraceCollector collector = new AdkTraceCollector();
         runnerBuilder.plugins(collector);
+        return collector;
+    }
+
+    /**
+     * Registers the given {@link AdkTraceCollector} plugin on the supplied {@link App.Builder}
+     * and returns the builder for chaining.
+     *
+     * @param appBuilder the app builder to configure (must not be null)
+     * @param collector  the trace collector plugin to register (must not be null)
+     * @return the configured {@code appBuilder}
+     */
+    public static App.Builder attach(App.Builder appBuilder, AdkTraceCollector collector) {
+        Objects.requireNonNull(appBuilder, "appBuilder must not be null");
+        Objects.requireNonNull(collector, "collector must not be null");
+        return appBuilder.plugins(collector);
+    }
+
+    /**
+     * Creates a fresh {@link AdkTraceCollector} plugin, registers it on the supplied
+     * {@link App.Builder}, and returns the collector so you can read
+     * {@link AdkTraceCollector#trace()} after the run.
+     *
+     * @param appBuilder the app builder to configure (must not be null)
+     * @return the newly created and registered {@link AdkTraceCollector}
+     */
+    public static AdkTraceCollector attach(App.Builder appBuilder) {
+        Objects.requireNonNull(appBuilder, "appBuilder must not be null");
+        AdkTraceCollector collector = new AdkTraceCollector();
+        appBuilder.plugins(collector);
         return collector;
     }
 
@@ -746,17 +784,18 @@ public final class AdkSupport {
     }
 
     /**
-     * Runs an ADK {@link BaseAgent} via an {@link InMemoryRunner} for the given {@code input}
-     * and converts the emitted {@link Event} stream into a Dokimos {@link AgentTrace}.
+     * Runs an ADK {@link Node} (such as a {@link BaseAgent} or {@link Workflow}) for the given
+     * {@code input} and converts the emitted {@link Event} stream into a Dokimos
+     * {@link AgentTrace}.
      *
-     * @param agent the ADK agent (must not be null)
+     * @param node  the ADK node or agent (must not be null)
      * @param input the user input message (must not be null)
      * @return the extracted AgentTrace
      */
-    public static AgentTrace toAgentTrace(BaseAgent agent, String input) {
-        Objects.requireNonNull(agent, "agent must not be null");
+    public static AgentTrace toAgentTrace(Node node, String input) {
+        Objects.requireNonNull(node, "node must not be null");
         Objects.requireNonNull(input, "input must not be null");
-        return toAgentTrace(new InMemoryRunner(agent), input);
+        return toAgentTrace(runnerFor(node), input);
     }
 
     /**
@@ -793,6 +832,11 @@ public final class AdkSupport {
         int promptTokens = 0;
         int candidatesTokens = 0;
         int thoughtsTokens = 0;
+        List<String> visitedNodes = new ArrayList<>();
+        String lastVisitedPath = null;
+        Map<String, List<Object>> routes = new LinkedHashMap<>();
+        Map<String, Object> nodeOutputs = new LinkedHashMap<>();
+        Object rootOutput = null;
 
         for (Event event : cleanEvents) {
             for (String thought : extractThoughtTexts(event)) {
@@ -809,6 +853,46 @@ public final class AdkSupport {
                 candidatesTokens += u.candidatesTokenCount().orElse(0);
                 thoughtsTokens += u.thoughtsTokenCount().orElse(0);
             }
+            if (event.nodeInfo().isPresent()) {
+                NodeInfo info = event.nodeInfo().get();
+                String path = info.path();
+                String nodeName = info.name().orElse("");
+                if (!path.isBlank() && !nodeName.isBlank() && !path.equals(lastVisitedPath)) {
+                    visitedNodes.add(nodeName);
+                    lastVisitedPath = path;
+                }
+                if (!isUserTextEvent(event) && !info.outputFor().isEmpty()) {
+                    Object outputValue = extractNodeOutputValue(event, info);
+                    if (outputValue != null) {
+                        String key = !nodeName.isBlank() ? nodeName : (!path.isBlank() ? path : event.author());
+                        if (key != null && !key.isBlank()) {
+                            nodeOutputs.put(key, outputValue);
+                        }
+                    }
+                    if (hasRootOutputTarget(event)
+                            && event.output().isPresent()
+                            && !(event.output().get() instanceof Content)) {
+                        rootOutput = event.output().get();
+                    }
+                }
+            }
+            if (event.actions() != null && event.actions().route().isPresent()) {
+                List<Route> emittedRoutes = event.actions().route().get();
+                if (!emittedRoutes.isEmpty()) {
+                    String routeNode = event.nodeInfo()
+                            .flatMap(NodeInfo::name)
+                            .filter(s -> !s.isBlank())
+                            .orElseGet(() ->
+                                    event.author() != null && !event.author().isBlank() ? event.author() : "unknown");
+                    List<Object> scalars = routes.computeIfAbsent(routeNode, k -> new ArrayList<>());
+                    for (Route r : emittedRoutes) {
+                        Object scalar = unwrapRouteValue(r);
+                        if (scalar != null) {
+                            scalars.add(scalar);
+                        }
+                    }
+                }
+            }
         }
 
         if (modelVersion != null) {
@@ -822,6 +906,20 @@ public final class AdkSupport {
         }
         if (thoughtsTokens > 0) {
             builder.metadata("thoughtsTokenCount", thoughtsTokens);
+        }
+        if (!visitedNodes.isEmpty()) {
+            builder.metadata("visitedNodes", List.copyOf(visitedNodes));
+        }
+        if (!routes.isEmpty()) {
+            Map<String, List<Object>> immutableRoutes = new LinkedHashMap<>();
+            routes.forEach((k, v) -> immutableRoutes.put(k, List.copyOf(v)));
+            builder.metadata("routes", Collections.unmodifiableMap(immutableRoutes));
+        }
+        if (!nodeOutputs.isEmpty()) {
+            builder.metadata("nodeOutputs", Collections.unmodifiableMap(nodeOutputs));
+        }
+        if (rootOutput != null) {
+            builder.metadata("output", rootOutput);
         }
 
         String finalResponse = extractFinalResponse(cleanEvents);
@@ -845,34 +943,83 @@ public final class AdkSupport {
         }
 
         List<Event> cleanEvents = nonPartialEvents(events);
-        List<ToolCall> result = new ArrayList<>();
+        boolean[][] usedResponse = new boolean[cleanEvents.size()][];
+        for (int i = 0; i < cleanEvents.size(); i++) {
+            List<FunctionResponse> responses = cleanEvents.get(i).functionResponses();
+            usedResponse[i] = new boolean[responses != null ? responses.size() : 0];
+        }
 
+        List<ToolCall> result = new ArrayList<>();
         for (int i = 0; i < cleanEvents.size(); i++) {
             Event event = cleanEvents.get(i);
             List<FunctionCall> calls = event.functionCalls();
             if (calls == null || calls.isEmpty()) {
                 continue;
             }
-
-            // Collect FunctionResponses in this turn window: from the current event (if it
-            // carries both calls and responses) and subsequent events up to the next event
-            // that initiates new FunctionCalls.
-            List<FunctionResponse> turnResponses = new ArrayList<>();
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
-                turnResponses.addAll(event.functionResponses());
-            }
-            for (int j = i + 1; j < cleanEvents.size(); j++) {
-                Event next = cleanEvents.get(j);
-                if (next.functionCalls() != null && !next.functionCalls().isEmpty()) {
-                    break;
+            for (FunctionCall call : calls) {
+                if (call == null) {
+                    continue;
                 }
-                if (next.functionResponses() != null
-                        && !next.functionResponses().isEmpty()) {
-                    turnResponses.addAll(next.functionResponses());
+                String name = call.name().orElse("");
+                if (name.isBlank()) {
+                    continue;
                 }
-            }
+                String callId = call.id().orElse("");
+                FunctionResponse matchedResponse = null;
 
-            result.addAll(matchCallsToResponses(event, calls, turnResponses));
+                // 1. Match by non-empty call ID across subsequent events (handles parallel branches)
+                if (!callId.isBlank()) {
+                    for (int j = i; j < cleanEvents.size() && matchedResponse == null; j++) {
+                        List<FunctionResponse> responses = cleanEvents.get(j).functionResponses();
+                        if (responses == null || responses.isEmpty()) {
+                            continue;
+                        }
+                        for (int r = 0; r < responses.size(); r++) {
+                            if (usedResponse[j][r]) {
+                                continue;
+                            }
+                            FunctionResponse candidate = responses.get(r);
+                            if (candidate != null
+                                    && callId.equals(candidate.id().orElse(""))) {
+                                matchedResponse = candidate;
+                                usedResponse[j][r] = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // 2. Fallback: match by tool name within the same execution stream up to its next call
+                if (matchedResponse == null) {
+                    for (int j = i; j < cleanEvents.size() && matchedResponse == null; j++) {
+                        Event next = cleanEvents.get(j);
+                        if (j > i
+                                && next.functionCalls() != null
+                                && !next.functionCalls().isEmpty()
+                                && sameExecutionStream(event, next)) {
+                            break;
+                        }
+                        List<FunctionResponse> responses = next.functionResponses();
+                        if (responses == null || responses.isEmpty()) {
+                            continue;
+                        }
+                        for (int r = 0; r < responses.size(); r++) {
+                            if (usedResponse[j][r]) {
+                                continue;
+                            }
+                            FunctionResponse candidate = responses.get(r);
+                            if (candidate != null
+                                    && name.equals(candidate.name().orElse(""))) {
+                                matchedResponse = candidate;
+                                usedResponse[j][r] = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                result.add(toToolCall(call, matchedResponse, event));
+            }
         }
 
         return List.copyOf(result);
@@ -901,17 +1048,17 @@ public final class AdkSupport {
     // -------------------------------------------------------------------------
 
     /**
-     * Extracts {@link ToolDefinition}s from an ADK {@link BaseAgent} and any sub-agents,
-     * deduplicating by tool name while preserving first-seen order.
+     * Extracts {@link ToolDefinition}s from an ADK {@link Node} (including sub-agents and
+     * {@link Workflow} nodes), deduplicating by tool name while preserving first-seen order.
      *
-     * @param agent the ADK agent (may be null)
+     * @param node the ADK node or agent (may be null)
      * @return the Dokimos tool definitions, or an empty list
      */
-    public static List<ToolDefinition> toToolDefinitions(BaseAgent agent) {
-        if (agent == null) {
+    public static List<ToolDefinition> toToolDefinitions(Node node) {
+        if (node == null) {
             return List.of();
         }
-        return toToolDefinitions(collectTools(agent));
+        return toToolDefinitions(collectTools(node));
     }
 
     /**
@@ -1225,15 +1372,15 @@ public final class AdkSupport {
     }
 
     /**
-     * Adapts an ADK {@link BaseAgent} as a Dokimos {@link ConversationalApplication} using
-     * an {@link InMemoryRunner}.
+     * Adapts an ADK {@link Node} (such as a {@link BaseAgent} or {@link Workflow}) as a Dokimos
+     * {@link ConversationalApplication}.
      *
-     * @param agent the ADK agent (must not be null)
-     * @return a ConversationalApplication backed by the agent
+     * @param node the ADK node or agent (must not be null)
+     * @return a ConversationalApplication backed by the node
      */
-    public static ConversationalApplication asConversationalApp(BaseAgent agent) {
-        Objects.requireNonNull(agent, "agent must not be null");
-        return asConversationalApp(new InMemoryRunner(agent));
+    public static ConversationalApplication asConversationalApp(Node node) {
+        Objects.requireNonNull(node, "node must not be null");
+        return asConversationalApp(runnerFor(node));
     }
 
     // -------------------------------------------------------------------------
@@ -1279,21 +1426,35 @@ public final class AdkSupport {
         return status != null && "error".equalsIgnoreCase(status.toString());
     }
 
-    static List<BaseTool> collectTools(BaseAgent agent) {
-        if (agent == null) {
+    static Runner runnerFor(Node node) {
+        Node target = node instanceof NodeViewAgent nva ? nva.node() : node;
+        if (target instanceof BaseAgent agent) {
+            return new InMemoryRunner(agent);
+        }
+        return Runner.builder()
+                .app(App.builder().name(DEFAULT_APP_NAME).rootNode(target).build())
+                .build();
+    }
+
+    static List<BaseTool> collectTools(Node node) {
+        if (node == null) {
             return List.of();
         }
         Map<String, BaseTool> byName = new LinkedHashMap<>();
-        Set<BaseAgent> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        collectToolsRecursive(agent, byName, visited);
+        Set<Node> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        collectToolsRecursive(node, byName, visited);
         return List.copyOf(byName.values());
     }
 
-    private static void collectToolsRecursive(BaseAgent agent, Map<String, BaseTool> byName, Set<BaseAgent> visited) {
-        if (agent == null || !visited.add(agent)) {
+    private static void collectToolsRecursive(Node node, Map<String, BaseTool> byName, Set<Node> visited) {
+        if (node == null || !visited.add(node)) {
             return;
         }
-        if (agent instanceof LlmAgent llmAgent) {
+        if (node instanceof NodeViewAgent nva) {
+            collectToolsRecursive(nva.node(), byName, visited);
+            return;
+        }
+        if (node instanceof LlmAgent llmAgent) {
             try {
                 List<BaseTool> tools = llmAgent.tools().blockingGet();
                 if (tools != null) {
@@ -1307,22 +1468,42 @@ public final class AdkSupport {
                 // Best-effort extraction
             }
         }
-        if (agent.subAgents() != null) {
+        if (node instanceof BaseAgent agent && agent.subAgents() != null) {
             for (BaseAgent sub : agent.subAgents()) {
                 collectToolsRecursive(sub, byName, visited);
             }
         }
+        if (node instanceof Workflow workflow && workflow.edges() != null) {
+            for (Edge edge : workflow.edges()) {
+                if (edge != null) {
+                    collectToolsRecursive(edge.from(), byName, visited);
+                    collectToolsRecursive(edge.to(), byName, visited);
+                }
+            }
+        }
     }
 
-    static String resolveModelId(BaseAgent agent) {
-        return resolveModelIdRecursive(agent, Collections.newSetFromMap(new IdentityHashMap<>()));
-    }
-
-    private static String resolveModelIdRecursive(BaseAgent agent, Set<BaseAgent> visited) {
-        if (agent == null || !visited.add(agent)) {
+    static String resolveModelId(Runner runner) {
+        if (runner == null) {
             return null;
         }
-        if (agent instanceof LlmAgent llmAgent) {
+        Optional<Node> nodeOpt = runner.node();
+        Node root = (nodeOpt != null && nodeOpt.isPresent()) ? nodeOpt.get() : runner.agent();
+        return resolveModelId(root);
+    }
+
+    static String resolveModelId(Node node) {
+        return resolveModelIdRecursive(node, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static String resolveModelIdRecursive(Node node, Set<Node> visited) {
+        if (node == null || !visited.add(node)) {
+            return null;
+        }
+        if (node instanceof NodeViewAgent nva) {
+            return resolveModelIdRecursive(nva.node(), visited);
+        }
+        if (node instanceof LlmAgent llmAgent) {
             Optional<Model> modelOpt = llmAgent.model();
             if (modelOpt.isPresent()) {
                 Model m = modelOpt.get();
@@ -1336,11 +1517,25 @@ public final class AdkSupport {
                 }
             }
         }
-        if (agent.subAgents() != null) {
+        if (node instanceof BaseAgent agent && agent.subAgents() != null) {
             for (BaseAgent sub : agent.subAgents()) {
                 String subModel = resolveModelIdRecursive(sub, visited);
                 if (subModel != null) {
                     return subModel;
+                }
+            }
+        }
+        if (node instanceof Workflow workflow && workflow.edges() != null) {
+            for (Edge edge : workflow.edges()) {
+                if (edge != null) {
+                    String fromModel = resolveModelIdRecursive(edge.from(), visited);
+                    if (fromModel != null) {
+                        return fromModel;
+                    }
+                    String toModel = resolveModelIdRecursive(edge.to(), visited);
+                    if (toModel != null) {
+                        return toModel;
+                    }
                 }
             }
         }
@@ -1560,55 +1755,23 @@ public final class AdkSupport {
         return nonPartial.isEmpty() ? events.stream().filter(Objects::nonNull).toList() : nonPartial;
     }
 
-    private static List<ToolCall> matchCallsToResponses(
-            Event callEvent, List<FunctionCall> calls, List<FunctionResponse> turnResponses) {
-        List<ToolCall> matched = new ArrayList<>();
-        boolean[] usedResponse = new boolean[turnResponses.size()];
-
-        for (FunctionCall call : calls) {
-            if (call == null) {
-                continue;
-            }
-            String name = call.name().orElse("");
-            if (name.isBlank()) {
-                continue;
-            }
-            String callId = call.id().orElse("");
-
-            FunctionResponse matchedResponse = null;
-            // 1. Match by non-empty call ID first
-            if (!callId.isBlank()) {
-                for (int r = 0; r < turnResponses.size(); r++) {
-                    if (usedResponse[r]) {
-                        continue;
-                    }
-                    FunctionResponse candidate = turnResponses.get(r);
-                    if (candidate != null && callId.equals(candidate.id().orElse(""))) {
-                        matchedResponse = candidate;
-                        usedResponse[r] = true;
-                        break;
-                    }
-                }
-            }
-            // 2. Fallback: match by tool name in order among unused responses in this turn window
-            if (matchedResponse == null) {
-                for (int r = 0; r < turnResponses.size(); r++) {
-                    if (usedResponse[r]) {
-                        continue;
-                    }
-                    FunctionResponse candidate = turnResponses.get(r);
-                    if (candidate != null && name.equals(candidate.name().orElse(""))) {
-                        matchedResponse = candidate;
-                        usedResponse[r] = true;
-                        break;
-                    }
-                }
-            }
-
-            matched.add(toToolCall(call, matchedResponse, callEvent));
+    private static boolean sameExecutionStream(Event a, Event b) {
+        String pathA = a.nodeInfo().map(NodeInfo::path).orElse("");
+        String pathB = b.nodeInfo().map(NodeInfo::path).orElse("");
+        if (!pathA.isBlank() || !pathB.isBlank()) {
+            return Objects.equals(pathA, pathB);
         }
-
-        return matched;
+        String branchA = a.branch().orElse("");
+        String branchB = b.branch().orElse("");
+        if (!branchA.isBlank() || !branchB.isBlank()) {
+            return Objects.equals(branchA, branchB);
+        }
+        String authorA = a.author() != null ? a.author() : "";
+        String authorB = b.author() != null ? b.author() : "";
+        if (!authorA.isBlank() || !authorB.isBlank()) {
+            return Objects.equals(authorA, authorB);
+        }
+        return true;
     }
 
     private static ToolCall toToolCall(FunctionCall call, FunctionResponse response, Event callEvent) {
@@ -1633,8 +1796,49 @@ public final class AdkSupport {
             if (callEvent.branch().isPresent() && !callEvent.branch().get().isBlank()) {
                 builder.metadata("branch", callEvent.branch().get());
             }
+            if (callEvent.nodeInfo().isPresent()) {
+                NodeInfo info = callEvent.nodeInfo().get();
+                if (!info.path().isBlank()) {
+                    builder.metadata("nodePath", info.path());
+                }
+                if (info.name().isPresent() && !info.name().get().isBlank()) {
+                    builder.metadata("nodeName", info.name().get());
+                }
+            }
         }
         return builder.build();
+    }
+
+    private static Object extractNodeOutputValue(Event event, NodeInfo info) {
+        if (event.output().isPresent()) {
+            Object out = event.output().get();
+            if (out instanceof Content content) {
+                String text = extractNonThoughtText(content);
+                return text.isEmpty() ? null : text;
+            }
+            return out;
+        }
+        if (info.messageAsOutput()) {
+            String text = extractNonThoughtText(event);
+            return text.isEmpty() ? null : text;
+        }
+        return null;
+    }
+
+    private static Object unwrapRouteValue(Route route) {
+        if (route instanceof Route.Tag tag) {
+            return tag.value();
+        }
+        if (route instanceof Route.Num num) {
+            return num.value();
+        }
+        if (route instanceof Route.Flag flag) {
+            return flag.value();
+        }
+        if (route instanceof Route.Default) {
+            return Route.DEFAULT_ROUTE_SENTINEL;
+        }
+        return route != null ? route.toString() : null;
     }
 
     private static String serializeFunctionResponse(FunctionResponse response) {
@@ -1690,13 +1894,77 @@ public final class AdkSupport {
         return sb.toString();
     }
 
+    private static String extractOutputText(Event event) {
+        if (event == null) {
+            return "";
+        }
+        if (event.output().isPresent()) {
+            Object out = event.output().get();
+            if (out instanceof Content content) {
+                return extractNonThoughtText(content);
+            }
+            if (out instanceof String str) {
+                return str;
+            }
+            try {
+                return OBJECT_MAPPER.writeValueAsString(out);
+            } catch (Exception e) {
+                return out.toString();
+            }
+        }
+        return extractNonThoughtText(event);
+    }
+
+    private static boolean hasRootOutputTarget(Event event) {
+        if (event == null || event.nodeInfo().isEmpty()) {
+            return false;
+        }
+        for (String target : event.nodeInfo().get().outputFor()) {
+            if (target != null && !target.isBlank() && target.indexOf('/') < 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String extractFinalResponse(List<Event> cleanEvents) {
         for (int i = cleanEvents.size() - 1; i >= 0; i--) {
             Event event = cleanEvents.get(i);
             if (isUserTextEvent(event)) {
                 continue;
             }
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
+            if (hasFunctionResponsesWithoutOutput(event)) {
+                continue;
+            }
+            if (hasRootOutputTarget(event)) {
+                String text = extractOutputText(event);
+                if (!text.isEmpty()) {
+                    return text;
+                }
+            }
+        }
+        for (int i = cleanEvents.size() - 1; i >= 0; i--) {
+            Event event = cleanEvents.get(i);
+            if (isUserTextEvent(event)) {
+                continue;
+            }
+            if (hasFunctionResponsesWithoutOutput(event)) {
+                continue;
+            }
+            if (event.nodeInfo().isPresent()
+                    && !event.nodeInfo().get().outputFor().isEmpty()) {
+                String text = extractOutputText(event);
+                if (!text.isEmpty()) {
+                    return text;
+                }
+            }
+        }
+        for (int i = cleanEvents.size() - 1; i >= 0; i--) {
+            Event event = cleanEvents.get(i);
+            if (isUserTextEvent(event)) {
+                continue;
+            }
+            if (hasFunctionResponsesWithoutOutput(event)) {
                 continue;
             }
             if (event.finalResponse()) {
@@ -1711,15 +1979,21 @@ public final class AdkSupport {
             if (isUserTextEvent(event)) {
                 continue;
             }
-            if (event.functionResponses() != null && !event.functionResponses().isEmpty()) {
+            if (hasFunctionResponsesWithoutOutput(event)) {
                 continue;
             }
-            String text = extractNonThoughtText(event);
+            String text = extractOutputText(event);
             if (!text.isEmpty()) {
                 return text;
             }
         }
         return "";
+    }
+
+    private static boolean hasFunctionResponsesWithoutOutput(Event event) {
+        return event.functionResponses() != null
+                && !event.functionResponses().isEmpty()
+                && event.output().isEmpty();
     }
 
     private static boolean isUserTextEvent(Event event) {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.agents.RunConfig;
+import com.google.adk.apps.App;
 import com.google.adk.events.Event;
 import com.google.adk.models.BaseLlm;
 import com.google.adk.models.BaseLlmConnection;
@@ -512,7 +513,8 @@ class AdkSupportTest {
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> AdkSupport.measuredRagTask((Runner) null, "m", null))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> AdkSupport.attach(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> AdkSupport.attach((Runner.Builder) null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> AdkSupport.attach((App.Builder) null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> AdkSupport.asConversationalApp((Runner) null))
                 .isInstanceOf(NullPointerException.class);
     }

@@ -65,8 +65,8 @@
         <!-- Matches the reactor-core managed by Spring Boot 3.5.10 (reactor-bom 2024.0.14). -->
         <reactor.version>3.7.15</reactor.version>
         <embabel.version>0.4.0</embabel.version>
-        <google-adk.version>1.12.0</google-adk.version>
-        <google-adk-kotlin.version>1.4.0</google-adk-kotlin.version>
+        <google-adk.version>2.0.0</google-adk.version>
+        <google-adk-kotlin.version>2.0.0</google-adk-kotlin.version>
     </properties>
 
     <dependencyManagement>

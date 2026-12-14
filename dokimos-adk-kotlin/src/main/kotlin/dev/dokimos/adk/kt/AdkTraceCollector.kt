@@ -13,6 +13,8 @@ import com.google.adk.kt.tools.ToolContext
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.Role
 import com.google.adk.kt.types.UsageMetadata
+import com.google.adk.kt.workflow.Node
+import com.google.adk.kt.workflow.Workflow
 import dev.dokimos.core.CallMetrics
 import dev.dokimos.core.PriceTable
 import dev.dokimos.core.agents.AgentTrace
@@ -20,6 +22,7 @@ import dev.dokimos.core.agents.ToolCall
 import dev.dokimos.core.agents.ToolDefinition
 import dev.dokimos.core.conversation.ConversationTrajectory
 import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
@@ -81,7 +84,10 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     override suspend fun beforeRun(invocationContext: InvocationContext): CallbackChoice<Unit, Content> {
         hasObservedActivity = true
         runStartNanos.set(System.nanoTime())
-        recordAgentHierarchy(invocationContext.agent)
+        recordNodeHierarchy(
+            invocationContext.node ?: invocationContext.agent,
+            Collections.newSetFromMap(IdentityHashMap()),
+        )
         val sessionEvents = invocationContext.session.events
         if (sessionEvents.isNotEmpty()) {
             val last = sessionEvents.last()
@@ -362,19 +368,28 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         }
     }
 
-    private fun recordAgentHierarchy(agent: BaseAgent) {
-        if (agent is LlmAgent) {
-            if (observedModelId == null && agent.model.name.isNotBlank()) {
-                observedModelId = agent.model.name
+    private fun recordNodeHierarchy(node: Node, visited: MutableSet<Node>) {
+        if (!visited.add(node)) return
+        if (node is LlmAgent) {
+            if (observedModelId == null && node.model.name.isNotBlank()) {
+                observedModelId = node.model.name
             }
-            for (tool in agent.tools) {
+            for (tool in node.tools) {
                 if (tool.name.isNotBlank()) {
                     observedTools.putIfAbsent(tool.name, tool)
                 }
             }
         }
-        for (sub in agent.subAgents) {
-            recordAgentHierarchy(sub)
+        if (node is BaseAgent) {
+            for (sub in node.subAgents) {
+                recordNodeHierarchy(sub, visited)
+            }
+        }
+        if (node is Workflow) {
+            for (edge in node.edges) {
+                recordNodeHierarchy(edge.from, visited)
+                recordNodeHierarchy(edge.to, visited)
+            }
         }
     }
 
@@ -400,10 +415,6 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         val usedCallback = BooleanArray(callbacks.size)
         val merged = ArrayList<ToolCall>(fromEvents.size)
         for (eventCall in fromEvents) {
-            if (eventCall.result() != null) {
-                merged.add(eventCall)
-                continue
-            }
             var matchedCb: ToolCall? = null
             val callId = eventCall.metadata()["id"] as? String
             if (!callId.isNullOrBlank()) {
@@ -424,7 +435,9 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
                     }
                 }
             }
-            if (matchedCb != null) {
+            if (eventCall.result() != null) {
+                merged.add(eventCall)
+            } else if (matchedCb != null) {
                 val combinedMeta = LinkedHashMap<String, Any>(eventCall.metadata())
                 combinedMeta.putAll(matchedCb.metadata())
                 merged.add(
@@ -437,6 +450,11 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
                 )
             } else {
                 merged.add(eventCall)
+            }
+        }
+        for (i in callbacks.indices) {
+            if (!usedCallback[i]) {
+                merged.add(callbacks[i])
             }
         }
         return merged.toList()

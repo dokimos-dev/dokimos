@@ -11,23 +11,50 @@ import dev.dokimos.kotlin.dsl.DokimosDsl
  * Top-level DSL entrypoints for the agent primitives in `dev.dokimos.core.agents`.
  */
 
-/** Builds a single [ToolCall]. */
+/**
+ * Builds a single [ToolCall]: the name, the arguments the agent passed, the tool result, and
+ * optional metadata.
+ *
+ * ```kotlin
+ * val call = toolCall("search") {
+ *     argument("query", "kotlin dsl")
+ *     result = "3 hits"
+ * }
+ * ```
+ *
+ * The agent evaluators read tool calls from the `toolCalls` key of an [EvalTestCase]. Use
+ * [agentTestCase] or [agentTrace] to place them there.
+ */
 fun toolCall(name: String, block: ToolCallDsl.() -> Unit = {}): ToolCall = ToolCallDsl(name).apply(block).build()
 
 /** Builds a [ToolCall] from a name and arguments, delegating to [ToolCall.of]. */
 fun toolCall(name: String, arguments: Map<String, Any>): ToolCall = ToolCall.of(name, arguments)
 
-/** Builds a list of [ToolCall]s. */
+/**
+ * Builds a list of [ToolCall]s in call order. Order matters for evaluators that compare a
+ * sequence, such as `toolTrajectory`.
+ */
 fun toolCalls(block: ToolCallsDsl.() -> Unit): List<ToolCall> = ToolCallsDsl().apply(block).build()
 
-/** Builds a single [ToolDefinition]. */
+/**
+ * Builds a single [ToolDefinition]: the name, a description and the JSON schema of the
+ * arguments. Declare the schema with `parameters { }` or pass a raw map with `inputSchema(...)`.
+ */
 fun toolDefinition(name: String, block: ToolDefinitionDsl.() -> Unit = {}): ToolDefinition =
     ToolDefinitionDsl(name).apply(block).build()
 
-/** Builds a list of [ToolDefinition]s. */
+/**
+ * Builds the list of tools available to the agent. Evaluators such as `toolCallValidity` and
+ * `toolNameReliability` read them from the `tools` metadata key of an [EvalTestCase].
+ */
 fun tools(block: ToolDefinitionsDsl.() -> Unit): List<ToolDefinition> = ToolDefinitionsDsl().apply(block).build()
 
-/** Builds an [AgentTrace]. */
+/**
+ * Builds an [AgentTrace]: the agent's final response, the tool calls it made, its reasoning
+ * steps and metadata.
+ *
+ * Pass the trace to [AgentTestCaseDsl.trace] to turn it into a test case.
+ */
 fun agentTrace(block: AgentTraceDsl.() -> Unit): AgentTrace = AgentTraceDsl().apply(block).build()
 
 /**
@@ -39,6 +66,7 @@ fun agentTrace(block: AgentTraceDsl.() -> Unit): AgentTrace = AgentTraceDsl().ap
  */
 fun agentTestCase(block: AgentTestCaseDsl.() -> Unit): EvalTestCase = AgentTestCaseDsl().apply(block).build()
 
+/** Receiver of [toolCall]. Sets the arguments, result and metadata of one [ToolCall]. */
 @DokimosDsl
 class ToolCallDsl(var name: String) {
     /** The raw tool result. Use [resultJson] to serialize an object instead. */
@@ -88,6 +116,7 @@ class ToolCallDsl(var name: String) {
     }
 }
 
+/** Receiver of [toolCalls]. Each `call(...)` appends one [ToolCall], in order. */
 @DokimosDsl
 class ToolCallsDsl {
     private val calls: MutableList<ToolCall> = mutableListOf()
@@ -111,8 +140,10 @@ class ToolCallsDsl {
     fun build(): List<ToolCall> = calls.toList()
 }
 
+/** Receiver of [toolDefinition]. Describes one tool and the schema of its arguments. */
 @DokimosDsl
 class ToolDefinitionDsl(var name: String) {
+    /** What the tool does. Read by `toolDescriptionReliability`. */
     var description: String = ""
 
     private val inputSchema: MutableMap<String, Any> = linkedMapOf()
@@ -130,6 +161,7 @@ class ToolDefinitionDsl(var name: String) {
     fun build(): ToolDefinition = ToolDefinition(name, description, inputSchema)
 }
 
+/** Receiver of [tools]. Each `tool(...)` adds one [ToolDefinition]. */
 @DokimosDsl
 class ToolDefinitionsDsl {
     private val definitions: MutableList<ToolDefinition> = mutableListOf()
@@ -154,6 +186,9 @@ class ToolDefinitionsDsl {
  *
  * The declared types are the ones `ToolCallValidityEvaluator` validates against:
  * `string`, `number`, `integer`, `boolean`, `array`, and `object`.
+ *
+ * Only [string] accepts an `enum` list. To restrict another type to fixed values, declare it
+ * with [property] and a raw schema, for example `mapOf("type" to "integer", "enum" to listOf(1, 2))`.
  */
 @DokimosDsl
 class JsonSchemaDsl {
@@ -163,6 +198,10 @@ class JsonSchemaDsl {
     private val properties: MutableMap<String, Map<String, Any>> = linkedMapOf()
     private val requiredNames: MutableList<String> = mutableListOf()
 
+    /**
+     * Declares a string property. [enum] restricts it to the listed values and is only available
+     * on string properties.
+     */
     fun string(name: String, description: String = "", required: Boolean = false, enum: List<String> = emptyList()) {
         val schema = typed("string", description).toMutableMap()
         if (enum.isNotEmpty()) schema["enum"] = enum
@@ -215,8 +254,13 @@ class JsonSchemaDsl {
     }
 }
 
+/**
+ * Receiver of [agentTrace]. Collects what an agent run produced: the final response, the tool
+ * calls, the reasoning steps and metadata.
+ */
 @DokimosDsl
 class AgentTraceDsl {
+    /** The agent's final text answer. */
     var finalResponse: String? = null
 
     private val toolCalls: MutableList<ToolCall> = mutableListOf()
@@ -273,6 +317,7 @@ class AgentTraceDsl {
  */
 @DokimosDsl
 class AgentTestCaseDsl {
+    /** The user request, stored under the `input` key. */
     var input: String? = null
 
     /** The agent's final text response, stored under the `output` key. */

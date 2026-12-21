@@ -30,7 +30,8 @@ public class SpringAiEvaluationExample {
                 OpenAiApi.builder().apiKey(System.getenv("OPENAI_API_KEY")).build();
         ChatModel chatModel = OpenAiChatModel.builder()
                 .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
+                .defaultOptions(
+                        OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
                 .build();
 
         // 2. Create dataset
@@ -54,7 +55,8 @@ public class SpringAiEvaluationExample {
         // 4. Set up evaluators using Spring AI ChatClient as judge
         ChatModel judgeModel = OpenAiChatModel.builder()
                 .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
+                .defaultOptions(
+                        OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
                 .build();
 
         ChatClient.Builder judgeBuilder = ChatClient.builder(judgeModel);

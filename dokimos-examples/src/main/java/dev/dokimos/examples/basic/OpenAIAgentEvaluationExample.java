@@ -142,8 +142,9 @@ public class OpenAIAgentEvaluationExample {
     static AgentTrace runAgentLoop(OpenAIClient client, String userMessage) {
         var traceBuilder = AgentTrace.builder();
 
-        var paramsBuilder =
-                ChatCompletionCreateParams.builder().model(ChatModel.of("gpt-5.4-mini")).addUserMessage(userMessage);
+        var paramsBuilder = ChatCompletionCreateParams.builder()
+                .model(ChatModel.of("gpt-5.4-mini"))
+                .addUserMessage(userMessage);
 
         for (ToolDefinition def : TOOLS) {
             paramsBuilder.addTool(toOpenAITool(def));

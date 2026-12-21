@@ -12,7 +12,6 @@ import dev.dokimos.core.evaluators.agents.PlanQualityEvaluator;
 import dev.dokimos.langchain4j.LangChain4jSupport;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -31,7 +30,7 @@ class LangChain4jPlanEvaluatorIT {
     private static ChatModel model() {
         return OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_5_MINI)
+                .modelName("gpt-5.4-mini")
                 .build();
     }
 

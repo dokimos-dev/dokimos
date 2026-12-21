@@ -13,7 +13,6 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.bgesmallenv15q.BgeSmallEnV15QuantizedEmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import dev.langchain4j.rag.DefaultRetrievalAugmentor;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.rag.query.transformer.CompressingQueryTransformer;
@@ -89,7 +88,7 @@ class LangChain4jIT {
     void shouldSupportNaiveRag() {
         ChatModel chatModel = OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_5_NANO)
+                .modelName("gpt-5.4-mini")
                 .build();
 
         AIAssistant assistant = AiServices.builder(AIAssistant.class)
@@ -141,7 +140,7 @@ class LangChain4jIT {
                 .dataset(dataset)
                 .task(task)
                 .evaluator(answerRelevanceEvaluator)
-                .metadata("model", "gpt-5-nano")
+                .metadata("model", "gpt-5.4-mini")
                 .metadata("embedding-model", "bge-small-en-v1.5")
                 .build()
                 .run();

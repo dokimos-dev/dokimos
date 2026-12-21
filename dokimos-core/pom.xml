@@ -30,6 +30,7 @@
         <dependency>
             <groupId>com.openai</groupId>
             <artifactId>openai-java</artifactId>
+            <version>${openai-java.test.version}</version>
             <scope>test</scope>
         </dependency>
 

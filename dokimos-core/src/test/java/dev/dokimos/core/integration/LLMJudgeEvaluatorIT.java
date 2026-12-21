@@ -37,8 +37,8 @@ class LLMJudgeEvaluatorIT {
     static Stream<Arguments> models() {
         return Stream.of(
                 Arguments.of(ChatModel.GPT_4O_MINI),
-                Arguments.of(ChatModel.GPT_5_NANO),
-                Arguments.of(ChatModel.GPT_5_MINI));
+                Arguments.of(ChatModel.GPT_4_1_MINI),
+                Arguments.of(ChatModel.GPT_5_4_MINI));
     }
 
     private JudgeLM createJudge(ChatModel model) {
@@ -51,8 +51,10 @@ class LLMJudgeEvaluatorIT {
                     .completions()
                     .create(params)
                     .choices()
+                    .orElseThrow()
                     .get(0)
                     .message()
+                    .orElseThrow()
                     .content()
                     .orElse("");
         };

@@ -26,14 +26,16 @@ class QaEvaluationIT {
         JudgeLM llm = prompt -> {
             var params = ChatCompletionCreateParams.builder()
                     .addUserMessage(prompt)
-                    .model(ChatModel.GPT_5_NANO)
+                    .model(ChatModel.GPT_5_4_MINI)
                     .build();
             return client.chat()
                     .completions()
                     .create(params)
                     .choices()
+                    .orElseThrow()
                     .get(0)
                     .message()
+                    .orElseThrow()
                     .content()
                     .orElse("");
         };

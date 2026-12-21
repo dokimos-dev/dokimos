@@ -49,7 +49,7 @@ import dev.dokimos.openai.OpenAiSupport;
 
 OpenAIClient client = OpenAIOkHttpClient.fromEnv(); // reads OPENAI_API_KEY
 
-JudgeLM judge = OpenAiSupport.asJudge(client, ChatModel.GPT_5_NANO);
+JudgeLM judge = OpenAiSupport.asJudge(client, ChatModel.of("gpt-5.4-mini"));
 ```
 
 ## Capture tool calls into a trace
@@ -65,7 +65,7 @@ import dev.dokimos.openai.OpenAiSupport;
 
 var traceBuilder = AgentTrace.builder();
 var params = ChatCompletionCreateParams.builder()
-    .model(ChatModel.GPT_5_NANO)
+    .model(ChatModel.of("gpt-5.4-mini"))
     .addUserMessage("Find flights to Paris and book a hotel for 5 nights");
 tools.forEach(params::addTool); // your List<ChatCompletionTool>
 

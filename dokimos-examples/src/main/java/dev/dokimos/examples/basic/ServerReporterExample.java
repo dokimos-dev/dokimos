@@ -73,7 +73,7 @@ public class ServerReporterExample {
             var response = openai.chat()
                     .completions()
                     .create(ChatCompletionCreateParams.builder()
-                            .model(ChatModel.GPT_5_NANO)
+                            .model(ChatModel.of("gpt-5.4-mini"))
                             .addSystemMessage(
                                     "You are a helpful assistant that answers questions concisely with just the answer, no explanations")
                             .addUserMessage(example.input())
@@ -103,7 +103,7 @@ public class ServerReporterExample {
                     .evaluators(evaluators)
                     .reporter(reporter)
                     .metadata(Map.of(
-                            "model", "gpt-5-nano",
+                            "model", "gpt-5.4-mini",
                             "temperature", 0.0,
                             "version", "1.0.0"))
                     .build()

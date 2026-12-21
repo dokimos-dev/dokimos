@@ -114,7 +114,7 @@ public class CustomEvaluatorExample {
         JudgeLM judge = prompt -> {
             ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
                     .addUserMessage(prompt)
-                    .model(ChatModel.GPT_5_NANO)
+                    .model(ChatModel.of("gpt-5.4-mini"))
                     .build();
 
             return client.chat()

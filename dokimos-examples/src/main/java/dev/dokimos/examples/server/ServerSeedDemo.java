@@ -24,10 +24,10 @@ public final class ServerSeedDemo {
 
     private static final String SERVER_URL = "http://localhost:8080";
     private static final String PROJECT = "support-assistant";
-    private static final String MODEL_ID = "gpt-5-nano";
+    private static final String MODEL_ID = "gpt-5.4-mini";
 
     /** Illustrative per-million-token rates (USD): {@code {inputPerMillion, outputPerMillion}}. */
-    private static final Map<String, double[]> RATES = Map.of("gpt-5-nano", new double[] {0.05, 0.40});
+    private static final Map<String, double[]> RATES = Map.of("gpt-5.4-mini", new double[] {0.05, 0.40});
 
     private static final PriceTable PRICES = (model, tokensIn, tokensOut) -> {
         double[] rate = model == null ? null : RATES.get(model);

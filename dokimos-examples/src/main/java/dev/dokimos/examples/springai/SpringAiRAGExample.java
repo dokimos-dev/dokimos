@@ -53,7 +53,7 @@ public class SpringAiRAGExample {
         // 3. Set up the ChatModel for generation
         ChatModel chatModel = OpenAiChatModel.builder()
                 .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5-nano").build())
+                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
                 .build();
 
         ChatClient chatClient = ChatClient.builder(chatModel).build();
@@ -96,7 +96,7 @@ public class SpringAiRAGExample {
         // 6. Set up evaluators with judge model
         ChatModel judgeModel = OpenAiChatModel.builder()
                 .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5-nano").build())
+                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
                 .build();
 
         JudgeLM judge = SpringAiSupport.asJudge(judgeModel);

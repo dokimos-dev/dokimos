@@ -51,7 +51,7 @@ public class QuestionAnsweringTest {
     private static String generate(String prompt) {
         var params = ChatCompletionCreateParams.builder()
                 .addUserMessage(prompt)
-                .model(ChatModel.GPT_5_NANO)
+                .model(ChatModel.of("gpt-5.4-mini"))
                 .build();
 
         return client.chat()

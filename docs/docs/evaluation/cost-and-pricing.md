@@ -56,7 +56,7 @@ The reference map in `CostMetricsExample` is **illustrative** — a point-in-tim
 ```java
 // ILLUSTRATIVE per-million-token rates — pin your own current figures.
 private static final Map<String, double[]> REFERENCE_PRICES =
-        Map.of("gpt-5-nano", new double[] {0.05, 0.40}); // { inputPerMillion, outputPerMillion }
+        Map.of("gpt-5.4-mini", new double[] {0.05, 0.40}); // { inputPerMillion, outputPerMillion }
 
 private static final PriceTable PRICES = (model, tokensIn, tokensOut) -> {
     double[] rate = model == null ? null : REFERENCE_PRICES.get(model);

@@ -256,7 +256,7 @@ JudgeLM judge() {
     return prompt -> CLIENT
             .responses()
             .create(ResponseCreateParams.builder()
-                    .model(ChatModel.GPT_5_MINI)
+                    .model(ChatModel.of("gpt-5.4-mini"))
                     .input(prompt)
                     .build())
             .output()
@@ -304,7 +304,7 @@ import org.junit.jupiter.api.Test
 fun judge(): JudgeLM = JudgeLM { prompt ->
     CLIENT.responses().create(
         ResponseCreateParams.builder()
-            .model(ChatModel.GPT_5_MINI)
+            .model(ChatModel.of("gpt-5.4-mini"))
             .input(prompt)
             .build()
     )

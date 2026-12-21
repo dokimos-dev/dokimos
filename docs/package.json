@@ -25,7 +25,8 @@
     "tinypool": ">=2.1.2",
     "docusaurus-plugin-llms": {
       "minimatch": ">=11.0.8"
-    }
+    },
+    "parse5": ">=8.1.1"
   },
   "dependencies": {
     "@docusaurus/core": "3.9.2",

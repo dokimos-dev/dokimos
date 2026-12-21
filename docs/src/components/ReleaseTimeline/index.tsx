@@ -7,6 +7,73 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.33.0",
+    date: "December 2026",
+    lead: "The Kotlin DSL now covers agent evaluation, structural matching, measured tasks, and the regression gate, so Kotlin code no longer falls back to Java builders for them.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Agent DSL for Kotlin",
+            body: (
+              <>
+                <code>tools {"{ }"}</code> and <code>toolDefinition(name) {"{ }"}</code> build tool
+                definitions, with a typed <code>parameters {"{ }"}</code> JSON schema builder.{" "}
+                <code>toolCall</code>, <code>toolCalls</code>, <code>agentTrace</code>, and{" "}
+                <code>agentTestCase</code> build the traces and test cases the agent evaluators
+                read, including reasoning steps and constraints.
+              </>
+            ),
+          },
+          {
+            title: "structuralMatch and criterion",
+            body: (
+              <>
+                <code>structuralMatch {"{ }"}</code> builds a <code>StructuralMatchEvaluator</code>,
+                alone or inside <code>evaluators {"{ }"}</code>. <code>criterion(...)</code> adds a
+                weighted criterion to <code>trajectoryEvaluator {"{ }"}</code>.
+              </>
+            ),
+          },
+          {
+            title: "measuredTask and autoCloseReporter",
+            body: (
+              <>
+                <code>measuredTask {"{ }"}</code> and <code>autoCloseReporter</code> are available
+                on the experiment DSL. Setting both <code>task</code> and{" "}
+                <code>measuredTask</code> now fails fast.
+              </>
+            ),
+          },
+          {
+            title: "Regression gate DSL",
+            body: (
+              <>
+                <code>gateConfig {"{ }"}</code> builds a <code>GateConfig</code> from the defaults,
+                and <code>assertNoRegression(baseline) {"{ }"}</code> takes the configuration
+                inline.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Examples and docs use gpt-5.4-mini",
+            body: "OpenAI retired gpt-5-mini and gpt-5-nano, so the examples and docs snippets now use gpt-5.4-mini. A runnable Kotlin agent evaluation example was added.",
+          },
+          {
+            title: "Dependency updates",
+            body: "Fixed a parse5 security alert in the documentation site.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.32.0",
     date: "December 2026",
     lead: "Evaluate Google ADK 2.0 workflows: traces now show which nodes ran, which routes they took, and what each node returned.",

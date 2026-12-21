@@ -49,7 +49,8 @@ public class WhiskyAgentExample {
                 OpenAiApi.builder().apiKey(System.getenv("OPENAI_API_KEY")).build();
         ChatModel chatModel = OpenAiChatModel.builder()
                 .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder().model("gpt-5-nano").build())
+                .defaultOptions(
+                        OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
                 .build();
 
         // Build the tool callback from the @Tool-annotated method.

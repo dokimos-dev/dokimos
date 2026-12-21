@@ -133,12 +133,12 @@ Add your OpenAI API key and model settings to `application.properties`:
 
 ```properties
 spring.ai.openai.api-key=${OPENAI_API_KEY}
-spring.ai.openai.chat.options.model=gpt-5-nano
+spring.ai.openai.chat.options.model=gpt-5.4-mini
 spring.ai.openai.chat.options.temperature=1.0
 spring.ai.openai.embedding.options.model=text-embedding-3-small
 ```
 
-Note: The `gpt-5-nano` model only supports `temperature=1.0`. If you use a different model like `gpt-4o-mini`, you can drop the temperature setting.
+Note: Reasoning models such as `gpt-5.4-mini` may only support `temperature=1.0`. If you use a different model like `gpt-4o-mini`, you can drop the temperature setting.
 
 The `SimpleVectorStore` needs an embedding model to turn text into vectors. We use OpenAI's `text-embedding-3-small`, which is fast and cheap.
 
@@ -1025,7 +1025,7 @@ ExperimentResult result = Experiment.builder()
     .dataset(dataset)
     .task(evaluationTask)
     .evaluators(evaluators)
-    .metadata("model", "gpt-5-nano")
+    .metadata("model", "gpt-5.4-mini")
     .metadata("retrievalTopK", 3)
     .metadata("timestamp", Instant.now().toString())
     .build()
@@ -1044,7 +1044,7 @@ val result = experiment {
     dataset(dataset)
     task(evaluationTask)
     evaluators(evaluators)
-    metadata("model", "gpt-5-nano")
+    metadata("model", "gpt-5.4-mini")
     metadata("retrievalTopK", 3)
     metadata("timestamp", Instant.now().toString())
 }.run()

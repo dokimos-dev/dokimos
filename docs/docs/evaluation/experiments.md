@@ -1390,14 +1390,14 @@ When you compare results later, you want to know exactly what each run tested.
   <TabItem value="java" label="Java">
 
 ```java
-.name("gpt-5-nano-customer-support-temp0.7-2025-12-27")
+.name("gpt-5.4-mini-customer-support-temp0.7-2025-12-27")
 ```
 
   </TabItem>
   <TabItem value="kotlin" label="Kotlin">
 
 ```kotlin
-name = "gpt-5-nano-customer-support-temp0.7-2025-12-27"
+name = "gpt-5.4-mini-customer-support-temp0.7-2025-12-27"
 ```
 
   </TabItem>
@@ -1411,7 +1411,7 @@ Record model settings, versions, and timestamps so you can reproduce a result.
   <TabItem value="java" label="Java">
 
 ```java
-.metadata("model", "gpt-5-nano")
+.metadata("model", "gpt-5.4-mini")
 .metadata("temperature", 0.7)
 .metadata("prompt_version", "v3")
 .metadata("timestamp", Instant.now().toString())
@@ -1421,7 +1421,7 @@ Record model settings, versions, and timestamps so you can reproduce a result.
   <TabItem value="kotlin" label="Kotlin">
 
 ```kotlin
-metadata("model", "gpt-5-nano")
+metadata("model", "gpt-5.4-mini")
 metadata("temperature", 0.7)
 metadata("prompt_version", "v3")
 metadata("timestamp", Instant.now().toString())
@@ -1524,7 +1524,7 @@ The JSON export holds the full experiment data.
   "experimentName": "QA Evaluation",
   "timestamp": "2025-01-02T14:30:00Z",
   "description": "Testing customer support bot",
-  "metadata": { "model": "gpt-5-nano" },
+  "metadata": { "model": "gpt-5.4-mini" },
   "config": { "runs": 3 },
   "summary": {
     "totalExamples": 50,

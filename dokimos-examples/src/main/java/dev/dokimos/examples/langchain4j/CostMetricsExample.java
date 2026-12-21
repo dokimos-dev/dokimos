@@ -36,13 +36,13 @@ public class CostMetricsExample {
     private static final String PROJECT_NAME = "cost-metrics-demo";
 
     /** Drives the chat model AND is the {@link PriceTable} lookup key. */
-    private static final String MODEL_ID = "gpt-5-nano";
+    private static final String MODEL_ID = "gpt-5.4-mini";
 
     /**
      * Copyable reference price map: {@code model -> { inputPerMillion, outputPerMillion }} in USD.
      * ILLUSTRATIVE figures — replace with the current published rates for your model/provider.
      */
-    private static final Map<String, double[]> REFERENCE_PRICES = Map.of("gpt-5-nano", new double[] {0.05, 0.40});
+    private static final Map<String, double[]> REFERENCE_PRICES = Map.of("gpt-5.4-mini", new double[] {0.05, 0.40});
 
     /** A pluggable {@link PriceTable}: per-million rates, 6dp per-item, null on unknown/missing. */
     private static final PriceTable PRICES = (model, tokensIn, tokensOut) -> {

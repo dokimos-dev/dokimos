@@ -79,7 +79,7 @@ public class OpenAIAgentEvaluationExample {
         JudgeLM judge = prompt -> {
             var params = ChatCompletionCreateParams.builder()
                     .addUserMessage(prompt)
-                    .model(ChatModel.GPT_5_NANO)
+                    .model(ChatModel.of("gpt-5.4-mini"))
                     .build();
             return client.chat()
                     .completions()
@@ -142,8 +142,9 @@ public class OpenAIAgentEvaluationExample {
     static AgentTrace runAgentLoop(OpenAIClient client, String userMessage) {
         var traceBuilder = AgentTrace.builder();
 
-        var paramsBuilder =
-                ChatCompletionCreateParams.builder().model(ChatModel.GPT_5_NANO).addUserMessage(userMessage);
+        var paramsBuilder = ChatCompletionCreateParams.builder()
+                .model(ChatModel.of("gpt-5.4-mini"))
+                .addUserMessage(userMessage);
 
         for (ToolDefinition def : TOOLS) {
             paramsBuilder.addTool(toOpenAITool(def));

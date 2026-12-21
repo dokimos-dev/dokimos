@@ -727,7 +727,7 @@ ChatCompletionTool toOpenAITool(ToolDefinition def) {
 // Run the tool-calling loop
 var traceBuilder = AgentTrace.builder();
 var paramsBuilder = ChatCompletionCreateParams.builder()
-    .model(ChatModel.GPT_5_NANO)
+    .model(ChatModel.of("gpt-5.4-mini"))
     .addUserMessage("Find flights to Paris and book a hotel for 5 nights");
 tools.forEach(t -> paramsBuilder.addTool(toOpenAITool(t)));
 

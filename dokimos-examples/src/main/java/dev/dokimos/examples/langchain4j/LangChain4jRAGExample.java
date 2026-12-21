@@ -15,7 +15,6 @@ import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.onnx.bgesmallenv15q.BgeSmallEnV15QuantizedEmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.Result;
@@ -56,7 +55,7 @@ public class LangChain4jRAGExample {
         Assistant assistant = AiServices.builder(Assistant.class)
                 .chatModel(OpenAiChatModel.builder()
                         .apiKey(System.getenv("OPENAI_API_KEY"))
-                        .modelName(OpenAiChatModelName.GPT_5_NANO)
+                        .modelName("gpt-5.4-mini")
                         .build())
                 .contentRetriever(EmbeddingStoreContentRetriever.builder()
                         .embeddingStore(embeddingStore)
@@ -74,7 +73,7 @@ public class LangChain4jRAGExample {
         JudgeLM judge = prompt -> {
             var params = ChatCompletionCreateParams.builder()
                     .addUserMessage(prompt)
-                    .model(ChatModel.GPT_5_NANO)
+                    .model(ChatModel.of("gpt-5.4-mini"))
                     .build();
             return client.chat()
                     .completions()

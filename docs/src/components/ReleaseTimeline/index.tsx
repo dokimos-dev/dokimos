@@ -7,6 +7,63 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.32.0",
+    date: "December 2026",
+    lead: "Evaluate Google ADK 2.0 workflows: traces now show which nodes ran, which routes they took, and what each node returned.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "ADK 2.0 workflow traces",
+            body: (
+              <>
+                For a run through an ADK 2.0 <code>Workflow</code>, <code>AgentTrace</code>{" "}
+                metadata now holds <code>visitedNodes</code>, <code>routes</code>,{" "}
+                <code>nodeOutputs</code>, and the structured <code>output</code> of the root
+                workflow. Tool calls carry <code>nodeName</code> and <code>nodePath</code>. Runs
+                that are not workflows keep the same metadata as before.
+              </>
+            ),
+          },
+          {
+            title: "Workflow examples",
+            body: "Runnable Java and Kotlin workflow examples, and an \"Evaluate ADK 2.0 Workflows\" section in the ADK guide.",
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "ADK 2.0 required",
+            body: (
+              <>
+                <code>dokimos-adk-java</code> and <code>dokimos-adk-kotlin</code> now build against
+                ADK 2.0.0, and their task, judge, and trace helpers accept any ADK{" "}
+                <code>Node</code>, including a <code>Workflow</code>. This breaks users of ADK 1.x,
+                who should stay on Dokimos 0.31.0.
+              </>
+            ),
+          },
+          {
+            title: "Dependency updates",
+            body: "Fixed the open npm security alerts in the documentation site and the server frontend.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Parallel tool calls in ADK traces",
+            body: "Tool calls now match their responses by call ID across interleaved events, so parallel branches of a workflow no longer mix up results.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.31.0",
     date: "November 2026",
     lead: "Evaluate agents built with Google's Agent Development Kit (ADK) for Java and Kotlin.",

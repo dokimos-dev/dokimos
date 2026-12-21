@@ -55,7 +55,7 @@ class OpenAiAgentTraceIT {
         String userMessage = "What is the weather in Paris right now?";
 
         ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
-                .model(ChatModel.GPT_5_NANO)
+                .model(ChatModel.of("gpt-5.4-mini"))
                 .addUserMessage(userMessage)
                 .addTool(WEATHER_TOOL)
                 .build();

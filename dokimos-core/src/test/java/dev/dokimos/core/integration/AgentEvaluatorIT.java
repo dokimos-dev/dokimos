@@ -85,8 +85,10 @@ class AgentEvaluatorIT {
                     .completions()
                     .create(params)
                     .choices()
+                    .orElseThrow()
                     .get(0)
                     .message()
+                    .orElseThrow()
                     .content()
                     .orElse("");
         };
@@ -284,7 +286,7 @@ class AgentEvaluatorIT {
 
         for (int iteration = 0; iteration < 5; iteration++) {
             var completion = client.chat().completions().create(paramsBuilder.build());
-            var message = completion.choices().get(0).message();
+            var message = completion.choices().orElseThrow().get(0).message().orElseThrow();
             paramsBuilder.addMessage(message);
 
             var toolCalls = message.toolCalls().orElse(List.of());
@@ -295,8 +297,8 @@ class AgentEvaluatorIT {
 
             for (var toolCall : toolCalls) {
                 var funcToolCall = toolCall.asFunction();
-                var function = funcToolCall.function();
-                String name = function.name();
+                var function = funcToolCall.function().orElseThrow();
+                String name = function.name().orElseThrow();
                 Map<String, Object> args = (Map<String, Object>) function.arguments(Map.class);
                 String result = executeToolFunction(name);
 
@@ -307,7 +309,7 @@ class AgentEvaluatorIT {
                         .build());
 
                 paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
-                        .toolCallId(funcToolCall.id())
+                        .toolCallId(funcToolCall.id().orElseThrow())
                         .content(result)
                         .build());
             }

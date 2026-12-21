@@ -13,7 +13,6 @@ import dev.dokimos.core.conversation.UserPersonas;
 import dev.dokimos.langchain4j.LangChain4jSupport;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,7 +41,7 @@ class GoldenGeneratorIT {
     void generatesGoldensWithRealSimulatedUserAndReloadsThem() throws Exception {
         ChatModel chatModel = OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_5_MINI)
+                .modelName("gpt-5.4-mini")
                 .build();
         JudgeLM judge = LangChain4jSupport.asJudge(chatModel);
 

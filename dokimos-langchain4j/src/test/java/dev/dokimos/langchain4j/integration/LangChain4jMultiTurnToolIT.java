@@ -22,7 +22,6 @@ import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.Result;
 import java.util.ArrayList;
@@ -120,7 +119,7 @@ class LangChain4jMultiTurnToolIT {
     void scoresLiveMultiTurnToolConversationCrossTurn() {
         ChatModel chatModel = OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_5_MINI)
+                .modelName("gpt-5.4-mini")
                 .build();
 
         // One shared memory makes this a genuine multi-turn run: turn 2 can only resolve "it" and
@@ -216,7 +215,7 @@ class LangChain4jMultiTurnToolIT {
     void scoresLiveGroundedToolArgumentsWithoutFalsePositives() {
         ChatModel chatModel = OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_5_MINI)
+                .modelName("gpt-5.4-mini")
                 .build();
 
         TodoAssistant assistant = AiServices.builder(TodoAssistant.class)

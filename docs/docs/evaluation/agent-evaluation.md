@@ -495,16 +495,18 @@ EvalTestCase testCase = trace.toTestCase(userMessage, tools);
   </TabItem>
   <TabItem value="spring-ai" label="Spring AI">
 
-An `AssistantMessage` carries the tool calls the model made. The results come back in the `ToolResponseMessage`s. Pass both so the trace carries the calls and what the tools returned (matched by tool-call id).
+Add a `SpringAiTraceCollector` to the `ChatClient` request as an advisor. It records every tool call the client makes and the tools the model could use.
 
 ```java
-import dev.dokimos.springai.SpringAiSupport;
+import dev.dokimos.springai.SpringAiTraceCollector;
 
-AgentTrace trace = SpringAiSupport.toAgentTrace(assistantMessage, toolResponseMessages);
-List<ToolDefinition> tools = SpringAiSupport.toToolDefinitions(toolDefinitions);
+SpringAiTraceCollector collector = new SpringAiTraceCollector();
+chatClient.prompt().user(userMessage).advisors(collector).call().content();
 
-EvalTestCase testCase = trace.toTestCase(userMessage, tools);
+EvalTestCase testCase = collector.trace().toTestCase(userMessage, collector.toolDefinitions());
 ```
+
+To run a whole dataset, use `SpringAiSupport.agentTask(chatClient)` as the experiment task. See [Evaluate tool-calling agents](../integrations/spring-ai#evaluate-tool-calling-agents).
 
   </TabItem>
   <TabItem value="koog" label="Koog">

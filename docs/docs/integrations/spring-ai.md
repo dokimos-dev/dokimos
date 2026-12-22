@@ -574,72 +574,158 @@ val resultTask: AsyncTask = SpringAiSupport.reactiveTask { example ->
 
 ## Evaluate tool-calling agents
 
-When your Spring AI agent calls tools, `toAgentTrace` turns an `AssistantMessage` (and its `ToolResponseMessage`s) into an `AgentTrace`. You feed that straight into the [agent evaluators](../evaluation/agent-evaluation). Tool calls match their results by tool-call id. `toToolDefinitions` converts the Spring AI tool definitions the agent was given, so calls can be checked against them.
+An agent trace is the record of one agent run: every tool call with its arguments and result, and the final answer. The [agent evaluators](../evaluation/agent-evaluation) score that trace. Dokimos records it from your `ChatClient`, so you don't need to change the agent or its tools.
 
-`AgentTrace.toTestCase(userMessage, tools)` builds the `EvalTestCase` the agent evaluators expect.
+`SpringAiSupport.agentTask(chatClient)` sends each example of a dataset to the client and returns the trace:
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">
 
 ```java
 import dev.dokimos.core.*;
-import dev.dokimos.core.agents.AgentTrace;
-import dev.dokimos.core.agents.ToolDefinition;
-import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
+import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
 import dev.dokimos.springai.SpringAiSupport;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.ToolResponseMessage;
+import java.util.List;
+import org.springframework.ai.chat.client.ChatClient;
 
-// From your agent run: the assistant message and the tool responses produced for it
-AssistantMessage assistantMessage = /* ... */;
-List<ToolResponseMessage> toolResponses = /* ... */;
+ChatClient chatClient = ChatClient.builder(chatModel)
+    .defaultTools(new WeatherTools())
+    .build();
 
-// Convert the tools the agent was given
-List<ToolDefinition> tools = SpringAiSupport.toToolDefinitions(springAiToolDefinitions);
+Dataset dataset = Dataset.builder()
+    .name("weather-questions")
+    .addExample(Example.of("What's the weather in Paris?", "Sunny"))
+    .build();
 
-// Build a trace (tool calls matched to results by id) and a test case
-AgentTrace trace = SpringAiSupport.toAgentTrace(assistantMessage, toolResponses);
-EvalTestCase testCase = trace.toTestCase("What's the weather in Paris?", tools);
-
-// Evaluate with an agent evaluator
-EvalResult result = ToolCorrectnessEvaluator.builder().build().evaluate(testCase);
+ExperimentResult result = Experiment.builder()
+    .name("weather-agent")
+    .dataset(dataset)
+    .task(SpringAiSupport.agentTask(chatClient))
+    .evaluators(List.of(ToolErrorEvaluator.builder().build()))
+    .build()
+    .run();
 ```
 
   </TabItem>
   <TabItem value="kotlin" label="Kotlin">
 
 ```kotlin
-import dev.dokimos.core.EvalResult
-import dev.dokimos.core.EvalTestCase
-import dev.dokimos.core.agents.AgentTrace
-import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator
+import dev.dokimos.core.Dataset
+import dev.dokimos.core.Example
+import dev.dokimos.core.Experiment
+import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator
 import dev.dokimos.springai.SpringAiSupport
-import org.springframework.ai.chat.messages.AssistantMessage
-import org.springframework.ai.chat.messages.ToolResponseMessage
+import org.springframework.ai.chat.client.ChatClient
 
-// From your agent run
-val assistantMessage: AssistantMessage = /* ... */
-val toolResponses: List<ToolResponseMessage> = /* ... */
+val chatClient = ChatClient.builder(chatModel)
+    .defaultTools(WeatherTools())
+    .build()
 
-// Convert the tools the agent was given
-val tools = SpringAiSupport.toToolDefinitions(springAiToolDefinitions)
+val dataset = Dataset.builder()
+    .name("weather-questions")
+    .addExample(Example.of("What's the weather in Paris?", "Sunny"))
+    .build()
 
-// Build a trace (tool calls matched to results by id) and a test case
-val trace: AgentTrace = SpringAiSupport.toAgentTrace(assistantMessage, toolResponses)
-val testCase: EvalTestCase = trace.toTestCase("What's the weather in Paris?", tools)
-
-// Evaluate with an agent evaluator
-val result: EvalResult = ToolCorrectnessEvaluator().evaluate(testCase)
+val result = Experiment.builder()
+    .name("weather-agent")
+    .dataset(dataset)
+    .task(SpringAiSupport.agentTask(chatClient))
+    .evaluators(listOf(ToolErrorEvaluator.builder().build()))
+    .build()
+    .run()
 ```
 
   </TabItem>
 </Tabs>
 
-:::note
+To also record tokens, latency and cost, pass `SpringAiSupport.measuredAgentTask(chatClient, modelId, prices)` to `.measuredTask(...)`.
 
-`toAgentTrace(message)` (without tool responses) builds a trace from the tool calls alone. Use it when you only need to check which tools the agent chose, not their results.
+### Record a single request
 
-:::
+`SpringAiTraceCollector` is an advisor that records one request. Use it when you set more than the user message, for example a system prompt or a tool context. It also gives you the tool definitions, which `ToolCallValidityEvaluator` needs to check the arguments.
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+import dev.dokimos.core.*;
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
+import dev.dokimos.springai.SpringAiTraceCollector;
+
+String question = "What's the weather in Paris?";
+SpringAiTraceCollector collector = new SpringAiTraceCollector();
+
+chatClient.prompt()
+    .system("Answer in one sentence.")
+    .user(question)
+    .advisors(collector)
+    .call()
+    .content();
+
+EvalTestCase testCase = collector.trace().toTestCase(question, collector.toolDefinitions());
+EvalResult result = ToolCallValidityEvaluator.builder().build().evaluate(testCase);
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator
+import dev.dokimos.springai.SpringAiTraceCollector
+
+val question = "What's the weather in Paris?"
+val collector = SpringAiTraceCollector()
+
+chatClient.prompt()
+    .system("Answer in one sentence.")
+    .user(question)
+    .advisors(collector)
+    .call()
+    .content()
+
+val testCase = collector.trace().toTestCase(question, collector.toolDefinitions())
+val result = ToolCallValidityEvaluator.builder().build().evaluate(testCase)
+```
+
+  </TabItem>
+</Tabs>
+
+Create a new collector for each request and add it to the request, not to the client's default advisors. A second request with the same collector fails. Streaming works too: read the trace after the stream completes.
+
+When a tool throws, its call is recorded with the result `{"error": "<message>"}`, and `ToolErrorEvaluator` counts it as failed. The collector does not record these calls:
+
+- a call to a tool that does not exist
+- tools that Spring AI 1.x finds only by name (`toolNames`)
+- calls that Spring AI 2.x rejects without running the tool
+
+### Convert messages you already have
+
+If you run the tool loop yourself, you already hold the messages. `toAgentTrace` builds the trace from the `AssistantMessage` and its `ToolResponseMessage`s, and matches results to calls by tool-call id. `toToolDefinitions` converts the Spring AI tool definitions.
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+AgentTrace trace = SpringAiSupport.toAgentTrace(assistantMessage, toolResponses);
+List<ToolDefinition> tools = SpringAiSupport.toToolDefinitions(springAiToolDefinitions);
+
+EvalTestCase testCase = trace.toTestCase("What's the weather in Paris?", tools);
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+val trace = SpringAiSupport.toAgentTrace(assistantMessage, toolResponses)
+val tools = SpringAiSupport.toToolDefinitions(springAiToolDefinitions)
+
+val testCase = trace.toTestCase("What's the weather in Paris?", tools)
+```
+
+  </TabItem>
+</Tabs>
+
+`toAgentTrace(message)` without tool responses builds a trace from the tool calls alone. Use it when you only check which tools the agent chose.
 
 ## Bridge Spring AI evaluators
 

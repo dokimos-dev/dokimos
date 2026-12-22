@@ -6,8 +6,11 @@ import dev.dokimos.core.AsyncTask;
 import dev.dokimos.core.CallMetrics;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.Example;
 import dev.dokimos.core.JudgeLM;
+import dev.dokimos.core.MeasuredTask;
 import dev.dokimos.core.PriceTable;
+import dev.dokimos.core.Task;
 import dev.dokimos.core.TaskResult;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -29,6 +32,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.evaluation.EvaluationRequest;
 import org.springframework.ai.evaluation.EvaluationResponse;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import reactor.core.publisher.Mono;
 
 /**
@@ -62,6 +66,17 @@ import reactor.core.publisher.Mono;
  *
  * // Convert back to Spring AI EvaluationResponse
  * EvaluationResponse response = SpringAiSupport.toEvaluationResponse(result);
+ * }</pre>
+ *
+ * <h2>Evaluating an agent that calls tools</h2>
+ *
+ * <pre>{@code
+ * Experiment.builder()
+ *     .dataset(dataset)
+ *     .task(SpringAiSupport.agentTask(chatClient))
+ *     .evaluators(List.of(ToolCorrectnessEvaluator.builder().build()))
+ *     .build()
+ *     .run();
  * }</pre>
  */
 public final class SpringAiSupport {
@@ -493,7 +508,101 @@ public final class SpringAiSupport {
         };
     }
 
-    private static String textOf(ChatResponse response) {
+    /**
+     * Creates a synchronous {@link Task} that sends each example's input to a Spring AI
+     * {@link ChatClient} and stores the answer under {@link #OUTPUT_KEY}.
+     *
+     * @param client the ChatClient to call, never null
+     * @return a Task suitable for {@code Experiment.builder().task(...)}
+     * @throws IllegalArgumentException if {@code client} is null
+     */
+    public static Task simpleTask(ChatClient client) {
+        requireClient(client);
+        return example -> {
+            String content = client.prompt().user(userText(example)).call().content();
+            return Map.of(OUTPUT_KEY, content != null ? content : "");
+        };
+    }
+
+    /**
+     * Creates a synchronous {@link MeasuredTask} that behaves like {@link #simpleTask(ChatClient)} and
+     * also captures token usage, latency, and (when a {@link PriceTable} is supplied) cost.
+     *
+     * @param client  the ChatClient to call, never null
+     * @param modelId the model id used as the {@link PriceTable} lookup key, or null to skip pricing
+     * @param prices  the price lookup, or null to capture tokens and latency only
+     * @return a MeasuredTask suitable for {@code Experiment.builder().measuredTask(...)}
+     * @throws IllegalArgumentException if {@code client} is null
+     */
+    public static MeasuredTask measuredTask(ChatClient client, String modelId, PriceTable prices) {
+        requireClient(client);
+        return example -> {
+            long start = System.nanoTime();
+            ChatResponse response =
+                    client.prompt().user(userText(example)).call().chatResponse();
+            long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            String content = textOf(response);
+            return new TaskResult(
+                    Map.of(OUTPUT_KEY, content != null ? content : ""),
+                    toCallMetrics(response, latencyMs, modelId, prices));
+        };
+    }
+
+    /**
+     * Creates a {@link Task} for evaluating a tool-calling {@link ChatClient} with agent evaluators.
+     *
+     * <p>Each example's input is sent to the client, and the tool calls it makes are recorded with a
+     * {@link SpringAiTraceCollector}. The task returns {@link AgentTrace#toOutputMap()}, which contains
+     * {@code output}, {@code toolCalls}, and {@code reasoningSteps}.
+     *
+     * @param client the ChatClient to evaluate, with its tools set as default tools, never null
+     * @return a Task producing the agent trace output map
+     * @throws IllegalArgumentException if {@code client} is null
+     */
+    public static Task agentTask(ChatClient client) {
+        requireClient(client);
+        return example -> toAgentTrace(client, userText(example)).toOutputMap();
+    }
+
+    /**
+     * Creates a {@link MeasuredTask} that behaves like {@link #agentTask(ChatClient)} and also captures
+     * token usage, latency, and (when a {@link PriceTable} is supplied) cost.
+     *
+     * <p>Tokens are the usage that Spring AI reports on the final response. Latency covers the whole
+     * call, including the tools.
+     *
+     * @param client  the ChatClient to evaluate, with its tools set as default tools, never null
+     * @param modelId the model id used as the {@link PriceTable} lookup key, or null to skip pricing
+     * @param prices  the price lookup, or null to capture tokens and latency only
+     * @return a MeasuredTask producing the agent trace output map with metrics
+     * @throws IllegalArgumentException if {@code client} is null
+     */
+    public static MeasuredTask measuredAgentTask(ChatClient client, String modelId, PriceTable prices) {
+        requireClient(client);
+        return example -> {
+            SpringAiTraceCollector collector = new SpringAiTraceCollector();
+            long start = System.nanoTime();
+            ChatResponse response = client.prompt()
+                    .user(userText(example))
+                    .advisors(collector)
+                    .call()
+                    .chatResponse();
+            long latencyMs = (System.nanoTime() - start) / 1_000_000L;
+            return new TaskResult(collector.trace().toOutputMap(), toCallMetrics(response, latencyMs, modelId, prices));
+        };
+    }
+
+    private static void requireClient(ChatClient client) {
+        if (client == null) {
+            throw new IllegalArgumentException("ChatClient cannot be null");
+        }
+    }
+
+    private static String userText(Example example) {
+        return String.valueOf(example.inputs().get(INPUT_KEY));
+    }
+
+    static String textOf(ChatResponse response) {
         if (response == null
                 || response.getResult() == null
                 || response.getResult().getOutput() == null) {
@@ -531,6 +640,32 @@ public final class SpringAiSupport {
     }
 
     private static final ObjectMapper TOOL_ARG_MAPPER = new ObjectMapper();
+
+    /**
+     * Sends one user message to a {@link ChatClient} and records what it did as an {@link AgentTrace}:
+     * every tool call with its arguments and result, and the final answer.
+     *
+     * <pre>{@code
+     * AgentTrace trace = SpringAiSupport.toAgentTrace(chatClient, "What's the weather in Paris?");
+     * }</pre>
+     *
+     * <p>To set anything else on the request, or to get the tool definitions, use a
+     * {@link SpringAiTraceCollector}.
+     *
+     * @param client      the ChatClient to call, never null
+     * @param userMessage the user message to send, never null
+     * @return the recorded trace, never null
+     * @throws IllegalArgumentException if any argument is null
+     */
+    public static AgentTrace toAgentTrace(ChatClient client, String userMessage) {
+        requireClient(client);
+        if (userMessage == null) {
+            throw new IllegalArgumentException("userMessage cannot be null");
+        }
+        SpringAiTraceCollector collector = new SpringAiTraceCollector();
+        client.prompt().user(userMessage).advisors(collector).call().chatResponse();
+        return collector.trace();
+    }
 
     /**
      * Builds an {@link AgentTrace} from a Spring AI {@link AssistantMessage}.
@@ -642,7 +777,15 @@ public final class SpringAiSupport {
         return byId;
     }
 
-    private static Map<String, Object> parseArguments(String argumentsJson) {
+    /** Renders a tool failure the way {@code ToolErrorEvaluator} detects it. */
+    static String toolErrorResult(Throwable error) {
+        Throwable cause =
+                error instanceof ToolExecutionException && error.getCause() != null ? error.getCause() : error;
+        String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
+        return TOOL_ARG_MAPPER.createObjectNode().put("error", message).toString();
+    }
+
+    static Map<String, Object> parseArguments(String argumentsJson) {
         if (argumentsJson == null || argumentsJson.isBlank()) {
             return Map.of();
         }

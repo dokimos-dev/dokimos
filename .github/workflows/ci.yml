@@ -159,6 +159,12 @@ jobs:
           - module: dokimos-spring-ai
             property: spring-ai.version
             version: '1.1.6'
+          # Spring AI 2.x needs Spring Framework 7 and a newer Jackson, so this row also swaps the
+          # managed Spring Boot version.
+          - module: dokimos-spring-ai
+            property: spring-ai.version
+            version: '2.1.1'
+            args: '-Dspring-boot.version=4.2.1'
           - module: dokimos-koog
             property: koog.version
             version: '0.6.4'
@@ -222,7 +228,7 @@ jobs:
           restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
       - name: Test ${{ matrix.module }} against ${{ matrix.property }}=${{ matrix.version }}
-        run: mvn -B -U test -pl ${{ matrix.module }} -am -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }}
+        run: mvn -B -U test -pl ${{ matrix.module }} -am -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }} ${{ matrix.args }}
 
   dockerfile-modules:
     name: Dockerfile module list

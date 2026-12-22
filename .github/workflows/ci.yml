@@ -37,7 +37,16 @@ jobs:
         with:
           java-version: ${{ matrix.java_version }}
           distribution: 'temurin'
-          cache: 'maven'
+
+      # Not setup-java's `cache: maven`: it gives every job the same key, so the job that finishes
+      # first (a small compat job) saved a partial repository. The other jobs then downloaded the rest
+      # from Maven Central all at once and got HTTP 429. Only the build jobs save this cache.
+      - name: Cache Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version }}-
 
       - name: Check formatting
         run: mvn -B spotless:check
@@ -55,6 +64,7 @@ jobs:
   junit-compat:
     name: JUnit Compatibility (JUnit ${{ matrix.junit.version }})
     runs-on: ubuntu-latest
+    needs: build
     strategy:
       matrix:
         junit:
@@ -74,7 +84,13 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ runner.os }}-jdk21-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
       - name: Test dokimos-junit with JUnit ${{ matrix.junit.version }}
         run: mvn -B -U test -pl dokimos-junit -am -Djunit.version=${{ matrix.junit.version }} -Djunit.platform.version=${{ matrix.junit.platform }}
@@ -92,7 +108,13 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ runner.os }}-jdk21-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
       - name: Run integration tests
         run: mvn -B -U verify -Dgroups=integration
@@ -184,7 +206,13 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
+
+      - name: Restore Maven repository
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ runner.os }}-jdk21-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
       - name: Test ${{ matrix.module }} against ${{ matrix.property }}=${{ matrix.version }}
         run: mvn -B -U test -pl ${{ matrix.module }} -am -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }}

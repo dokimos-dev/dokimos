@@ -7,6 +7,70 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.34.0",
+    date: "December 2026",
+    lead: "Dokimos now records the tool calls of a Spring AI agent for you, for a ChatClient and for agents built with the new Spring AI Agent library.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Tool calls from a Spring AI ChatClient",
+            body: (
+              <>
+                <code>SpringAiSupport.agentTask(chatClient)</code> runs a <code>ChatClient</code> over
+                a dataset and records its tool calls and answer.{" "}
+                <code>SpringAiTraceCollector</code> does the same for a single request, including
+                streamed ones. The agent and its tools do not change.
+              </>
+            ),
+          },
+          {
+            title: "Spring AI Agent integration (experimental)",
+            body: (
+              <>
+                The new <code>dokimos-spring-ai-agent</code> module evaluates agents built with
+                Spring AI Agent 0.8.1 or later, including the tool calls of their subagents.
+              </>
+            ),
+          },
+          {
+            title: "simpleTask and measuredTask for Spring AI",
+            body: (
+              <>
+                <code>SpringAiSupport</code> now has the synchronous <code>simpleTask</code> and{" "}
+                <code>measuredTask</code>, next to the async variants. <code>measuredAgentTask</code>{" "}
+                adds tokens, latency, and cost to an agent run.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Tested with Spring AI 2.1",
+            body: (
+              <>
+                CI now runs <code>dokimos-spring-ai</code> against Spring AI 2.1.1, next to 1.1.2 and
+                1.1.6.
+              </>
+            ),
+          },
+          {
+            title: "Spring Boot 3.5.16 in the server",
+            body: "The server moved from Spring Boot 3.5.10 to 3.5.16.",
+          },
+          {
+            title: "Spring AI tutorial",
+            body: "The tutorial has a new section on checking which tools an agent calls, and its setup uses the current Spring AI starter.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.33.0",
     date: "December 2026",
     lead: "The Kotlin DSL now covers agent evaluation, structural matching, measured tasks, and the regression gate, so Kotlin code no longer falls back to Java builders for them.",

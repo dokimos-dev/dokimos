@@ -3,10 +3,10 @@ package dev.dokimos.core.gate;
 /**
  * Configuration for the server-free regression gate.
  *
- * <p>The defaults suit an LLM-judge gate: it flags only statistically significant aggregate and
- * per-evaluator drops, so a noisy judge does not flake the build, while {@code severityMargin} still
- * fails the gate on a single item that breaks hard. Pair the gate with a temperature-0 judge for
- * stable scores.
+ * <p>The gate fails on statistically significant aggregate and per-evaluator drops, and on a single
+ * item that drops by more than {@code severityMargin}. One changed judgement can cause the second kind.
+ * If you give the gate the {@link dev.dokimos.core.Experiment} instead of its result, it runs such an
+ * item again before it fails. Pair the gate with a temperature-0 judge for stable scores.
  *
  * <p>Accessors follow the framework convention (no {@code get} prefix). Construct via {@link
  * #defaults()} or {@link #builder()}.

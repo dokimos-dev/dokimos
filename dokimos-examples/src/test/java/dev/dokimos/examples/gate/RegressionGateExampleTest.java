@@ -5,7 +5,6 @@ import dev.dokimos.core.Dataset;
 import dev.dokimos.core.Evaluator;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.Experiment;
-import dev.dokimos.core.ExperimentResult;
 import dev.dokimos.core.Task;
 import dev.dokimos.core.evaluators.ExactMatchEvaluator;
 import java.util.List;
@@ -23,7 +22,7 @@ import org.junit.jupiter.api.Test;
  *   <li>Write a {@link Task} that produces your system's output for each input.
  *   <li>Pick an {@link Evaluator}. {@link ExactMatchEvaluator} is deterministic; swap in an LLM judge
  *       for open-ended outputs.
- *   <li>Run the {@link Experiment} and call {@link Assertions#assertNoRegression}, which compares the
+ *   <li>Pass the {@link Experiment} to {@link Assertions#assertNoRegression}, which compares the
  *       result against {@code src/test/resources/dokimos/baselines/gate-example.json} and throws on a
  *       regression. The failing assertion is the gate — it fires the same way on every runner.
  * </ol>
@@ -50,16 +49,15 @@ class RegressionGateExampleTest {
         Evaluator exactMatch =
                 ExactMatchEvaluator.builder().name("Exact Match").threshold(1.0).build();
 
-        ExperimentResult result = Experiment.builder()
+        Experiment experiment = Experiment.builder()
                 .name("gate-example")
                 .dataset(dataset)
                 .task(task)
                 .evaluators(List.of(exactMatch))
-                .build()
-                .run();
+                .build();
 
-        // The committed baseline pins every case to pass; assertNoRegression is the gate.
-        Assertions.assertNoRegression(result, "gate-example");
+        // The committed baseline pins every case to pass; assertNoRegression runs the experiment and is the gate.
+        Assertions.assertNoRegression(experiment, "gate-example");
     }
 
     /** Stands in for the system under test. Each answer matches the dataset's expected output. */

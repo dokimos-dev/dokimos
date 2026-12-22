@@ -218,7 +218,9 @@ class RenderCommentCompatTest {
                     compared,
                     List.of(),
                     2,
-                    List.of(new GateVerdict.ErroredItem(null, "item-3", "Judge", "java.io.IOException")));
+                    List.of(new GateVerdict.ErroredItem(null, "item-3", "Judge", "java.io.IOException")),
+                    List.of(new GateVerdict.RegressedCase(
+                            "q-7", "q-7", List.of(new GateVerdict.EvaluatorDrop("Judge", 1.0, 0.25, -0.75)))));
 
             Rendered rendered = render(verdict.toJson());
 
@@ -230,7 +232,9 @@ class RenderCommentCompatTest {
                         .contains(compared ? "100% → 100% (0 pts)" : "n/a → n/a (n/a)")
                         .contains("| errored items | 2 |")
                         .contains("- row item-3: Judge (java.io.IOException)")
-                        .contains("_Showing 1 of 2 errored items._");
+                        .contains("_Showing 1 of 2 errored items._")
+                        .contains("### Not confirmed")
+                        .containsPattern("- item q-7: Judge 1(\\.0)?→0.25");
             }
         }
     }

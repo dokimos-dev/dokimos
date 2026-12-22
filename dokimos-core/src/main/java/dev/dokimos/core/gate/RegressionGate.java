@@ -1,6 +1,8 @@
 package dev.dokimos.core.gate;
 
 import dev.dokimos.core.EvalResult;
+import dev.dokimos.core.Example;
+import dev.dokimos.core.Experiment;
 import dev.dokimos.core.ExperimentResult;
 import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
@@ -12,14 +14,18 @@ import dev.dokimos.core.comparison.RunComparisonResult;
 import dev.dokimos.core.gate.BaselineFile.BaselineItem;
 import dev.dokimos.core.gate.BaselineFile.EvaluatorEntry;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Compares a candidate experiment result against a committed baseline and produces a {@link
@@ -36,7 +42,8 @@ import java.util.TreeSet;
  *       localized break on a small dataset.
  *   <li><b>Guard 2 (localized-severe)</b> — any shared item whose worst raw per-evaluator score drop
  *       falls below {@code -severityMargin}. This catches a single item that breaks hard even when
- *       the aggregate change is not significant.
+ *       the aggregate change is not significant. When the gate gets the experiment itself, it first
+ *       runs such an item again and drops it if it does not repeat.
  * </ul>
  *
  * <p>Coverage-loss conditions fail the gate independently of {@code failOnRegression}, because guard
@@ -70,6 +77,21 @@ public final class RegressionGate {
      *     assertion layer produces when no baseline file exists)
      */
     public static GateVerdict evaluate(ExperimentResult candidate, BaselineFile baseline, GateConfig config) {
+        return evaluate(candidate, baseline, config, null);
+    }
+
+    /**
+     * Same as {@link #evaluate(ExperimentResult, BaselineFile, GateConfig)}, but runs an example again
+     * before failing on it.
+     *
+     * <p>This happens only when nothing else fails the gate. Each affected example runs as often as it
+     * did the first time. A drop counts if the new mean of that evaluator is again below the baseline by
+     * more than the severity margin.
+     *
+     * @param experiment the experiment that produced the candidate, or null to never run again
+     */
+    static GateVerdict evaluate(
+            ExperimentResult candidate, BaselineFile baseline, GateConfig config, Experiment experiment) {
         boolean byId = "dataset_item_id".equals(baseline.pairing());
 
         // Round candidate scores to 6 decimals up front: the baseline writer rounds, so the live
@@ -106,7 +128,7 @@ public final class RegressionGate {
         boolean guard1 = result.hasRegressions();
 
         List<GateVerdict.RegressedCase> guard2Cases = new ArrayList<>();
-        boolean guard2 = collectGuard2(comparedBaseline, candidateMeans, config.severityMargin(), guard2Cases);
+        collectGuard2(comparedBaseline, candidateMeans, config.severityMargin(), guard2Cases);
 
         List<String> warnings = new ArrayList<>();
         boolean removedEvaluatorFail = checkRemovedEvaluators(comparedBaseline, candidateRuns, config, warnings);
@@ -134,7 +156,21 @@ public final class RegressionGate {
             }
         }
 
-        boolean regressionFail = config.failOnRegression() && (guard1 || guard2);
+        List<GateVerdict.RegressedCase> unconfirmed = new ArrayList<>();
+        if (experiment != null
+                && config.failOnRegression()
+                && !(guard1 || removedEvaluatorFail || removedItemFail || idPairingBrokenFail)) {
+            guard2Cases = recheck(
+                    guard2Cases,
+                    examplesByKey(candidateRuns, keys),
+                    candidate.runResults().size(),
+                    experiment,
+                    config,
+                    unconfirmed,
+                    warnings);
+        }
+
+        boolean regressionFail = config.failOnRegression() && (guard1 || !guard2Cases.isEmpty());
         boolean fail = regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail;
         boolean error = !fail && !errored.isEmpty() && config.onErroredItems() == GateConfig.ErroredItemPolicy.FAIL;
         String status = fail ? "FAIL" : error ? "ERROR" : "PASS";
@@ -197,7 +233,8 @@ public final class RegressionGate {
                 true,
                 List.copyOf(warnings),
                 errored.size(),
-                errored.values().stream().limit(MAX_CASES).toList());
+                errored.values().stream().limit(MAX_CASES).toList(),
+                unconfirmed.stream().limit(MAX_CASES).toList());
     }
 
     /** The verdict when errors left no item that is on both sides, whatever the errored-item policy is. */
@@ -222,7 +259,8 @@ public final class RegressionGate {
                 false,
                 List.of(),
                 errored.size(),
-                errored.values().stream().limit(MAX_CASES).toList());
+                errored.values().stream().limit(MAX_CASES).toList(),
+                List.of());
     }
 
     /**
@@ -365,14 +403,12 @@ public final class RegressionGate {
      * ItemComparison#evaluatorDeltas()}, which the engine reports as UNCHANGED when an evaluator's
      * overall verdict is not significant — the case this guard exists to catch.
      *
-     * @return true if any shared item breached the margin
      */
-    private static boolean collectGuard2(
+    private static void collectGuard2(
             BaselineFile baseline,
             Map<String, Map<String, Double>> candidateMeans,
             double severityMargin,
             List<GateVerdict.RegressedCase> out) {
-        boolean fired = false;
         for (BaselineItem item : baseline.items()) {
             Map<String, Double> candEvals = candidateMeans.get(item.key());
             if (candEvals == null) {
@@ -390,13 +426,70 @@ public final class RegressionGate {
                 }
             }
             if (!drops.isEmpty()) {
-                fired = true;
                 drops.sort((a, b) -> a.evaluator().compareTo(b.evaluator()));
                 out.add(new GateVerdict.RegressedCase(
                         isDatasetItemKey(item.key()) ? item.key() : null, item.key(), drops));
             }
         }
-        return fired;
+    }
+
+    private static Map<String, Example> examplesByKey(List<RunResult> runs, Map<ItemResult, String> keys) {
+        Map<String, Example> examples = new HashMap<>();
+        for (RunResult run : runs) {
+            for (ItemResult item : run.itemResults()) {
+                examples.putIfAbsent(keys.get(item), item.example());
+            }
+        }
+        return examples;
+    }
+
+    /**
+     * Measures each case again and splits its drops: the confirmed ones are returned, the others are added
+     * to {@code unconfirmed}. If an example crashes this time, its first drops stand.
+     */
+    private static List<GateVerdict.RegressedCase> recheck(
+            List<GateVerdict.RegressedCase> cases,
+            Map<String, Example> examples,
+            int runs,
+            Experiment experiment,
+            GateConfig config,
+            List<GateVerdict.RegressedCase> unconfirmed,
+            List<String> warnings) {
+        List<Example> toRun = new ArrayList<>(cases.size() * runs);
+        for (GateVerdict.RegressedCase c : cases) {
+            toRun.addAll(Collections.nCopies(runs, examples.get(c.index())));
+        }
+        List<ItemResult> results = experiment.runExamples(toRun);
+
+        List<GateVerdict.RegressedCase> confirmed = new ArrayList<>();
+        for (int i = 0; i < cases.size(); i++) {
+            GateVerdict.RegressedCase c = cases.get(i);
+            List<ItemResult> second = results.subList(i * runs, (i + 1) * runs);
+            Optional<ItemError> error =
+                    second.stream().flatMap(r -> r.errors().stream()).findFirst();
+            if (error.isPresent()) {
+                warnings.add("Item '" + c.index() + "' crashed when the gate ran it again ("
+                        + error.get().type() + "), so its drop could not be rechecked.");
+                confirmed.add(c);
+                continue;
+            }
+            // Average like the first measurement, which also covers evaluators that share a name.
+            Map<String, Double> means = second.stream()
+                    .flatMap(r -> r.evalResults().stream())
+                    .collect(Collectors.groupingBy(EvalResult::name, Collectors.averagingDouble(EvalResult::score)));
+            Map<Boolean, List<GateVerdict.EvaluatorDrop>> drops = c.evaluatorDrops().stream()
+                    .collect(Collectors.partitioningBy(drop -> {
+                        Double mean = means.get(drop.evaluator());
+                        return mean == null || round6(mean - drop.baselineMean()) < -config.severityMargin();
+                    }));
+            if (!drops.get(true).isEmpty()) {
+                confirmed.add(new GateVerdict.RegressedCase(c.datasetItemId(), c.index(), drops.get(true)));
+            }
+            if (!drops.get(false).isEmpty()) {
+                unconfirmed.add(new GateVerdict.RegressedCase(c.datasetItemId(), c.index(), drops.get(false)));
+            }
+        }
+        return confirmed;
     }
 
     private static List<GateVerdict.RegressedCase> guard1Cases(RunComparisonResult result) {

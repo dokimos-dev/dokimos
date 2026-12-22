@@ -83,6 +83,18 @@ if [ "$(jq -r '.regressedEvaluators | length' <<<"$json")" -gt 0 ]; then
   echo
 fi
 
+# Items that dropped once but not when the gate ran them again.
+if [ "$(jq -r '.unconfirmedCases // [] | length' <<<"$json")" -gt 0 ]; then
+  echo "### Not confirmed"
+  echo
+  echo "These items scored lower, but not again when they ran a second time."
+  echo
+  jq -r '.unconfirmedCases[]
+    | "- " + (if .datasetItemId != null then "item " + .datasetItemId else "row " + (.index // "?") end)
+      + ": " + ([.evaluatorDrops[] | "\(.evaluator) \(.baselineMean // "n/a")→\(.candidateMean // "n/a")"] | join(", "))' <<<"$json"
+  echo
+fi
+
 # A few of the worst regressed cases.
 case_count=$(jq -r '.cases | length' <<<"$json")
 if [ "$case_count" -gt 0 ]; then

@@ -19,6 +19,13 @@ on:
       - 'docs/**'
   workflow_dispatch:
 
+env:
+  # Maven Central throttles GitHub runners with HTTP 429, and Maven gives up after 3 retries (30s).
+  # Allow 8 (3 minutes). Maven 3.9 reads the `connector` property, Maven 3.10 the `transport` one.
+  MAVEN_ARGS: >-
+    -Daether.connector.http.retryHandler.count=8
+    -Daether.transport.http.retryHandler.count=8
+
 jobs:
 
   build:

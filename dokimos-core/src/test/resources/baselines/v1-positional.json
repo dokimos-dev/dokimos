@@ -1,0 +1,54 @@
+{
+  "formatVersion" : 1,
+  "experiment" : "compat",
+  "dataset" : {
+    "name" : "qa",
+    "itemCount" : 3
+  },
+  "pairing" : "positional",
+  "runsPerItem" : 1,
+  "items" : [ {
+    "key" : "item-0",
+    "input" : "Question 0",
+    "evaluators" : [ {
+      "name" : "Exact Match",
+      "score" : 1.0,
+      "threshold" : 1.0,
+      "pass" : true
+    }, {
+      "name" : "Judge",
+      "score" : 0.8,
+      "threshold" : 0.7,
+      "pass" : true
+    } ]
+  }, {
+    "key" : "item-1",
+    "input" : "Question 1",
+    "evaluators" : [ {
+      "name" : "Exact Match",
+      "score" : 1.0,
+      "threshold" : 1.0,
+      "pass" : true
+    }, {
+      "name" : "Judge",
+      "score" : 0.85,
+      "threshold" : 0.7,
+      "pass" : true
+    } ]
+  }, {
+    "key" : "item-2",
+    "input" : "Question 2",
+    "evaluators" : [ {
+      "name" : "Exact Match",
+      "score" : 1.0,
+      "threshold" : 1.0,
+      "pass" : true
+    }, {
+      "name" : "Judge",
+      "score" : 0.9,
+      "threshold" : 0.7,
+      "pass" : true
+    } ]
+  } ],
+  "provenance" : { }
+}

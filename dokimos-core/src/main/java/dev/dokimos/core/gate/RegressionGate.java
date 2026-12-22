@@ -69,8 +69,8 @@ public final class RegressionGate {
      * @return the verdict (status {@code PASS}, {@code FAIL} or {@code ERROR}; never {@code NO_BASELINE}, which the
      *     assertion layer produces when no baseline file exists)
      */
-    public static GateVerdict evaluate(ExperimentResult candidate, BaselineFile allBaseline, GateConfig config) {
-        boolean byId = "dataset_item_id".equals(allBaseline.pairing());
+    public static GateVerdict evaluate(ExperimentResult candidate, BaselineFile baseline, GateConfig config) {
+        boolean byId = "dataset_item_id".equals(baseline.pairing());
 
         // Round candidate scores to 6 decimals up front: the baseline writer rounds, so the live
         // candidate is the only unrounded input. Skipping this reintroduces phantom deltas and can
@@ -84,12 +84,13 @@ public final class RegressionGate {
         Map<ItemResult, String> keys = new IdentityHashMap<>();
         List<RunResult> candidateRuns = withoutErrored(allCandidateRuns, errored.keySet(), byId, keys);
         List<RunResult> baselineRuns =
-                withoutErrored(BaselineStore.toRunResults(allBaseline), errored.keySet(), byId, keys);
-        BaselineFile baseline = withoutErrored(allBaseline, errored.keySet());
+                withoutErrored(BaselineStore.toRunResults(baseline), errored.keySet(), byId, keys);
+        BaselineFile comparedBaseline = withoutErrored(baseline, errored.keySet());
 
         Map<String, Map<String, Double>> candidateMeans = candidateMeans(candidateRuns, keys);
-        if (!errored.isEmpty() && baseline.items().stream().noneMatch(item -> candidateMeans.containsKey(item.key()))) {
-            return nothingCompared(allBaseline.pairing(), errored);
+        if (!errored.isEmpty()
+                && comparedBaseline.items().stream().noneMatch(item -> candidateMeans.containsKey(item.key()))) {
+            return nothingCompared(baseline.pairing(), errored);
         }
 
         RunComparison.Builder engine = RunComparison.builder()
@@ -105,11 +106,11 @@ public final class RegressionGate {
         boolean guard1 = result.hasRegressions();
 
         List<GateVerdict.RegressedCase> guard2Cases = new ArrayList<>();
-        boolean guard2 = collectGuard2(baseline, candidateMeans, config.severityMargin(), guard2Cases);
+        boolean guard2 = collectGuard2(comparedBaseline, candidateMeans, config.severityMargin(), guard2Cases);
 
         List<String> warnings = new ArrayList<>();
-        boolean removedEvaluatorFail = checkRemovedEvaluators(baseline, candidateRuns, config, warnings);
-        checkThresholdDrift(baseline, candidateRuns, warnings);
+        boolean removedEvaluatorFail = checkRemovedEvaluators(comparedBaseline, candidateRuns, config, warnings);
+        checkThresholdDrift(comparedBaseline, candidateRuns, warnings);
         if (result.removedCount() > 0) {
             warnings.add(result.removedCount() + " baseline item(s) removed; excluded from the significance test.");
         }
@@ -127,7 +128,7 @@ public final class RegressionGate {
                         + " they cannot be paired by id, so a regression on them would slip both guards."
                         + " Give every candidate item a stable id, or re-baseline with positional pairing.");
             }
-            for (String missing : missingBaselineIds(baseline, candidateMeans)) {
+            for (String missing : missingBaselineIds(comparedBaseline, candidateMeans)) {
                 warnings.add("Baseline item id '" + missing + "' is not in the candidate (likely a rename or"
                         + " loss); it is excluded from the comparison. Re-baseline to accept, or restore the id.");
             }
@@ -179,7 +180,7 @@ public final class RegressionGate {
         return new GateVerdict(
                 status,
                 !fail && !error,
-                baseline.pairing(),
+                comparedBaseline.pairing(),
                 result.baselinePassRate(),
                 result.candidatePassRate(),
                 result.passRateDelta(),

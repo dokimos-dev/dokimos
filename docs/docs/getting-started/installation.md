@@ -68,6 +68,7 @@ Dokimos ships separate dependencies for the tools you already use. Add one only 
 | LangChain4j           | `dokimos-langchain4j`       | [LangChain4j Integration](../integrations/langchain4j)             |
 | OpenAI Java SDK       | `dokimos-openai`            | [OpenAI Integration](../integrations/openai)                       |
 | Spring AI             | `dokimos-spring-ai`         | [Spring AI Integration](../integrations/spring-ai)                 |
+| Spring AI Agent       | `dokimos-spring-ai-agent`   | [Spring AI Agent Integration](../integrations/spring-ai-agent)     |
 | Spring AI Alibaba     | `dokimos-spring-ai-alibaba` | [Spring AI Alibaba Integration](../integrations/spring-ai-alibaba) |
 | Google ADK for Java   | `dokimos-adk-java`          | [Google ADK Integration](../integrations/adk)                      |
 | Google ADK for Kotlin | `dokimos-adk-kotlin`        | [Google ADK Integration](../integrations/adk)                      |
@@ -103,4 +104,4 @@ You are set up. Now write your first evaluation:
 
 - [Your first evaluation](./evaluation) covers the core concepts: datasets, evaluators, tasks, and experiments.
 - [JUnit Integration](../integrations/junit) walks through evaluating LLM output in a test.
-- Read the integration page that matches your stack: [LangChain4j](../integrations/langchain4j), [Spring AI](../integrations/spring-ai), [Spring AI Alibaba](../integrations/spring-ai-alibaba), [Google ADK](../integrations/adk), [Koog](../integrations/koog), or [Embabel](../integrations/embabel).
+- Read the integration page that matches your stack: [LangChain4j](../integrations/langchain4j), [Spring AI](../integrations/spring-ai), [Spring AI Agent](../integrations/spring-ai-agent), [Spring AI Alibaba](../integrations/spring-ai-alibaba), [Google ADK](../integrations/adk), [Koog](../integrations/koog), or [Embabel](../integrations/embabel).

@@ -550,6 +550,21 @@ EvalTestCase testCase = trace.toTestCase(userInput, tools);
 See the [Embabel integration](../integrations/embabel) for the full flow and limitations.
 
   </TabItem>
+  <TabItem value="spring-ai-agent" label="Spring AI Agent">
+
+`SpringAiAgentSupport.toAgentTrace` runs an agent built with Spring AI Agent and records its tool calls, including those of its subagents.
+
+```java
+import dev.dokimos.springai.agent.SpringAiAgentSupport;
+
+AgentTrace trace = SpringAiAgentSupport.toAgentTrace(agent, userInput);
+
+EvalTestCase testCase = trace.toTestCase(userInput);
+```
+
+See the [Spring AI Agent integration](../integrations/spring-ai-agent) for running a whole dataset.
+
+  </TabItem>
   <TabItem value="spring-ai-alibaba" label="Spring AI Alibaba">
 
 For Spring AI Alibaba Graph agents, `SpringAiAlibabaSupport.toAgentTrace` reads the run's `OverAllState` and windows over its `messages` list to recover the tool calls per turn. Convert the tool callbacks the agent was given with `toToolDefinitions`.

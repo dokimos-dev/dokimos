@@ -140,7 +140,12 @@ public final class GateConfig {
         return pairing;
     }
 
-    /** @return whether a detected regression fails the gate */
+    /**
+     * Whether a detected regression fails the gate. This does not cover the other reasons to fail, which
+     * have their own settings: removed evaluators and items, errored items, and inconclusive drops.
+     *
+     * @return true if a regression fails the gate
+     */
     public boolean failOnRegression() {
         return failOnRegression;
     }

@@ -449,22 +449,26 @@ public final class RegressionGate {
 
     /**
      * Finds evaluators whose mean dropped by at least {@link #INCONCLUSIVE_DROP} although no guard fired.
-     * Items whose drop was not confirmed by a second run are left out.
+     * A drop that a second run did not confirm is left out for that evaluator only.
      */
     private static List<GateVerdict.InconclusiveDrop> inconclusiveDrops(
             BaselineFile baseline,
             Map<String, Map<String, Double>> candidateMeans,
             List<GateVerdict.RegressedCase> unconfirmed,
             double alpha) {
-        Set<String> skipped = new HashSet<>();
-        unconfirmed.forEach(c -> skipped.add(c.index()));
+        Map<String, Set<String>> skipped = new HashMap<>(); // evaluator -> item keys
+        for (GateVerdict.RegressedCase c : unconfirmed) {
+            for (GateVerdict.EvaluatorDrop drop : c.evaluatorDrops()) {
+                skipped.computeIfAbsent(drop.evaluator(), k -> new HashSet<>()).add(c.index());
+            }
+        }
         List<GateVerdict.InconclusiveDrop> drops = new ArrayList<>();
         for (String name : evaluatorNames(baseline)) {
             List<double[]> pairs = new ArrayList<>(); // {baseline, candidate}
             for (BaselineItem item : baseline.items()) {
                 Double candidate =
                         candidateMeans.getOrDefault(item.key(), Map.of()).get(name);
-                if (candidate == null || skipped.contains(item.key())) {
+                if (candidate == null || skipped.getOrDefault(name, Set.of()).contains(item.key())) {
                     continue;
                 }
                 for (EvaluatorEntry e : item.evaluators()) {

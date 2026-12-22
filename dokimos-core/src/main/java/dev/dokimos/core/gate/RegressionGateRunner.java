@@ -316,8 +316,7 @@ public final class RegressionGateRunner {
         for (GateVerdict.InconclusiveDrop d : verdict.inconclusiveDrops()) {
             sb.append('\n').append(GateVerdict.describe(d));
         }
-        return sb.append("\nAdd examples to the dataset, or run the experiment several times with runs(...).")
-                .toString();
+        return sb.append("\nAdd examples to the dataset to find out.").toString();
     }
 
     private static String topErrors(GateVerdict verdict) {

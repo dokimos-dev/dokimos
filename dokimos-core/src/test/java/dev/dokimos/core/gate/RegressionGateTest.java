@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import dev.dokimos.core.comparison.RunComparison;
@@ -416,5 +417,142 @@ class RegressionGateTest {
         GateConfig failOnRemoved = GateConfig.builder().failOnRemovedItems(true).build();
         GateVerdict failVerdict = RegressionGate.evaluate(candidate, baseline, failOnRemoved);
         assertThat(failVerdict.status()).isEqualTo("FAIL");
+    }
+
+    private static ItemResult errored(ItemResult item, String evaluator) {
+        return new ItemResult(
+                item.example(),
+                item.actualOutputs(),
+                item.evalResults(),
+                null,
+                List.of(new ItemError(evaluator, "java.net.SocketTimeoutException", "https://api/?key=secret")));
+    }
+
+    private static final GateConfig WARN_ON_ERRORS = GateConfig.builder()
+            .onErroredItems(GateConfig.ErroredItemPolicy.WARN)
+            .build();
+
+    @Test
+    void anOutageIsAnErrorAndNotARegression() {
+        BaselineFile baseline = BaselineStore.project(thirtyItems(-1, 1.0, 1.0), GateConfig.defaults());
+        List<ItemResult> items = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            items.add(i < 20 ? errored(item(i), null) : item(i, ev("correctness", 1.0, 0.7)));
+        }
+
+        GateVerdict verdict = RegressionGate.evaluate(experiment(items), baseline, GateConfig.defaults());
+
+        assertThat(verdict.status()).isEqualTo("ERROR");
+        assertThat(verdict.passed()).isFalse();
+        assertThat(verdict.comparedPass()).isTrue();
+        assertThat(verdict.erroredCount()).isEqualTo(20);
+        assertThat(verdict.erroredItems().get(0))
+                .isEqualTo(new GateVerdict.ErroredItem(null, "item-0", "task", "java.net.SocketTimeoutException"));
+        assertThat(verdict.candidatePassRate()).isEqualTo(1.0);
+        assertThat(verdict.significant()).isFalse();
+        assertThat(verdict.cases()).isEmpty();
+        assertThat(verdict.toJson()).as("exception messages can hold secrets").doesNotContain("secret");
+    }
+
+    @Test
+    void aRegressionOnAnotherItemStillFailsDuringAnOutage() {
+        BaselineFile baseline = BaselineStore.project(thirtyItems(-1, 1.0, 1.0), GateConfig.defaults());
+        List<ItemResult> items =
+                new ArrayList<>(thirtyItems(7, 1.0, 0.0).runs().get(0).itemResults());
+        items.set(2, errored(item(2), null));
+
+        GateVerdict verdict = RegressionGate.evaluate(experiment(items), baseline, GateConfig.defaults());
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.cases())
+                .as("the item keeps its original position although item-2 was left out")
+                .extracting(GateVerdict.RegressedCase::index)
+                .containsExactly("item-7");
+        assertThat(verdict.erroredCount()).isEqualTo(1);
+        assertThat(verdict.removedCount()).isZero();
+    }
+
+    @Test
+    void positionsStayAlignedWhenAnItemIsLeftOut() {
+        // Scores differ per item, so a shift by one would show up as drops.
+        List<ItemResult> baselineItems = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            baselineItems.add(item(i, ev("correctness", i % 2 == 0 ? 1.0 : 0.0, 0.7)));
+        }
+        BaselineFile baseline = BaselineStore.project(experiment(baselineItems), GateConfig.defaults());
+        List<ItemResult> candidate = new ArrayList<>(baselineItems);
+        candidate.set(0, errored(item(0), null));
+
+        GateVerdict verdict = RegressionGate.evaluate(experiment(candidate), baseline, WARN_ON_ERRORS);
+
+        assertThat(verdict.status()).isEqualTo("PASS");
+        assertThat(verdict.unchangedCount()).isEqualTo(9);
+    }
+
+    @Test
+    void warnPolicyPassesOnTheOtherItemsAndSaysSo() {
+        BaselineFile baseline = BaselineStore.project(thirtyItems(-1, 1.0, 1.0), GateConfig.defaults());
+        List<ItemResult> items =
+                new ArrayList<>(thirtyItems(-1, 1.0, 1.0).runs().get(0).itemResults());
+        items.set(2, errored(item(2), "Judge"));
+
+        GateVerdict verdict = RegressionGate.evaluate(experiment(items), baseline, WARN_ON_ERRORS);
+
+        assertThat(verdict.status()).isEqualTo("PASS");
+        assertThat(verdict.passed()).isTrue();
+        assertThat(verdict.erroredItems().get(0).source()).isEqualTo("Judge");
+        assertThat(verdict.warnings()).anySatisfy(w -> assertThat(w).contains("1 item(s) errored"));
+    }
+
+    @Test
+    void warnPolicyStillErrorsWhenNothingCouldBeCompared() {
+        BaselineFile baseline =
+                BaselineStore.project(experiment(List.of(item(0, ev("correctness", 1.0, 0.7)))), GateConfig.defaults());
+
+        GateVerdict verdict =
+                RegressionGate.evaluate(experiment(List.of(errored(item(0), null))), baseline, WARN_ON_ERRORS);
+
+        assertThat(verdict.status()).isEqualTo("ERROR");
+        assertThat(verdict.passed()).isFalse();
+        assertThat(verdict.comparedPass()).isFalse();
+        assertThat(verdict.baselinePassRate()).isNull();
+    }
+
+    @Test
+    void anEvaluatorThatCrashesOnItsItemsIsNotReportedAsRemoved() {
+        ItemResult both = item(0, ev("exact", 1.0, 0.7), ev("Judge", 1.0, 0.7));
+        BaselineFile baseline =
+                BaselineStore.project(experiment(List.of(both, item(1, ev("exact", 1.0, 0.7)))), GateConfig.defaults());
+
+        GateVerdict verdict = RegressionGate.evaluate(
+                experiment(List.of(errored(item(0, ev("exact", 1.0, 0.7)), "Judge"), item(1, ev("exact", 1.0, 0.7)))),
+                baseline,
+                GateConfig.defaults());
+
+        assertThat(verdict.status()).isEqualTo("ERROR");
+        assertThat(verdict.warnings()).noneSatisfy(w -> assertThat(w).contains("missing from the candidate"));
+    }
+
+    @Test
+    void anItemThatErrorsInOneOfSeveralRunsCountsOnce() {
+        BaselineFile baseline = BaselineStore.project(
+                experiment(List.of(idItem("a", ev("correctness", 1.0, 0.7)), idItem("b", ev("correctness", 1.0, 0.7)))),
+                GateConfig.defaults());
+        List<ItemResult> ok =
+                List.of(idItem("a", ev("correctness", 1.0, 0.7)), idItem("b", ev("correctness", 1.0, 0.7)));
+        List<ItemResult> oneErrored = List.of(errored(idItem("a"), null), ok.get(1));
+        ExperimentResult candidate = new ExperimentResult(
+                "rag-eval",
+                "",
+                Map.of(),
+                List.of(new RunResult(0, oneErrored), new RunResult(1, ok), new RunResult(2, oneErrored)));
+
+        GateVerdict verdict = RegressionGate.evaluate(candidate, baseline, GateConfig.defaults());
+
+        assertThat(verdict.status()).isEqualTo("ERROR");
+        assertThat(verdict.erroredCount()).isEqualTo(1);
+        assertThat(verdict.erroredItems().get(0).datasetItemId()).isEqualTo("a");
+        assertThat(verdict.removedCount()).isZero();
+        assertThat(verdict.unchangedCount()).isEqualTo(1);
     }
 }

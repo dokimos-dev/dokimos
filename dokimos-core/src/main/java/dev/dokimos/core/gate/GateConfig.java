@@ -31,6 +31,14 @@ public final class GateConfig {
         WARN
     }
 
+    /** What to do when the task or an evaluator threw for a candidate item, so its scores are missing. */
+    public enum ErroredItemPolicy {
+        /** Do not pass: a crash says nothing about quality, so the gate cannot tell. */
+        FAIL,
+        /** Warn, and decide on the other items. If no other item can be compared, the gate still fails. */
+        WARN
+    }
+
     private final double alpha;
     private final long seed;
     private final int permutationIterations;
@@ -40,6 +48,7 @@ public final class GateConfig {
     private final boolean failOnRegression;
     private final boolean failOnRemovedItems;
     private final RemovedEvaluatorPolicy onRemovedEvaluator;
+    private final ErroredItemPolicy onErroredItems;
     private final boolean bootstrapPasses;
     private final boolean updateBaseline;
 
@@ -53,6 +62,7 @@ public final class GateConfig {
         this.failOnRegression = b.failOnRegression;
         this.failOnRemovedItems = b.failOnRemovedItems;
         this.onRemovedEvaluator = b.onRemovedEvaluator;
+        this.onErroredItems = b.onErroredItems;
         this.bootstrapPasses = b.bootstrapPasses;
         this.updateBaseline = b.updateBaseline;
     }
@@ -135,6 +145,11 @@ public final class GateConfig {
         return onRemovedEvaluator;
     }
 
+    /** @return the policy for candidate items where the task or an evaluator threw */
+    public ErroredItemPolicy onErroredItems() {
+        return onErroredItems;
+    }
+
     /**
      * Whether a missing-baseline bootstrap writes the file and passes (the default), versus the
      * strict approval-test stance that writes it but fails once so the run is red until the new
@@ -163,6 +178,7 @@ public final class GateConfig {
         private boolean failOnRegression = true;
         private boolean failOnRemovedItems = false;
         private RemovedEvaluatorPolicy onRemovedEvaluator = RemovedEvaluatorPolicy.FAIL;
+        private ErroredItemPolicy onErroredItems = ErroredItemPolicy.FAIL;
         // Default: a first local run writes the baseline and passes, so the new file lands in the PR
         // diff for review without a red build on run one. Set false for the strict approval-test
         // stance (write it, fail once until reviewed and committed).
@@ -220,6 +236,12 @@ public final class GateConfig {
         /** @param policy the removed-evaluator policy @return this builder */
         public Builder onRemovedEvaluator(RemovedEvaluatorPolicy policy) {
             this.onRemovedEvaluator = policy;
+            return this;
+        }
+
+        /** @param policy the errored-item policy @return this builder */
+        public Builder onErroredItems(ErroredItemPolicy policy) {
+            this.onErroredItems = policy;
             return this;
         }
 

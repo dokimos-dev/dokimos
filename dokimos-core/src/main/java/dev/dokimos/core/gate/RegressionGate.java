@@ -2,6 +2,7 @@ package dev.dokimos.core.gate;
 
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import dev.dokimos.core.comparison.ComparisonStatus;
@@ -12,6 +13,7 @@ import dev.dokimos.core.gate.BaselineFile.BaselineItem;
 import dev.dokimos.core.gate.BaselineFile.EvaluatorEntry;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,11 @@ import java.util.TreeSet;
  * id, which pairs against nothing and would hide a regression on it (always a FAIL). A baseline id
  * absent from the candidate warns; whether it also fails is governed by {@code failOnRemovedItems}. A
  * threshold change between sides only warns.
+ *
+ * <p>Items where the task or an evaluator threw are left out of the comparison on both sides, because
+ * a crash is not a quality drop. A regression on the other items still gives {@code FAIL}. Otherwise
+ * the status is {@code ERROR}, unless {@link GateConfig#onErroredItems()} is {@code WARN} and at least
+ * one item could be compared.
  */
 public final class RegressionGate {
 
@@ -59,7 +66,7 @@ public final class RegressionGate {
      * @param candidate the candidate experiment result
      * @param baseline the committed baseline to compare against
      * @param config the gate configuration
-     * @return the verdict (status {@code PASS} or {@code FAIL}; never {@code NO_BASELINE}, which the
+     * @return the verdict (status {@code PASS}, {@code FAIL} or {@code ERROR}; never {@code NO_BASELINE}, which the
      *     assertion layer produces when no baseline file exists)
      */
     public static GateVerdict evaluate(ExperimentResult candidate, BaselineFile baseline, GateConfig config) {
@@ -68,28 +75,42 @@ public final class RegressionGate {
         // Round candidate scores to 6 decimals up front: the baseline writer rounds, so the live
         // candidate is the only unrounded input. Skipping this reintroduces phantom deltas and can
         // flip the engine's binary/continuous path (it inspects the raw double).
-        List<RunResult> candidateRuns = roundedCandidateRuns(candidate);
-        List<RunResult> baselineRuns = BaselineStore.toRunResults(baseline);
+        List<RunResult> allCandidateRuns = roundedCandidateRuns(candidate);
+        boolean candidateMissingId = byId && anyCandidateMissingId(allCandidateRuns);
+        LinkedHashMap<String, GateVerdict.ErroredItem> errored = erroredItems(allCandidateRuns, byId);
+
+        // Leave errored items out on both sides. Their original keys are kept, because removing an item
+        // shifts the positions that positional pairing would otherwise use.
+        Map<ItemResult, String> keys = new IdentityHashMap<>();
+        List<RunResult> candidateRuns = withoutErrored(allCandidateRuns, errored.keySet(), byId, keys);
+        List<RunResult> baselineRuns =
+                withoutErrored(BaselineStore.toRunResults(baseline), errored.keySet(), byId, keys);
+        BaselineFile comparedBaseline = withoutErrored(baseline, errored.keySet());
+
+        Map<String, Map<String, Double>> candidateMeans = candidateMeans(candidateRuns, keys);
+        if (!errored.isEmpty()
+                && comparedBaseline.items().stream().noneMatch(item -> candidateMeans.containsKey(item.key()))) {
+            return nothingCompared(baseline.pairing(), errored);
+        }
 
         RunComparison.Builder engine = RunComparison.builder()
                 .alpha(config.alpha())
                 .seed(config.seed())
                 .permutationIterations(config.permutationIterations())
                 .bootstrapIterations(config.bootstrapIterations());
-        if (byId) {
-            engine.itemKey(ir -> ir.example().datasetItemId());
+        if (byId || !errored.isEmpty()) {
+            engine.itemKey(keys::get);
         }
         RunComparisonResult result = engine.build().compare(baselineRuns, candidateRuns);
 
         boolean guard1 = result.hasRegressions();
 
-        Map<String, Map<String, Double>> candidateMeans = candidateMeans(candidateRuns, byId);
         List<GateVerdict.RegressedCase> guard2Cases = new ArrayList<>();
-        boolean guard2 = collectGuard2(baseline, candidateMeans, config.severityMargin(), guard2Cases);
+        boolean guard2 = collectGuard2(comparedBaseline, candidateMeans, config.severityMargin(), guard2Cases);
 
         List<String> warnings = new ArrayList<>();
-        boolean removedEvaluatorFail = checkRemovedEvaluators(baseline, candidateRuns, config, warnings);
-        checkThresholdDrift(baseline, candidateRuns, warnings);
+        boolean removedEvaluatorFail = checkRemovedEvaluators(comparedBaseline, candidateRuns, config, warnings);
+        checkThresholdDrift(comparedBaseline, candidateRuns, warnings);
         if (result.removedCount() > 0) {
             warnings.add(result.removedCount() + " baseline item(s) removed; excluded from the significance test.");
         }
@@ -101,13 +122,13 @@ public final class RegressionGate {
         // to the removed-item path (failOnRemovedItems), which already counts it.
         boolean idPairingBrokenFail = false;
         if (byId) {
-            if (anyCandidateMissingId(candidateRuns)) {
+            if (candidateMissingId) {
                 idPairingBrokenFail = true;
                 warnings.add("pairing is dataset_item_id but the candidate has item(s) with no datasetItemId;"
                         + " they cannot be paired by id, so a regression on them would slip both guards."
                         + " Give every candidate item a stable id, or re-baseline with positional pairing.");
             }
-            for (String missing : missingBaselineIds(baseline, candidateMeans)) {
+            for (String missing : missingBaselineIds(comparedBaseline, candidateMeans)) {
                 warnings.add("Baseline item id '" + missing + "' is not in the candidate (likely a rename or"
                         + " loss); it is excluded from the comparison. Re-baseline to accept, or restore the id.");
             }
@@ -115,7 +136,11 @@ public final class RegressionGate {
 
         boolean regressionFail = config.failOnRegression() && (guard1 || guard2);
         boolean fail = regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail;
-        String status = fail ? "FAIL" : "PASS";
+        boolean error = !fail && !errored.isEmpty() && config.onErroredItems() == GateConfig.ErroredItemPolicy.FAIL;
+        String status = fail ? "FAIL" : error ? "ERROR" : "PASS";
+        if (!errored.isEmpty()) {
+            warnings.add(errored.size() + " item(s) errored; excluded from the comparison.");
+        }
 
         List<GateVerdict.RegressedEvaluator> regressedEvaluators = result.regressions().stream()
                 .map(d -> new GateVerdict.RegressedEvaluator(
@@ -154,8 +179,8 @@ public final class RegressionGate {
 
         return new GateVerdict(
                 status,
-                !fail,
-                baseline.pairing(),
+                !fail && !error,
+                comparedBaseline.pairing(),
                 result.baselinePassRate(),
                 result.candidatePassRate(),
                 result.passRateDelta(),
@@ -170,7 +195,34 @@ public final class RegressionGate {
                 shown,
                 casesTruncated,
                 true,
-                List.copyOf(warnings));
+                List.copyOf(warnings),
+                errored.size(),
+                errored.values().stream().limit(MAX_CASES).toList());
+    }
+
+    /** The verdict when errors left no item that is on both sides, whatever the errored-item policy is. */
+    private static GateVerdict nothingCompared(String pairing, LinkedHashMap<String, GateVerdict.ErroredItem> errored) {
+        return new GateVerdict(
+                "ERROR",
+                false,
+                pairing,
+                null,
+                0.0,
+                null,
+                false,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                List.of(),
+                List.of(),
+                false,
+                false,
+                List.of(),
+                errored.size(),
+                errored.values().stream().limit(MAX_CASES).toList());
     }
 
     /**
@@ -195,6 +247,70 @@ public final class RegressionGate {
 
     // --- internals ---
 
+    /** The errored candidate items by key, with the first error of each. An item counts once across runs. */
+    private static LinkedHashMap<String, GateVerdict.ErroredItem> erroredItems(List<RunResult> runs, boolean byId) {
+        LinkedHashMap<String, GateVerdict.ErroredItem> errored = new LinkedHashMap<>();
+        for (RunResult run : runs) {
+            List<ItemResult> items = run.itemResults();
+            for (int i = 0; i < items.size(); i++) {
+                ItemResult item = items.get(i);
+                if (item.errored()) {
+                    String key = itemKey(item, i, byId);
+                    ItemError error = item.errors().get(0);
+                    errored.putIfAbsent(
+                            key,
+                            new GateVerdict.ErroredItem(
+                                    isDatasetItemKey(key) ? key : null,
+                                    key,
+                                    error.evaluator() != null ? error.evaluator() : "task",
+                                    error.type()));
+                }
+            }
+        }
+        return errored;
+    }
+
+    /** Drops the errored items from every run and records the key of each item that stays. */
+    private static List<RunResult> withoutErrored(
+            List<RunResult> runs, Set<String> errored, boolean byId, Map<ItemResult, String> keys) {
+        List<RunResult> kept = new ArrayList<>(runs.size());
+        for (RunResult run : runs) {
+            List<ItemResult> items = new ArrayList<>(run.itemResults().size());
+            for (int i = 0; i < run.itemResults().size(); i++) {
+                ItemResult item = run.itemResults().get(i);
+                String key = itemKey(item, i, byId);
+                if (!errored.contains(key)) {
+                    items.add(item);
+                    keys.put(item, key);
+                }
+            }
+            kept.add(new RunResult(run.runIndex(), items));
+        }
+        return kept;
+    }
+
+    private static BaselineFile withoutErrored(BaselineFile baseline, Set<String> errored) {
+        if (errored.isEmpty()) {
+            return baseline;
+        }
+        return new BaselineFile(
+                baseline.formatVersion(),
+                baseline.experiment(),
+                baseline.dataset(),
+                baseline.pairing(),
+                baseline.runsPerItem(),
+                baseline.items().stream()
+                        .filter(item -> !errored.contains(item.key()))
+                        .toList(),
+                baseline.provenance());
+    }
+
+    /** The key the comparison pairs an item by: its dataset item id, or its position in the run. */
+    private static String itemKey(ItemResult item, int index, boolean byId) {
+        String id = byId ? item.example().datasetItemId() : null;
+        return id != null ? id : "item-" + index;
+    }
+
     private static List<RunResult> roundedCandidateRuns(ExperimentResult candidate) {
         List<RunResult> runs = new ArrayList<>(candidate.runResults().size());
         for (RunResult run : candidate.runResults()) {
@@ -205,7 +321,7 @@ public final class RegressionGate {
                     evals.add(new EvalResult(
                             er.name(), round6(er.score()), er.threshold(), er.success(), er.reason(), er.metadata()));
                 }
-                items.add(new ItemResult(item.example(), item.actualOutputs(), evals));
+                items.add(new ItemResult(item.example(), item.actualOutputs(), evals, null, item.errors()));
             }
             runs.add(new RunResult(run.runIndex(), items));
         }
@@ -215,16 +331,13 @@ public final class RegressionGate {
     /**
      * Candidate per-item per-evaluator mean across runs, rounded to 6 decimals (matching the
      * baseline writer's projection so an unchanged item yields delta exactly 0.0). Items are keyed
-     * the same way the engine pairs them: by {@code datasetItemId} when {@code byId}, else by the
-     * run-local positional index ({@code "item-<i>"}, reset per run).
+     * the same way the engine pairs them.
      */
-    private static Map<String, Map<String, Double>> candidateMeans(List<RunResult> runs, boolean byId) {
+    private static Map<String, Map<String, Double>> candidateMeans(List<RunResult> runs, Map<ItemResult, String> keys) {
         Map<String, Map<String, double[]>> sums = new LinkedHashMap<>(); // key -> eval -> {sum, count}
         for (RunResult run : runs) {
-            List<ItemResult> items = run.itemResults();
-            for (int i = 0; i < items.size(); i++) {
-                ItemResult item = items.get(i);
-                String key = byId ? item.example().datasetItemId() : "item-" + i;
+            for (ItemResult item : run.itemResults()) {
+                String key = keys.get(item);
                 Map<String, double[]> evals = sums.computeIfAbsent(key, k -> new LinkedHashMap<>());
                 for (EvalResult er : item.evalResults()) {
                     double[] acc = evals.computeIfAbsent(er.name(), n -> new double[2]);

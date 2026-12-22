@@ -16,10 +16,13 @@ regressed=$(jq -r '.regressedCount' <<<"$json")
 improved=$(jq -r '.improvedCount' <<<"$json")
 added=$(jq -r '.addedCount' <<<"$json")
 removed=$(jq -r '.removedCount' <<<"$json")
+errored=$(jq -r '.erroredCount // 0' <<<"$json")
+compared=$(jq -r '.comparedPass' <<<"$json")
 
 case "$status" in
   PASS) header="✅ Eval gate passed" ;;
   FAIL) header="❌ Eval gate failed" ;;
+  ERROR) header="⚠️ Eval gate error" ;;
   NO_BASELINE) header="ℹ️ Eval gate: no baseline" ;;
   *) header="Eval gate: $status" ;;
 esac
@@ -32,6 +35,15 @@ if [ "$status" = "NO_BASELINE" ]; then
   echo "No comparable baseline run was found, so there is nothing to regress against. This usually means it is the first run for this dataset version or branch."
   echo
 fi
+if [ "$status" = "ERROR" ]; then
+  if [ "$compared" = "true" ]; then
+    echo "Some items crashed, so the gate cannot tell whether quality changed. The other items show no regression."
+  else
+    echo "Some items crashed, so the gate cannot tell whether quality changed. No item could be compared."
+    candRate="n/a"
+  fi
+  echo
+fi
 echo "| metric | value |"
 echo "| --- | --- |"
 echo "| pass rate | $baseRate → $candRate ($delta) |"
@@ -39,8 +51,26 @@ echo "| significant | $significant |"
 echo "| regressed cases | $regressed |"
 echo "| improved cases | $improved |"
 echo "| added / removed | $added / $removed |"
+if [ "$errored" -gt 0 ]; then
+  echo "| errored items | $errored |"
+fi
 echo "| pairing | $pairing |"
 echo
+
+# Items left out of the comparison because the task or an evaluator threw.
+errored_shown=$(jq -r '.erroredItems // [] | length' <<<"$json")
+if [ "$errored_shown" -gt 0 ]; then
+  echo "### Errored items"
+  echo
+  jq -r '.erroredItems[]
+    | "- " + (if .datasetItemId != null then "item " + .datasetItemId else "row " + .index end)
+      + ": \(.source) (\(.errorType))"' <<<"$json"
+  if [ "$errored" -gt "$errored_shown" ]; then
+    echo
+    echo "_Showing $errored_shown of $errored errored items._"
+  fi
+  echo
+fi
 
 # Regressed evaluators, if any.
 if [ "$(jq -r '.regressedEvaluators | length' <<<"$json")" -gt 0 ]; then

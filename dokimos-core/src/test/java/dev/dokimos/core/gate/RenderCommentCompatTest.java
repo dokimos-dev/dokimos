@@ -193,4 +193,45 @@ class RenderCommentCompatTest {
         assertThat(out.stdout()).contains("Eval gate failed");
         assertThat(out.stdout()).contains("row item-3");
     }
+
+    @Test
+    void rendersAnErrorVerdictLikeTheJavaRenderer() throws Exception {
+        assumeToolsAvailable();
+        for (boolean compared : new boolean[] {true, false}) {
+            GateVerdict verdict = new GateVerdict(
+                    "ERROR",
+                    false,
+                    "positional",
+                    compared ? 1.0 : null,
+                    compared ? 1.0 : 0.0,
+                    compared ? 0.0 : null,
+                    false,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    List.of(),
+                    List.of(),
+                    false,
+                    compared,
+                    List.of(),
+                    2,
+                    List.of(new GateVerdict.ErroredItem(null, "item-3", "Judge", "java.io.IOException")));
+
+            Rendered rendered = render(verdict.toJson());
+
+            assertThat(rendered.exitCode()).as(rendered.stdout()).isZero();
+            for (String output : List.of(rendered.stdout(), verdict.toMarkdown())) {
+                assertThat(output)
+                        .contains("Eval gate error")
+                        .contains(compared ? "The other items show no regression." : "No item could be compared.")
+                        .contains(compared ? "100% → 100% (0 pts)" : "n/a → n/a (n/a)")
+                        .contains("| errored items | 2 |")
+                        .contains("- row item-3: Judge (java.io.IOException)")
+                        .contains("_Showing 1 of 2 errored items._");
+            }
+        }
+    }
 }

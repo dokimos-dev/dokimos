@@ -1,5 +1,5 @@
 name: Dokimos eval gate report
-description: Render one or more per-baseline gate verdict JSON files to the job summary, post a sticky PR comment, and fail on a regression.
+description: Render one or more per-baseline gate verdict JSON files to the job summary, post a sticky PR comment, and fail on a regression or an errored gate.
 
 inputs:
   verdict-dir:
@@ -11,16 +11,16 @@ inputs:
     required: false
     default: "true"
   fail-on-regression:
-    description: Fail the step when any gate verdict is FAIL.
+    description: Fail the step when any gate verdict is FAIL or ERROR.
     required: false
     default: "true"
 
 outputs:
   status:
-    description: PASS, FAIL, or NO_BASELINE (FAIL dominates across the per-baseline files).
+    description: PASS, FAIL, ERROR, or NO_BASELINE (across the per-baseline files, FAIL outranks ERROR, then PASS).
     value: ${{ steps.read.outputs.status }}
   passed:
-    description: true when no per-baseline verdict found a significant regression.
+    description: true when every per-baseline verdict is PASS or NO_BASELINE.
     value: ${{ steps.read.outputs.passed }}
 
 runs:
@@ -52,17 +52,19 @@ runs:
         : > gate-comment.md
         for f in "${files[@]}"; do
           fstatus=$(jq -r '.status' "$f")
-          # FAIL dominates; PASS outranks NO_BASELINE.
+          # FAIL dominates, then ERROR; PASS outranks NO_BASELINE.
           if [ "$fstatus" = "FAIL" ]; then
             overall="FAIL"
-          elif [ "$fstatus" = "PASS" ] && [ "$overall" != "FAIL" ]; then
+          elif [ "$fstatus" = "ERROR" ] && [ "$overall" != "FAIL" ]; then
+            overall="ERROR"
+          elif [ "$fstatus" = "PASS" ] && [ "$overall" = "NO_BASELINE" ]; then
             overall="PASS"
           fi
           "$renderer" < "$f" >> gate-comment.md
           echo >> gate-comment.md
         done
 
-        if [ "$overall" = "FAIL" ]; then
+        if [ "$overall" = "FAIL" ] || [ "$overall" = "ERROR" ]; then
           passed="false"
         else
           passed="true"
@@ -100,5 +102,9 @@ runs:
         set -euo pipefail
         if [ "$FAIL_ON_REGRESSION" = "true" ] && [ "$STATUS" = "FAIL" ]; then
           echo "Eval gate failed: a significant regression was detected." >&2
+          exit 1
+        fi
+        if [ "$FAIL_ON_REGRESSION" = "true" ] && [ "$STATUS" = "ERROR" ]; then
+          echo "Eval gate error: items crashed, so the gate cannot tell whether quality changed." >&2
           exit 1
         fi

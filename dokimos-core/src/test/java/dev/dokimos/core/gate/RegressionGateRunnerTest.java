@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import dev.dokimos.core.internal.Json;
@@ -358,5 +359,49 @@ class RegressionGateRunnerTest {
         BaselineStore.write(dotted, run, GateConfig.defaults());
         RegressionGateRunner.run(run, dotted, GateConfig.defaults(), new StubEnv(false, false, verdictDir));
         assertThat(verdictDir.resolve("gate-verdict.json")).exists();
+    }
+
+    /** Thirty passing items, of which the first {@code count} crashed. */
+    private static ExperimentResult withErrors(int count) {
+        List<ItemResult> items =
+                new ArrayList<>(thirtyItems(-1, 1.0, 1.0).runs().get(0).itemResults());
+        for (int i = 0; i < count; i++) {
+            items.set(
+                    i,
+                    new ItemResult(
+                            Example.of("q" + i, "a" + i),
+                            Map.of(),
+                            List.of(),
+                            null,
+                            List.of(ItemError.ofTask(new IllegalStateException("down")))));
+        }
+        return new ExperimentResult("rag-eval", "", Map.of(), List.of(new RunResult(0, items)));
+    }
+
+    @Test
+    void erroredItemsThrowAnErrorThatDoesNotOfferToAcceptTheChange(@TempDir Path dir) throws Exception {
+        Path baseline = dir.resolve("rag.json");
+        BaselineStore.write(baseline, thirtyItems(-1, 1.0, 1.0), GateConfig.defaults());
+        StubEnv env = new StubEnv(true, false, dir.resolve("out"));
+
+        assertThatThrownBy(() -> RegressionGateRunner.run(withErrors(5), baseline, GateConfig.defaults(), env))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Eval gate ERROR: 5 item(s) crashed")
+                .hasMessageContaining("item-0 task (java.lang.IllegalStateException)")
+                .hasMessageContaining("(+2 more)")
+                .hasMessageNotContaining("DOKIMOS_UPDATE_BASELINE");
+
+        assertThat(readVerdictJson(dir.resolve("out")).status()).isEqualTo("ERROR");
+    }
+
+    @Test
+    void anErroredResultNeverBecomesTheBaseline(@TempDir Path dir) {
+        Path baseline = dir.resolve("rag.json");
+        StubEnv update = new StubEnv(false, true, dir.resolve("out"));
+
+        assertThatThrownBy(() -> RegressionGateRunner.run(withErrors(1), baseline, GateConfig.defaults(), update))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Cannot write a baseline");
+        assertThat(baseline).doesNotExist();
     }
 }

@@ -34,6 +34,9 @@ class GateConfigDsl {
     /** What to do when an evaluator in the baseline is missing from the candidate. */
     var onRemovedEvaluator: GateConfig.RemovedEvaluatorPolicy = defaults.onRemovedEvaluator()
 
+    /** What to do when the task or an evaluator threw for an item, so its scores are missing. */
+    var onErroredItems: GateConfig.ErroredItemPolicy = defaults.onErroredItems()
+
     /** Whether the first run, which writes the baseline, passes instead of failing once for review. */
     var bootstrapPasses: Boolean = defaults.bootstrapPasses()
     var updateBaseline: Boolean = defaults.updateBaseline()
@@ -48,6 +51,7 @@ class GateConfigDsl {
         .failOnRegression(failOnRegression)
         .failOnRemovedItems(failOnRemovedItems)
         .onRemovedEvaluator(onRemovedEvaluator)
+        .onErroredItems(onErroredItems)
         .bootstrapPasses(bootstrapPasses)
         .updateBaseline(updateBaseline)
         .build()

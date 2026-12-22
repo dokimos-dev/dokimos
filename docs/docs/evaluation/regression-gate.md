@@ -163,6 +163,19 @@ The gate fails when either of two independent guards fires:
 1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. This is what keeps a noisy judge from flaking your build: random per-item flapping does not clear the test.
 2. **Localized-severe regression.** Any single item whose worst per-evaluator score drop exceeds `severityMargin` (default 0.15) fails the gate, even on a dataset too small for the significance test to react. This catches the one case that broke hard.
 
+### When items crash
+
+A crash says nothing about quality. If the task or an evaluator throws for an item, for example because the model provider is down, the gate leaves that item out of the comparison and decides on the others:
+
+- If another item regressed, the gate fails as usual.
+- Otherwise the status is `ERROR`. The test fails, and the message lists the items that crashed instead of a quality drop.
+
+Fix the cause and run the test again. The gate also refuses to write a baseline from a run with errors, because that would record the outage.
+
+To let the other items decide, set `onErroredItems(WARN)`. The gate then passes with a warning. If no item is left to compare, it still reports `ERROR`.
+
+The verdict file and the pull request comment name the exception type but not its message, which can contain request details. The full exception is in the test log.
+
 ### Pin your judge
 
 The gate is only as stable as the scores it compares. Deterministic evaluators like `ExactMatchEvaluator` are stable by construction, so they need no special care. For an LLM judge, pin two things so the baseline does not drift:
@@ -214,6 +227,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `failOnRegression` | `true` | Whether a significant regression fails the gate. Set `false` to record the verdict without failing the build. |
 | `failOnRemovedItems` | `false` | Whether an item present in the baseline but absent from the candidate fails the gate. |
 | `onRemovedEvaluator` | `FAIL` | What happens when an evaluator in the baseline is missing from the candidate. `FAIL`, because a dropped evaluator is indistinguishable from hiding a regression; `WARN` to allow it. |
+| `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
 | `alpha` | `0.05` | Significance level for the McNemar and permutation tests. Lower is more conservative, so fewer changes are called regressions. |
 | `seed` | `42` | RNG seed for the permutation and bootstrap tests, pinned so a verdict is reproducible run to run. |
 | `permutationIterations` | `10000` | Permutation-test iteration count (guard 1, non-binary scores). |

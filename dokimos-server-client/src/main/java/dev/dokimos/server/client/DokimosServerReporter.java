@@ -396,9 +396,15 @@ public class DokimosServerReporter implements Reporter {
         map.put("inputs", result.example().inputs());
         map.put("expectedOutputs", result.example().expectedOutputs());
         map.put("actualOutputs", result.actualOutputs());
+        // The server counts an item as passed when all scores it received passed. Send none for an errored
+        // item, so that the scores of the evaluators that did finish cannot make it look passed.
         map.put(
                 "evalResults",
-                result.evalResults().stream().map(this::evalResultToMap).toList());
+                result.errored()
+                        ? List.of()
+                        : result.evalResults().stream()
+                                .map(this::evalResultToMap)
+                                .toList());
         map.put("success", result.success());
         Map<String, Object> exampleMetadata = result.example().metadata();
         if (exampleMetadata != null && !exampleMetadata.isEmpty()) {

@@ -68,7 +68,7 @@ public final class RegressionGateRunner {
      *       config.bootstrapPasses()} (the default, so the new file lands in the PR diff for review);
      *       otherwise throw once so the new file is reviewed and committed before it counts.
      *   <li><b>Compare</b>: read the baseline, evaluate, always write the verdict JSON, then throw on a
-     *       FAIL verdict.
+     *       FAIL or ERROR verdict.
      * </ol>
      *
      * @param candidate the candidate experiment result
@@ -77,7 +77,8 @@ public final class RegressionGateRunner {
      * @param env the injected environment
      * @return the verdict; the update and bootstrap paths return a {@code NO_BASELINE} verdict (no
      *     comparison ran), which the void assertion API discards
-     * @throws AssertionError on a FAIL verdict, and on a local missing baseline unless {@code
+     * @throws IllegalStateException if a baseline would be written from a result with errored items
+     * @throws AssertionError on a FAIL or ERROR verdict, and on a local missing baseline unless {@code
      *     config.bootstrapPasses()}
      * @throws UncheckedIOException if the baseline itself cannot be written or read (a real gate error,
      *     unlike the best-effort verdict-JSON write)
@@ -118,8 +119,9 @@ public final class RegressionGateRunner {
         // RegressionGate already folded failOnRegression and the coverage-loss guards into the status;
         // re-checking failOnRegression here would double-gate and suppress the coverage-loss failures
         // that fire independently of it.
-        if ("FAIL".equals(verdict.status())) {
-            throw new AssertionError(failMessage(verdict, baseline));
+        if (!verdict.passed()) {
+            throw new AssertionError(
+                    "ERROR".equals(verdict.status()) ? errorMessage(verdict) : failMessage(verdict, baseline));
         }
         return verdict;
     }
@@ -253,9 +255,47 @@ public final class RegressionGateRunner {
             }
         }
 
+        if (verdict.erroredCount() > 0) {
+            sb.append('\n').append(topErrors(verdict));
+        }
         sb.append("\nTo accept this change: re-run with DOKIMOS_UPDATE_BASELINE=true"
                 + " (or -Ddokimos.updateBaseline) and commit ");
         sb.append(baseline);
+        return sb.toString();
+    }
+
+    /**
+     * Builds the ERROR message. It does not offer to accept the change, because a baseline from a run
+     * with errors would record the outage.
+     */
+    private static String errorMessage(GateVerdict verdict) {
+        return "Eval gate ERROR: " + verdict.erroredCount()
+                + " item(s) crashed, so the gate cannot tell whether quality changed. "
+                + (verdict.comparedPass() ? "The other items show no regression." : "No item could be compared.")
+                + "\n" + topErrors(verdict)
+                + "\nThe log has the full exceptions. Fix the cause and re-run.";
+    }
+
+    private static String topErrors(GateVerdict verdict) {
+        List<GateVerdict.ErroredItem> errors = verdict.erroredItems();
+        StringBuilder sb = new StringBuilder("Errored items: ");
+        int shown = Math.min(3, errors.size());
+        for (int i = 0; i < shown; i++) {
+            GateVerdict.ErroredItem e = errors.get(i);
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(e.index())
+                    .append(' ')
+                    .append(e.source())
+                    .append(" (")
+                    .append(e.errorType())
+                    .append(')');
+        }
+        int more = verdict.erroredCount() - shown;
+        if (more > 0) {
+            sb.append(" (+").append(more).append(" more)");
+        }
         return sb.toString();
     }
 

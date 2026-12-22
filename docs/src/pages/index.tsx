@@ -29,26 +29,52 @@ const HERO_CODE = `class RagEvalTest {
   @Test
   void answersAreCorrectAndFaithful() {
     var result = Experiment.builder()
-        .dataset(Dataset.fromJson("qa-pairs.json"))
-        .task(example -> ragPipeline.answer(example.input()))
-        .evaluators(
-            new CorrectnessEvaluator(judge),
-            new FaithfulnessEvaluator(judge))
+        .dataset(Dataset.load("classpath:qa-pairs.json"))
+        .task(example -> {
+          var answer = ragPipeline.answer(example.input());
+          return Map.of(
+              "output", answer.text(),
+              "context", answer.sources());
+        })
+        .evaluators(List.of(correctness, faithfulness))
         .build()
         .run();
 
     // fail the build if quality drops below 90%
-    assertThat(result.passRate()).isGreaterThan(0.9);
+    assertThat(result.passRate()).isGreaterThanOrEqualTo(0.9);
   }
 }`;
 
-const FIRST_EVAL_CODE = `@DatasetSource("qa-pairs.json")
-@EvalTest
-void evaluate(EvalTestCase testCase) {
-    String answer = ragPipeline.answer(testCase.input());
+const FIRST_EVAL_CODE = `import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.EvalTestCaseParam.*;
 
-    assertThat(answer)
-        .satisfies(new CorrectnessEvaluator(judge));
+import dev.dokimos.core.*;
+import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
+import dev.dokimos.junit.DatasetSource;
+import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
+
+class FirstEvalTest {
+
+  // Replace llm and ragPipeline with your own
+  JudgeLM judge = prompt -> llm.generate(prompt);
+
+  Evaluator correctness = LLMJudgeEvaluator.builder()
+      .name("Correctness")
+      .criteria("Does the answer match the expected answer?")
+      .evaluationParams(
+          List.of(INPUT, EXPECTED_OUTPUT, ACTUAL_OUTPUT))
+      .judge(judge)
+      .threshold(0.8)
+      .build();
+
+  @ParameterizedTest
+  @DatasetSource("classpath:qa-pairs.json")
+  void answersAreCorrect(Example example) {
+    String answer = ragPipeline.answer(example.input());
+
+    assertEval(example.toTestCase(answer), correctness);
+  }
 }`;
 
 const pomCode = (version: string) => `<dependency>

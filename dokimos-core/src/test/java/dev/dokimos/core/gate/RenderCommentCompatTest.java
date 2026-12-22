@@ -220,7 +220,8 @@ class RenderCommentCompatTest {
                     2,
                     List.of(new GateVerdict.ErroredItem(null, "item-3", "Judge", "java.io.IOException")),
                     List.of(new GateVerdict.RegressedCase(
-                            "q-7", "q-7", List.of(new GateVerdict.EvaluatorDrop("Judge", 1.0, 0.25, -0.75)))));
+                            "q-7", "q-7", List.of(new GateVerdict.EvaluatorDrop("Judge", 1.0, 0.25, -0.75)))),
+                    List.of());
 
             Rendered rendered = render(verdict.toJson());
 
@@ -236,6 +237,44 @@ class RenderCommentCompatTest {
                         .contains("### Not confirmed")
                         .containsPattern("- item q-7: Judge 1(\\.0)?→0.25");
             }
+        }
+    }
+
+    @Test
+    void rendersAnInconclusiveVerdictLikeTheJavaRenderer() throws Exception {
+        assumeToolsAvailable();
+        GateVerdict verdict = new GateVerdict(
+                "INCONCLUSIVE",
+                true,
+                "positional",
+                1.0,
+                1.0,
+                0.0,
+                false,
+                0,
+                0,
+                0,
+                5,
+                0,
+                0,
+                List.of(),
+                List.of(),
+                false,
+                true,
+                List.of(),
+                0,
+                List.of(),
+                List.of(),
+                List.of(new GateVerdict.InconclusiveDrop("Judge", 0.9, 0.76, 5, 6)));
+
+        Rendered rendered = render(verdict.toJson());
+
+        assertThat(rendered.exitCode()).as(rendered.stdout()).isZero();
+        for (String output : List.of(rendered.stdout(), verdict.toMarkdown())) {
+            assertThat(output)
+                    .contains("Eval gate inconclusive")
+                    .contains(
+                            "- Judge 0.9→0.76 on 5 item(s). It takes at least about 6 items to show a drop of this size.");
         }
     }
 }

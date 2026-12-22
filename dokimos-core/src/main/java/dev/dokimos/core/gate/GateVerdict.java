@@ -19,9 +19,12 @@ import java.util.Locale;
  * threshold comparison. A threshold change between baseline and candidate produces a warning, not a
  * gate failure.
  *
- * @param status one of {@code PASS}, {@code FAIL}, {@code ERROR}, {@code NO_BASELINE}. {@code ERROR}
- *     means that items crashed and the other items show no regression, so the gate cannot tell
- * @param passed true when the gate allows the build to proceed ({@code PASS} or {@code NO_BASELINE})
+ * @param status one of {@code PASS}, {@code FAIL}, {@code ERROR}, {@code INCONCLUSIVE}, {@code
+ *     NO_BASELINE}. {@code ERROR} means that items crashed and the other items show no regression.
+ *     {@code INCONCLUSIVE} means that a score dropped, but there are too few items to tell whether the
+ *     drop is real
+ * @param passed true when the gate allows the build to proceed ({@code PASS}, {@code NO_BASELINE}, and
+ *     {@code INCONCLUSIVE} unless the configuration makes it fail)
  * @param pairing {@code positional}, {@code dataset_item_id}, or {@code none} (NO_BASELINE)
  * @param baselinePassRate baseline overall pass rate, or null when NO_BASELINE
  * @param candidatePassRate candidate overall pass rate (always a number)
@@ -46,6 +49,7 @@ import java.util.Locale;
  * @param erroredItems the errored items (capped at 50)
  * @param unconfirmedCases items that dropped, but not again when the gate ran them a second time, with
  *     the drops of the first run. They do not count as regressed
+ * @param inconclusiveDrops the drops behind an {@code INCONCLUSIVE} status
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GateVerdict(
@@ -69,7 +73,8 @@ public record GateVerdict(
         List<String> warnings,
         int erroredCount,
         List<ErroredItem> erroredItems,
-        List<RegressedCase> unconfirmedCases) {
+        List<RegressedCase> unconfirmedCases,
+        List<InconclusiveDrop> inconclusiveDrops) {
 
     public GateVerdict {
         regressedEvaluators = regressedEvaluators != null ? List.copyOf(regressedEvaluators) : List.of();
@@ -77,10 +82,11 @@ public record GateVerdict(
         warnings = warnings != null ? List.copyOf(warnings) : List.of();
         erroredItems = erroredItems != null ? List.copyOf(erroredItems) : List.of();
         unconfirmedCases = unconfirmedCases != null ? List.copyOf(unconfirmedCases) : List.of();
+        inconclusiveDrops = inconclusiveDrops != null ? List.copyOf(inconclusiveDrops) : List.of();
     }
 
     /**
-     * Creates a verdict without errored items and unconfirmed cases. The parameters are those of the record.
+     * Creates a verdict without errored items, unconfirmed cases and inconclusive drops. The parameters are those of the record.
      */
     public GateVerdict(
             String status,
@@ -122,8 +128,22 @@ public record GateVerdict(
                 warnings,
                 0,
                 List.of(),
+                List.of(),
                 List.of());
     }
+
+    /**
+     * A drop of an evaluator's mean score that the compared items can neither confirm nor rule out.
+     *
+     * @param evaluator the evaluator name
+     * @param baselineMean mean score on the baseline side
+     * @param candidateMean mean score on the candidate side
+     * @param comparedItems the number of items both sides have a score for
+     * @param itemsNeeded a rough minimum of items to show a drop of this size. More items make it more
+     *     likely that the gate sees it
+     */
+    public record InconclusiveDrop(
+            String evaluator, double baselineMean, double candidateMean, int comparedItems, int itemsNeeded) {}
 
     /**
      * An item left out of the comparison because the task or an evaluator threw. It names the exception
@@ -238,6 +258,13 @@ public record GateVerdict(
                             comparedPass
                                     ? "The other items show no regression.\n\n"
                                     : "No item could be compared.\n\n");
+        }
+        if ("INCONCLUSIVE".equals(status)) {
+            sb.append("A score dropped, but there are too few items to tell whether the drop is real.\n\n");
+            for (InconclusiveDrop d : inconclusiveDrops) {
+                sb.append("- ").append(describe(d)).append('\n');
+            }
+            sb.append('\n');
         }
         boolean nothingCompared = "ERROR".equals(status) && !comparedPass;
 
@@ -360,9 +387,16 @@ public record GateVerdict(
             case "PASS" -> "Eval gate passed";
             case "FAIL" -> "Eval gate failed";
             case "ERROR" -> "Eval gate error";
+            case "INCONCLUSIVE" -> "Eval gate inconclusive";
             case "NO_BASELINE" -> "Eval gate: no baseline";
             default -> "Eval gate: " + status;
         };
+    }
+
+    static String describe(InconclusiveDrop d) {
+        return d.evaluator() + " " + num(d.baselineMean()) + "→" + num(d.candidateMean()) + " on "
+                + d.comparedItems() + " item(s). It takes at least about " + d.itemsNeeded()
+                + " items to show a drop of this size.";
     }
 
     private String aggregateLine() {

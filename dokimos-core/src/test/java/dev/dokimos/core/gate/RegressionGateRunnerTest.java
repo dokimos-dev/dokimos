@@ -404,4 +404,35 @@ class RegressionGateRunnerTest {
                 .hasMessageContaining("Cannot write a baseline");
         assertThat(baseline).doesNotExist();
     }
+
+    @Test
+    void anInconclusiveDropIsLoggedAndThrowsOnlyWhenConfigured(@TempDir Path dir) throws Exception {
+        Path baseline = dir.resolve("rag.json");
+        List<ItemResult> before = new ArrayList<>();
+        List<ItemResult> after = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            before.add(item(i, ev("correctness", 0.9, 0.5)));
+            after.add(item(i, ev("correctness", 0.8, 0.5)));
+        }
+        BaselineStore.write(
+                baseline,
+                new ExperimentResult("rag-eval", "", Map.of(), List.of(new RunResult(0, before))),
+                GateConfig.defaults());
+        ExperimentResult candidate = new ExperimentResult("rag-eval", "", Map.of(), List.of(new RunResult(0, after)));
+        StubEnv env = new StubEnv(true, false, dir.resolve("out"));
+
+        assertThat(RegressionGateRunner.run(candidate, baseline, GateConfig.defaults(), env)
+                        .status())
+                .isEqualTo("INCONCLUSIVE");
+        assertThat(env.logs)
+                .anySatisfy(log -> assertThat(log).contains("on 4 item(s). It takes at least about 6 items"));
+
+        GateConfig strict = GateConfig.builder()
+                .onInconclusive(GateConfig.InconclusivePolicy.FAIL)
+                .build();
+        assertThatThrownBy(() -> RegressionGateRunner.run(candidate, baseline, strict, env))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Eval gate INCONCLUSIVE")
+                .hasMessageNotContaining("DOKIMOS_UPDATE_BASELINE");
+    }
 }

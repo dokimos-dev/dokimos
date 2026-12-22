@@ -69,7 +69,7 @@ public final class RegressionGateRunner {
      *       config.bootstrapPasses()} (the default, so the new file lands in the PR diff for review);
      *       otherwise throw once so the new file is reviewed and committed before it counts.
      *   <li><b>Compare</b>: read the baseline, evaluate, always write the verdict JSON, then throw on a
-     *       FAIL or ERROR verdict.
+     *       FAIL or ERROR verdict, and on an INCONCLUSIVE one if the configuration says so.
      * </ol>
      *
      * @param candidate the candidate experiment result
@@ -145,10 +145,17 @@ public final class RegressionGateRunner {
         // that fire independently of it.
         if (!verdict.passed()) {
             throw new AssertionError(
-                    "ERROR".equals(verdict.status()) ? errorMessage(verdict) : failMessage(verdict, baseline));
+                    switch (verdict.status()) {
+                        case "ERROR" -> errorMessage(verdict);
+                        case "INCONCLUSIVE" -> inconclusiveMessage(verdict);
+                        default -> failMessage(verdict, baseline);
+                    });
         }
         for (GateVerdict.RegressedCase c : verdict.unconfirmedCases()) {
             env.log().accept("Item '" + c.index() + "' scored lower, but not again on a second run; not a regression.");
+        }
+        if ("INCONCLUSIVE".equals(verdict.status())) {
+            env.log().accept(inconclusiveMessage(verdict));
         }
         return verdict;
     }
@@ -301,6 +308,16 @@ public final class RegressionGateRunner {
                 + (verdict.comparedPass() ? "The other items show no regression." : "No item could be compared.")
                 + "\n" + topErrors(verdict)
                 + "\nThe log has the full exceptions. Fix the cause and re-run.";
+    }
+
+    private static String inconclusiveMessage(GateVerdict verdict) {
+        StringBuilder sb = new StringBuilder("Eval gate INCONCLUSIVE: a score dropped, but there are too few items"
+                + " to tell whether the drop is real.");
+        for (GateVerdict.InconclusiveDrop d : verdict.inconclusiveDrops()) {
+            sb.append('\n').append(GateVerdict.describe(d));
+        }
+        return sb.append("\nAdd examples to the dataset, or run the experiment several times with runs(...).")
+                .toString();
     }
 
     private static String topErrors(GateVerdict verdict) {

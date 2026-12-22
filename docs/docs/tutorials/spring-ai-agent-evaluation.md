@@ -62,6 +62,19 @@ Create a Spring Boot project. Then add these dependencies.
 #### Maven
 
 ```xml
+<!-- Sets the version of the Spring AI dependencies below -->
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-bom</artifactId>
+            <version>1.1.6</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
 <dependencies>
     <!-- Spring Boot Web -->
     <dependency>
@@ -72,7 +85,11 @@ Create a Spring Boot project. Then add these dependencies.
     <!-- Spring AI -->
     <dependency>
         <groupId>org.springframework.ai</groupId>
-        <artifactId>spring-ai-openai-spring-boot-starter</artifactId>
+        <artifactId>spring-ai-starter-model-openai</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-vector-store</artifactId>
     </dependency>
 
     <!-- Dokimos Core -->
@@ -118,7 +135,9 @@ Create a Spring Boot project. Then add these dependencies.
 ```groovy
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.springframework.ai:spring-ai-openai-spring-boot-starter'
+    implementation platform('org.springframework.ai:spring-ai-bom:1.1.6')
+    implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+    implementation 'org.springframework.ai:spring-ai-vector-store'
     implementation 'dev.dokimos:dokimos-core:${dokimosVersion}'
     implementation 'dev.dokimos:dokimos-spring-ai:${dokimosVersion}'
     implementation 'dev.dokimos:dokimos-kotlin:${dokimosVersion}' //optional for Kotlin projects
@@ -1773,6 +1792,109 @@ MatchingStrategy.allOf(strategy1, strategy2)  // AND
 
   </TabItem>
 </Tabs>
+
+### Evaluating Tool Calls
+
+When you give the assistant tools, a good answer is not enough. You also want to know that it called the right tool. `SpringAiSupport.agentTask` runs a `ChatClient` for each example and records its tool calls, so the agent itself does not change.
+
+This agent can look up an order. The dataset lists the tool you expect for each question, and an empty list means that no tool should be called. By default, `ToolCorrectnessEvaluator` compares the tool names and ignores the arguments.
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+import dev.dokimos.core.*;
+import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
+import dev.dokimos.springai.SpringAiSupport;
+import java.util.List;
+import java.util.Map;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.tool.annotation.Tool;
+
+class OrderTools {
+    @Tool(description = "Look up the delivery status of an order")
+    String orderStatus(String orderId) {
+        return "Order " + orderId + " arrives tomorrow";
+    }
+}
+
+ChatClient agent = ChatClient.builder(chatModel)
+    .defaultTools(new OrderTools())
+    .build();
+
+Dataset dataset = Dataset.builder()
+    .name("order-questions")
+    .addExample(Example.builder()
+        .input("input", "Where is my order 1234?")
+        .expectedOutput("toolCalls", List.of(ToolCall.of("orderStatus", Map.of())))
+        .build())
+    .addExample(Example.builder()
+        .input("input", "Thanks, that's all!")
+        .expectedOutput("toolCalls", List.of())
+        .build())
+    .build();
+
+ExperimentResult result = Experiment.builder()
+    .name("order-agent")
+    .dataset(dataset)
+    .task(SpringAiSupport.agentTask(agent))
+    .evaluators(List.of(ToolCorrectnessEvaluator.builder().build()))
+    .build()
+    .run();
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+import dev.dokimos.core.Dataset
+import dev.dokimos.core.Example
+import dev.dokimos.core.Experiment
+import dev.dokimos.core.agents.ToolCall
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator
+import dev.dokimos.springai.SpringAiSupport
+import org.springframework.ai.chat.client.ChatClient
+import org.springframework.ai.tool.annotation.Tool
+
+class OrderTools {
+    @Tool(description = "Look up the delivery status of an order")
+    fun orderStatus(orderId: String) = "Order $orderId arrives tomorrow"
+}
+
+val agent = ChatClient.builder(chatModel)
+    .defaultTools(OrderTools())
+    .build()
+
+val dataset = Dataset.builder()
+    .name("order-questions")
+    .addExample(
+        Example.builder()
+            .input("input", "Where is my order 1234?")
+            .expectedOutput("toolCalls", listOf(ToolCall.of("orderStatus", mapOf())))
+            .build()
+    )
+    .addExample(
+        Example.builder()
+            .input("input", "Thanks, that's all!")
+            .expectedOutput("toolCalls", emptyList<ToolCall>())
+            .build()
+    )
+    .build()
+
+val result = Experiment.builder()
+    .name("order-agent")
+    .dataset(dataset)
+    .task(SpringAiSupport.agentTask(agent))
+    .evaluators(listOf(ToolCorrectnessEvaluator.builder().build()))
+    .build()
+    .run()
+```
+
+  </TabItem>
+</Tabs>
+
+For streaming, a custom request, or token and cost metrics, see [Evaluate tool-calling agents](../integrations/spring-ai#evaluate-tool-calling-agents). `WhiskyAgentExample` in the [examples module](https://github.com/dokimos-dev/dokimos/tree/master/dokimos-examples) is a complete agent you can run.
 
 ### Typed Tool-Call Results
 

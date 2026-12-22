@@ -24,31 +24,50 @@ const lightSyntax: PrismTheme = {
   plain: { ...themes.oneLight.plain, backgroundColor: "transparent" },
 };
 
-const HERO_CODE = `class RagEvalTest {
+const HERO_CODE = `class AssistantEvalTest {
 
   @Test
-  void answersAreCorrectAndFaithful() {
+  void answersAreCorrect() {
     var result = Experiment.builder()
-        .dataset(Dataset.fromJson("qa-pairs.json"))
-        .task(example -> ragPipeline.answer(example.input()))
-        .evaluators(
-            new CorrectnessEvaluator(judge),
-            new FaithfulnessEvaluator(judge))
+        .dataset(Dataset.load("classpath:qa-pairs.json"))
+        .task(example ->
+            Map.of("output", assistant.answer(example.input())))
+        .evaluators(List.of(correctness))
         .build()
         .run();
 
     // fail the build if quality drops below 90%
-    assertThat(result.passRate()).isGreaterThan(0.9);
+    assertThat(result.passRate()).isGreaterThanOrEqualTo(0.9);
   }
 }`;
 
-const FIRST_EVAL_CODE = `@DatasetSource("qa-pairs.json")
-@EvalTest
-void evaluate(EvalTestCase testCase) {
-    String answer = ragPipeline.answer(testCase.input());
+// Shown without imports to keep the sample short. The Copy button includes them.
+const FIRST_EVAL_IMPORTS = `import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.EvalTestCaseParam.*;
 
-    assertThat(answer)
-        .satisfies(new CorrectnessEvaluator(judge));
+import dev.dokimos.core.*;
+import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
+import dev.dokimos.junit.DatasetSource;
+import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
+
+`;
+
+const FIRST_EVAL_CODE = `class FirstEvalTest {
+
+  Evaluator correctness = LLMJudgeEvaluator.builder()
+      .name("Correctness")
+      .criteria("Does the answer match the expected answer?")
+      .evaluationParams(List.of(EXPECTED_OUTPUT, ACTUAL_OUTPUT))
+      .judge(prompt -> llm.generate(prompt))
+      .build();
+
+  @ParameterizedTest
+  @DatasetSource("classpath:qa-pairs.json")
+  void answersAreCorrect(Example example) {
+    var answer = assistant.answer(example.input());
+    assertEval(example.toTestCase(answer), correctness);
+  }
 }`;
 
 const pomCode = (version: string) => `<dependency>
@@ -167,7 +186,7 @@ function HomepageHeader() {
             <span className={styles.codeDot} />
             <span className={styles.codeDot} />
             <span className={styles.codeDot} />
-            <span className={styles.codeName}>RagEvalTest.java</span>
+            <span className={styles.codeName}>AssistantEvalTest.java</span>
           </div>
           <CodeBlock code={HERO_CODE} language="java" />
         </div>
@@ -203,7 +222,7 @@ function HumansPanel({ version }: { version: string }) {
         <div className={styles.snippet}>
           <div className={styles.snippetHead}>
             <span className={styles.snippetLabel}>FirstEvalTest.java</span>
-            <CopyButton text={FIRST_EVAL_CODE} className={styles.copyBtn} />
+            <CopyButton text={FIRST_EVAL_IMPORTS + FIRST_EVAL_CODE} className={styles.copyBtn} />
           </div>
           <CodeBlock code={FIRST_EVAL_CODE} language="java" />
         </div>

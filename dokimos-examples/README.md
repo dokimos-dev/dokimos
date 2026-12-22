@@ -276,6 +276,29 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Generate Conversation Test Data](https://dokimos.dev/tutorials/generate-conversation-test-data) tutorial for the walkthrough from seeds to a CI-gated suite.
 
+### 14. Spring AI Tool-Calling Agent
+
+**Location**: `dev.dokimos.examples.springai.agent.WhiskyAgentExample`
+
+Runs a Spring AI `ChatClient` with a tool over a small dataset and checks which tools it calls (requires
+`OPENAI_API_KEY`):
+
+- Records the tool calls with `SpringAiSupport.agentTask(...)`, without changing the agent
+- Scores them with `ToolCorrectnessEvaluator` and `ToolErrorEvaluator`
+
+**Run**:
+
+```bash
+mvn exec:java -pl dokimos-examples \
+  -Dexec.mainClass="dev.dokimos.examples.springai.agent.WhiskyAgentExample"
+```
+
+`WhiskyAgentEvaluationTest` runs the same experiment with a scripted model, so it needs no API key:
+
+```bash
+mvn test -pl dokimos-examples -Dtest=WhiskyAgentEvaluationTest
+```
+
 ## Building the Examples
 
 Build all examples:

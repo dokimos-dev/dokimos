@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.ExperimentResult;
 import dev.dokimos.core.OutputType;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -17,14 +18,23 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
 
 /**
  * Deterministic, network-free evaluation of the whisky agent. Runs in CI with no API key.
  *
- * <p>Demonstrates two things:
+ * <p>Demonstrates three things:
  *
  * <ul>
+ *   <li>The whole agent runs through {@code SpringAiSupport.agentTask(...)} with a scripted model.
  *   <li>Spring AI messages become a Dokimos {@link AgentTrace} in one
  *       {@code SpringAiSupport.toAgentTrace(...)} call.
  *   <li>Tool results and final outputs stay structured ({@code List<Whisky>}, {@code Whisky})
@@ -56,6 +66,58 @@ class WhiskyAgentEvaluationTest {
                     "required",
                     List.of("query")))
             .build();
+
+    @Test
+    void agentThatSearchesTheCatalogPasses() {
+        ExperimentResult result = WhiskyAgentExample.evaluate(new ScriptedModel("searchWhiskies"));
+
+        assertThat(result.passRate()).isEqualTo(1.0);
+        assertThat(result.itemResults()).hasSize(2).allSatisfy(item -> {
+            @SuppressWarnings("unchecked")
+            List<ToolCall> calls = (List<ToolCall>) item.actualOutputs().get("toolCalls");
+            assertThat(calls).extracting(ToolCall::name).containsExactly("searchWhiskies");
+            assertThat(calls.get(0).result()).contains("Ardbeg An Oa");
+        });
+    }
+
+    @Test
+    void agentThatAnswersWithoutSearchingFails() {
+        ExperimentResult result = WhiskyAgentExample.evaluate(new ScriptedModel(null));
+
+        assertThat(result.passRate()).isZero();
+        assertThat(result.averageScore("Tool Correctness")).isZero();
+    }
+
+    /** Calls the given tool once and then answers, or answers right away when the tool is null. */
+    private record ScriptedModel(String tool) implements ChatModel {
+
+        @Override
+        public ChatResponse call(Prompt prompt) {
+            boolean toolAlreadyRan = prompt.getInstructions().stream().anyMatch(ToolResponseMessage.class::isInstance);
+            if (tool == null || toolAlreadyRan) {
+                return reply("I'd suggest Ardbeg An Oa.", List.of());
+            }
+            ChatResponse toolRequest = reply(
+                    "", List.of(new AssistantMessage.ToolCall("call-1", "function", tool, "{\"query\":\"Islay\"}")));
+            // In Spring AI 1.x the chat model runs the tools itself.
+            List<Message> history = ToolCallingManager.builder()
+                    .build()
+                    .executeToolCalls(prompt, toolRequest)
+                    .conversationHistory();
+            return call(new Prompt(history, prompt.getOptions()));
+        }
+
+        @Override
+        public ChatOptions getDefaultOptions() {
+            return ToolCallingChatOptions.builder().build();
+        }
+
+        private static ChatResponse reply(String text, List<AssistantMessage.ToolCall> calls) {
+            AssistantMessage message =
+                    AssistantMessage.builder().content(text).toolCalls(calls).build();
+            return new ChatResponse(List.of(new Generation(message)));
+        }
+    }
 
     @Test
     void mapsSpringAiMessagesToTraceInOneCall() {

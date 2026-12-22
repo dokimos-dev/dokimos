@@ -48,12 +48,21 @@ public final class BaselineStore {
      * @param config the gate configuration (controls pairing)
      * @return the baseline projection
      * @throws IllegalArgumentException if the result has no runs
-     * @throws IllegalStateException if an item has no evaluator results
+     * @throws IllegalStateException if an item has errors or no evaluator results
      */
     public static BaselineFile project(ExperimentResult result, GateConfig config) {
         List<RunResult> runs = result.runResults();
         if (runs.isEmpty()) {
             throw new IllegalArgumentException("Cannot baseline an experiment with no runs");
+        }
+        long errored = runs.stream()
+                .flatMap(run -> run.itemResults().stream())
+                .filter(ItemResult::errored)
+                .count();
+        if (errored > 0) {
+            throw new IllegalStateException("Cannot write a baseline: " + errored
+                    + " item result(s) have errors, so their scores are missing. The log has the full exceptions."
+                    + " Fix the cause and re-run.");
         }
         boolean byId = resolvePairById(runs, config.pairing());
 

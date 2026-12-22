@@ -19,8 +19,9 @@ import java.util.Locale;
  * threshold comparison. A threshold change between baseline and candidate produces a warning, not a
  * gate failure.
  *
- * @param status one of {@code PASS}, {@code FAIL}, {@code NO_BASELINE}
- * @param passed true when the gate allows the build to proceed ({@code status != FAIL})
+ * @param status one of {@code PASS}, {@code FAIL}, {@code ERROR}, {@code NO_BASELINE}. {@code ERROR}
+ *     means that items crashed and the other items show no regression, so the gate cannot tell
+ * @param passed true when the gate allows the build to proceed ({@code PASS} or {@code NO_BASELINE})
  * @param pairing {@code positional}, {@code dataset_item_id}, or {@code none} (NO_BASELINE)
  * @param baselinePassRate baseline overall pass rate, or null when NO_BASELINE
  * @param candidatePassRate candidate overall pass rate (always a number)
@@ -38,8 +39,11 @@ import java.util.Locale;
  * @param regressedEvaluators evaluators flagged as significant regressions
  * @param cases regressed items shown in the comment (capped at 50)
  * @param casesTruncated true when the deduped case total exceeded the cap
- * @param comparedPass true when a real comparison ran (false only for NO_BASELINE)
+ * @param comparedPass true when a real comparison ran (false for NO_BASELINE, and for ERROR when no
+ *     item could be compared)
  * @param warnings coverage-loss and threshold-drift notices
+ * @param erroredCount items left out of the comparison because the task or an evaluator threw
+ * @param erroredItems the errored items (capped at 50)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GateVerdict(
@@ -60,13 +64,74 @@ public record GateVerdict(
         List<RegressedCase> cases,
         boolean casesTruncated,
         boolean comparedPass,
-        List<String> warnings) {
+        List<String> warnings,
+        int erroredCount,
+        List<ErroredItem> erroredItems) {
 
     public GateVerdict {
         regressedEvaluators = regressedEvaluators != null ? List.copyOf(regressedEvaluators) : List.of();
         cases = cases != null ? List.copyOf(cases) : List.of();
         warnings = warnings != null ? List.copyOf(warnings) : List.of();
+        erroredItems = erroredItems != null ? List.copyOf(erroredItems) : List.of();
     }
+
+    /**
+     * Creates a verdict without errored items. The parameters are those of the record.
+     */
+    public GateVerdict(
+            String status,
+            boolean passed,
+            String pairing,
+            Double baselinePassRate,
+            double candidatePassRate,
+            Double passRateDelta,
+            boolean significant,
+            int improvedCount,
+            int regressedCount,
+            int totalRegressedCases,
+            int unchangedCount,
+            int addedCount,
+            int removedCount,
+            List<RegressedEvaluator> regressedEvaluators,
+            List<RegressedCase> cases,
+            boolean casesTruncated,
+            boolean comparedPass,
+            List<String> warnings) {
+        this(
+                status,
+                passed,
+                pairing,
+                baselinePassRate,
+                candidatePassRate,
+                passRateDelta,
+                significant,
+                improvedCount,
+                regressedCount,
+                totalRegressedCases,
+                unchangedCount,
+                addedCount,
+                removedCount,
+                regressedEvaluators,
+                cases,
+                casesTruncated,
+                comparedPass,
+                warnings,
+                0,
+                List.of());
+    }
+
+    /**
+     * An item left out of the comparison because the task or an evaluator threw. It names the exception
+     * type but not its message, because verdicts are posted as pull request comments and a message can
+     * contain request details such as an API key in a URL.
+     *
+     * @param datasetItemId the dataset item id, or null for positionally paired items
+     * @param index the comparison key (dataset item id or {@code "item-<index>"})
+     * @param source {@code "task"}, or the name of the evaluator that threw
+     * @param errorType the class name of the exception
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ErroredItem(String datasetItemId, String index, String source, String errorType) {}
 
     /**
      * A single evaluator's significant regression between baseline and candidate.
@@ -162,13 +227,21 @@ public record GateVerdict(
         if ("NO_BASELINE".equals(status)) {
             sb.append("No comparable baseline was found, so there is nothing to regress against.\n\n");
         }
+        if ("ERROR".equals(status)) {
+            sb.append("Some items crashed, so the gate cannot tell whether quality changed. ")
+                    .append(
+                            comparedPass
+                                    ? "The other items show no regression.\n\n"
+                                    : "No item could be compared.\n\n");
+        }
+        boolean nothingCompared = "ERROR".equals(status) && !comparedPass;
 
         sb.append("| metric | value |\n");
         sb.append("| --- | --- |\n");
         sb.append("| pass rate | ")
                 .append(pctOrNa(baselinePassRate))
                 .append(" → ")
-                .append(pct(candidatePassRate))
+                .append(nothingCompared ? "n/a" : pct(candidatePassRate))
                 .append(" (")
                 .append(deltaText())
                 .append(") |\n");
@@ -180,7 +253,31 @@ public record GateVerdict(
                 .append(" / ")
                 .append(removedCount)
                 .append(" |\n");
+        if (erroredCount > 0) {
+            sb.append("| errored items | ").append(erroredCount).append(" |\n");
+        }
         sb.append("| pairing | ").append(pairing).append(" |\n\n");
+
+        if (!erroredItems.isEmpty()) {
+            sb.append("### Errored items\n\n");
+            for (ErroredItem e : erroredItems) {
+                sb.append("- ")
+                        .append(e.datasetItemId() != null ? "item " + e.datasetItemId() : "row " + e.index())
+                        .append(": ")
+                        .append(e.source())
+                        .append(" (")
+                        .append(e.errorType())
+                        .append(")\n");
+            }
+            if (erroredCount > erroredItems.size()) {
+                sb.append("\n_Showing ")
+                        .append(erroredItems.size())
+                        .append(" of ")
+                        .append(erroredCount)
+                        .append(" errored items._\n");
+            }
+            sb.append('\n');
+        }
 
         if (!regressedEvaluators.isEmpty()) {
             sb.append("### Regressed evaluators\n\n");
@@ -244,6 +341,7 @@ public record GateVerdict(
         return switch (status) {
             case "PASS" -> "Eval gate passed";
             case "FAIL" -> "Eval gate failed";
+            case "ERROR" -> "Eval gate error";
             case "NO_BASELINE" -> "Eval gate: no baseline";
             default -> "Eval gate: " + status;
         };

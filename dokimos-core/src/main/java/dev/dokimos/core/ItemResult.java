@@ -13,13 +13,33 @@ import java.util.Map;
  * @param actualOutputs the outputs the task produced, never null (empty map if absent)
  * @param evalResults the evaluator results, never null (empty list if absent)
  * @param metrics optional metrics for the underlying LLM call, or null if not measured
+ * @param errors what stopped the task or an evaluator, never null (empty list if nothing did). The
+ *     scores of the evaluators that did finish are still in {@code evalResults}
  */
 public record ItemResult(
-        Example example, Map<String, Object> actualOutputs, List<EvalResult> evalResults, CallMetrics metrics) {
+        Example example,
+        Map<String, Object> actualOutputs,
+        List<EvalResult> evalResults,
+        CallMetrics metrics,
+        List<ItemError> errors) {
     public ItemResult {
         // Tolerate null values in the task outputs (Map.copyOf rejects them).
         actualOutputs = actualOutputs != null ? Collections.unmodifiableMap(new HashMap<>(actualOutputs)) : Map.of();
         evalResults = evalResults != null ? List.copyOf(evalResults) : List.of();
+        errors = errors != null ? List.copyOf(errors) : List.of();
+    }
+
+    /**
+     * Creates a result without errors.
+     *
+     * @param example the example that was executed
+     * @param actualOutputs the outputs the task produced
+     * @param evalResults the evaluator results
+     * @param metrics optional metrics for the underlying LLM call, or null if not measured
+     */
+    public ItemResult(
+            Example example, Map<String, Object> actualOutputs, List<EvalResult> evalResults, CallMetrics metrics) {
+        this(example, actualOutputs, evalResults, metrics, List.of());
     }
 
     /**
@@ -33,8 +53,22 @@ public record ItemResult(
         this(example, actualOutputs, evalResults, null);
     }
 
+    /**
+     * Returns whether the task or an evaluator threw, so the result is incomplete.
+     *
+     * @return true if there is at least one error
+     */
+    public boolean errored() {
+        return !errors.isEmpty();
+    }
+
+    /**
+     * Returns whether every evaluator passed. An item without scores or with errors does not pass.
+     *
+     * @return true if the item passed
+     */
     public boolean success() {
-        return !evalResults.isEmpty() && evalResults.stream().allMatch(EvalResult::success);
+        return !errored() && !evalResults.isEmpty() && evalResults.stream().allMatch(EvalResult::success);
     }
 
     public EvalTestCase toTestCase() {

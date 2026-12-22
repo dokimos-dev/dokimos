@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import java.io.IOException;
@@ -657,5 +658,21 @@ class ExperimentResultExporterTest {
                                 List.of(
                                         EvalResult.success("accuracy", 0.8, "Accurate"),
                                         EvalResult.success("helpfulness", 0.9, "Helpful")))))));
+    }
+
+    @Test
+    void shouldExportErrors() {
+        ItemResult item = new ItemResult(
+                Example.of("Q1", "A1"),
+                Map.of("output", "A1"),
+                List.of(EvalResult.success("exact", 1.0, "ok")),
+                null,
+                List.of(new ItemError("Judge", "java.io.IOException", "<down>")));
+        ExperimentResult result =
+                new ExperimentResult("errors", "", Map.of(), List.of(new RunResult(0, List.of(item))));
+
+        assertThat(result.toJson()).contains("\"errors\"", "\"source\"", "\"Judge\"", "\"java.io.IOException\"");
+        assertThat(result.toMarkdown()).contains("**Judge:** ERROR (java.io.IOException): <down>");
+        assertThat(result.toHtml()).contains("java.io.IOException: &lt;down&gt;");
     }
 }

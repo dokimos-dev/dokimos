@@ -209,16 +209,24 @@ public class Experiment {
     private ItemResult evaluate(Example example, Map<String, Object> actualOutputs, CallMetrics metrics) {
         EvalTestCase testCase = example.toTestCase(actualOutputs);
 
-        List<EvalResult> evalResults = evaluators.stream()
-                .map(evaluator -> evaluator.evaluate(testCase))
-                .toList();
+        List<EvalResult> evalResults = new ArrayList<>(evaluators.size());
+        List<ItemError> errors = new ArrayList<>();
+        for (Evaluator evaluator : evaluators) {
+            try {
+                evalResults.add(evaluator.evaluate(testCase));
+            } catch (RuntimeException e) {
+                // Keep the scores of the other evaluators.
+                LOGGER.warn("Evaluator '{}' failed for example: {}", evaluator.name(), example.input(), e);
+                errors.add(ItemError.ofEvaluator(evaluator.name(), e));
+            }
+        }
 
-        return new ItemResult(example, actualOutputs, evalResults, metrics);
+        return new ItemResult(example, actualOutputs, evalResults, metrics, errors);
     }
 
     private ItemResult failedItemResult(Example example, Map<String, Object> actualOutputs, Throwable error) {
-        LOGGER.warn("Evaluation failed for example, recording it as failed: {}", example.input(), error);
-        return new ItemResult(example, actualOutputs, List.of());
+        LOGGER.warn("Task failed for example, recording it as errored: {}", example.input(), error);
+        return new ItemResult(example, actualOutputs, List.of(), null, List.of(ItemError.ofTask(error)));
     }
 
     public static class Builder {

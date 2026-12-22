@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -165,8 +166,29 @@ public final class ExperimentResultExporter {
                 .count();
         itemMap.put("success", successCount == result.runCount());
 
+        List<ItemError> errors = result.runs().stream()
+                .flatMap(run -> run.itemResults().get(itemIndex).errors().stream())
+                .toList();
+        if (!errors.isEmpty()) {
+            itemMap.put(
+                    "errors",
+                    errors.stream().map(ExperimentResultExporter::errorMap).toList());
+        }
+
         itemMap.put("evaluations", buildAggregatedEvaluations(result, itemIndex));
         return itemMap;
+    }
+
+    private static Map<String, Object> errorMap(ItemError error) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("source", errorSource(error));
+        map.put("type", error.type());
+        map.put("message", error.message());
+        return map;
+    }
+
+    private static String errorSource(ItemError error) {
+        return error.evaluator() != null ? error.evaluator() : "task";
     }
 
     private static List<Map<String, Object>> buildAggregatedEvaluations(ExperimentResult result, int itemIndex) {
@@ -442,6 +464,13 @@ public final class ExperimentResultExporter {
                 }
                 html.append("</li>\n");
             }
+            for (ItemError error : item.errors()) {
+                html.append("<li class=\"failure\"><strong>")
+                        .append(escapeHtml(errorSource(error)))
+                        .append(":</strong> ERROR<br><em>")
+                        .append(escapeHtml(error.type() + ": " + error.message()))
+                        .append("</em></li>\n");
+            }
             html.append("</ul>\n");
 
             html.append("</div>\n</td>\n</tr>\n");
@@ -556,6 +585,15 @@ public final class ExperimentResultExporter {
                         md.append(": ").append(eval.reason());
                     }
                     md.append("  \n");
+                }
+                for (ItemError error : item.errors()) {
+                    md.append("**")
+                            .append(errorSource(error))
+                            .append(":** ERROR (")
+                            .append(error.type())
+                            .append("): ")
+                            .append(error.message())
+                            .append("  \n");
                 }
                 md.append("\n");
             }

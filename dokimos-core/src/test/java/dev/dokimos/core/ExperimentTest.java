@@ -769,4 +769,53 @@ class ExperimentTest {
             calls.add("close");
         }
     }
+
+    private static Evaluator evaluatorThatThrows(String name) {
+        return new Evaluator() {
+            @Override
+            public EvalResult evaluate(EvalTestCase testCase) {
+                throw new IllegalStateException("judge is down");
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public double threshold() {
+                return 0.5;
+            }
+        };
+    }
+
+    @Test
+    void shouldRecordTheErrorOfAFailingTask() {
+        ItemResult item = runWithOneFailingExample(1).itemResults().get(1);
+
+        assertThat(item.errored()).isTrue();
+        assertThat(item.errors()).containsExactly(new ItemError(null, "java.lang.RuntimeException", "task blew up"));
+    }
+
+    @Test
+    void shouldKeepTheOtherScoresWhenOneEvaluatorThrows() {
+        CallMetrics metrics = new CallMetrics(10, 5, 0.1, 20L);
+
+        ItemResult item = Experiment.builder()
+                .name("partial")
+                .dataset(Dataset.builder().addExample(Example.of("q", "a")).build())
+                .measuredTask(example -> new TaskResult(Map.of("output", "a"), metrics))
+                .evaluator(evaluatorThatThrows("Judge"))
+                .evaluator(passingEvaluator())
+                .build()
+                .run()
+                .itemResults()
+                .get(0);
+
+        assertThat(item.evalResults()).hasSize(1);
+        assertThat(item.errors())
+                .containsExactly(new ItemError("Judge", "java.lang.IllegalStateException", "judge is down"));
+        assertThat(item.metrics()).isEqualTo(metrics);
+        assertThat(item.success()).as("an incomplete item never passes").isFalse();
+    }
 }

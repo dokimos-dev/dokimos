@@ -10,6 +10,7 @@ import com.sun.net.httpserver.HttpServer;
 import dev.dokimos.core.CallMetrics;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunHandle;
 import dev.dokimos.core.RunStatus;
@@ -665,4 +666,30 @@ class DokimosServerReporterTest {
     }
 
     private record RecordedRequest(String method, String path, String body, String authHeader, String idempotencyKey) {}
+
+    @Test
+    void shouldSendNoScoresForAnErroredItem() throws Exception {
+        try (var reporter = createReporter()) {
+            RunHandle handle = reporter.startRun("test", Map.of());
+            recordedRequests.clear();
+
+            reporter.reportItem(
+                    handle,
+                    new ItemResult(
+                            Example.of("q", "a"),
+                            Map.of("output", "a"),
+                            List.of(EvalResult.success("exact-match", 1.0, "Correct")),
+                            null,
+                            List.of(ItemError.ofEvaluator("judge", new IllegalStateException("down")))));
+            reporter.flush();
+
+            RecordedRequest request = recordedRequests.stream()
+                    .filter(r -> r.path.contains("/items"))
+                    .findFirst()
+                    .orElseThrow();
+            JsonNode item = objectMapper.readTree(request.body).get("items").get(0);
+            assertThat(item.get("success").asBoolean()).isFalse();
+            assertThat(item.get("evalResults")).isEmpty();
+        }
+    }
 }

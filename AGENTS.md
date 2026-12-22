@@ -35,7 +35,7 @@ dokimos/
 - **Java 17+** (minimum, tested on 17, 21, and 25)
 - **Kotlin 2.3.10** (for `dokimos-kotlin`, `dokimos-koog`, and `dokimos-adk-kotlin`)
 - **Maven 3.6+** (build tool)
-- **Spring Boot 3.5.10** (server module)
+- **Spring Boot 3.5.16** (server module)
 - **JUnit 6** (testing framework, compatible with JUnit 5.10.3+)
 - **Jackson** (JSON/CSV serialization)
 - **PostgreSQL + Flyway** (server database and migrations)

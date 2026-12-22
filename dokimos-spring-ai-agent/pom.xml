@@ -12,7 +12,7 @@
 
     <artifactId>dokimos-spring-ai-agent</artifactId>
     <name>Dokimos :: Integration :: Spring AI Agent</name>
-    <description>Spring AI Agent integration for Dokimos (experimental)</description>
+    <description>Spring AI Agent integration for Dokimos</description>
 
     <properties>
         <spring-ai-agent.version>0.8.1</spring-ai-agent.version>

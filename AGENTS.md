@@ -16,6 +16,7 @@ dokimos/
 ├── dokimos-junit/          # JUnit 5/6 integration (@DatasetSource annotation)
 ├── dokimos-langchain4j/    # LangChain4j integration (RAG evaluators)
 ├── dokimos-spring-ai/      # Spring AI integration
+├── dokimos-spring-ai-agent/ # Spring AI Agent integration (experimental)
 ├── dokimos-spring-ai-alibaba/ # Spring AI Alibaba graph-agent integration
 ├── dokimos-adk-java/       # Google ADK for Java integration
 ├── dokimos-adk-kotlin/     # Google ADK for Kotlin integration
@@ -150,7 +151,7 @@ When working on the core framework, understand these central types in `dokimos-c
 
 ## Dependencies
 
-- LangChain4j, Spring AI, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, and Embabel are **provided-scope** dependencies — users bring their own version. Embabel ships Java 21 bytecode, so `dokimos-embabel` is built only on JDK 21+ (via an `embabel` profile in the parent POM).
+- LangChain4j, Spring AI, Spring AI Agent, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, and Embabel are **provided-scope** dependencies — users bring their own version. Embabel ships Java 21 bytecode, so `dokimos-embabel` is built only on JDK 21+ (via an `embabel` profile in the parent POM). `dokimos-spring-ai-agent` needs Spring AI 2.1, so its POM overrides the Spring Boot and Reactor versions of the parent.
 - All dependency versions are managed in the **parent POM** (`pom.xml` at repo root).
 - Do not add dependencies to individual module POMs without declaring them in the parent's `<dependencyManagement>`.
 

@@ -241,6 +241,7 @@ Build custom evaluators by extending `BaseEvaluator`, or use `LLMJudgeEvaluator`
 | `dokimos-junit`         | JUnit integration with `@DatasetSource` for parameterized tests      |
 | `dokimos-langchain4j`   | LangChain4j support for evaluating RAG systems and agents            |
 | `dokimos-spring-ai`     | Spring AI integration using `ChatClient` and `ChatModel` as judges   |
+| `dokimos-spring-ai-agent` | Spring AI Agent integration: evaluate its agents (experimental)     |
 | `dokimos-spring-ai-alibaba` | Spring AI Alibaba graph-agent integration: capture a run as a trace |
 | `dokimos-adk-java`      | Google ADK for Java integration (judges, tasks, RAG, agent traces)   |
 | `dokimos-adk-kotlin`    | Google ADK for Kotlin integration with coroutines and Kotlin DSL     |
@@ -287,6 +288,13 @@ Add the modules you need (check [Maven Central](https://central.sonatype.com/art
         <version>${dokimos.version}</version>
     </dependency>
 
+    <!-- Spring AI Agent integration (experimental) -->
+    <dependency>
+        <groupId>dev.dokimos</groupId>
+        <artifactId>dokimos-spring-ai-agent</artifactId>
+        <version>${dokimos.version}</version>
+    </dependency>
+
     <!-- Spring AI Alibaba integration -->
     <dependency>
         <groupId>dev.dokimos</groupId>
@@ -327,6 +335,7 @@ dependencies {
     testImplementation 'dev.dokimos:dokimos-junit:$dokimosVersion'
     implementation 'dev.dokimos:dokimos-langchain4j:$dokimosVersion'
     implementation 'dev.dokimos:dokimos-spring-ai:$dokimosVersion'
+    implementation 'dev.dokimos:dokimos-spring-ai-agent:$dokimosVersion' // experimental
     implementation 'dev.dokimos:dokimos-spring-ai-alibaba:$dokimosVersion'
     implementation 'dev.dokimos:dokimos-koog:$dokimosVersion'
     implementation 'dev.dokimos:dokimos-embabel:$dokimosVersion' // requires Java 21
@@ -504,6 +513,10 @@ val result = experiment {
 
 println("Pass rate: ${result.passRate()}")
 ```
+
+### Spring AI Agent (experimental)
+
+Run an agent built with [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent) over a dataset and score its tool calls, including those of its subagents. Requires Spring AI 2.1. See the [Spring AI Agent integration guide](https://dokimos.dev/integrations/spring-ai-agent).
 
 ### Spring AI Alibaba
 

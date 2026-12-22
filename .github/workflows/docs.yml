@@ -27,6 +27,13 @@ concurrency:
   group: "pages"
   cancel-in-progress: false
 
+# Same as in ci.yml: use the mirror first and retry longer when Maven Central throttles.
+env:
+  MAVEN_ARGS: >-
+    -gs .mvn/ci-settings.xml
+    -Daether.connector.http.retryHandler.count=8
+    -Daether.transport.http.retryHandler.count=8
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

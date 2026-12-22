@@ -27,6 +27,11 @@ public class RegexEvaluator extends BaseEvaluator {
     }
 
     @Override
+    public boolean deterministic() {
+        return true;
+    }
+
+    @Override
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         String actualOutput = Objects.requireNonNull(testCase.actualOutput(), "`actualOutput` cannot be null");
 

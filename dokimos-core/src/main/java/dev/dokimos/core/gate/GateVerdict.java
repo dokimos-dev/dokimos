@@ -44,6 +44,8 @@ import java.util.Locale;
  * @param warnings coverage-loss and threshold-drift notices
  * @param erroredCount items left out of the comparison because the task or an evaluator threw
  * @param erroredItems the errored items (capped at 50)
+ * @param unconfirmedCases items that dropped, but not again when the gate ran them a second time, with
+ *     the drops of the first run. They do not count as regressed
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GateVerdict(
@@ -66,17 +68,19 @@ public record GateVerdict(
         boolean comparedPass,
         List<String> warnings,
         int erroredCount,
-        List<ErroredItem> erroredItems) {
+        List<ErroredItem> erroredItems,
+        List<RegressedCase> unconfirmedCases) {
 
     public GateVerdict {
         regressedEvaluators = regressedEvaluators != null ? List.copyOf(regressedEvaluators) : List.of();
         cases = cases != null ? List.copyOf(cases) : List.of();
         warnings = warnings != null ? List.copyOf(warnings) : List.of();
         erroredItems = erroredItems != null ? List.copyOf(erroredItems) : List.of();
+        unconfirmedCases = unconfirmedCases != null ? List.copyOf(unconfirmedCases) : List.of();
     }
 
     /**
-     * Creates a verdict without errored items. The parameters are those of the record.
+     * Creates a verdict without errored items and unconfirmed cases. The parameters are those of the record.
      */
     public GateVerdict(
             String status,
@@ -117,6 +121,7 @@ public record GateVerdict(
                 comparedPass,
                 warnings,
                 0,
+                List.of(),
                 List.of());
     }
 
@@ -325,6 +330,19 @@ public record GateVerdict(
             // coverage-loss fail (removed evaluator/item); its reason is in the Warnings section, so
             // do not fabricate a pass-rate line that did not happen.
             sb.append("### Regression\n\n").append(aggregateLine()).append("\n\n");
+        }
+
+        if (!unconfirmedCases.isEmpty()) {
+            sb.append("### Not confirmed\n\n");
+            sb.append("These items scored lower, but not again when they ran a second time.\n\n");
+            for (RegressedCase c : unconfirmedCases) {
+                sb.append("- ")
+                        .append(caseLabel(c))
+                        .append(": ")
+                        .append(dropList(c))
+                        .append('\n');
+            }
+            sb.append('\n');
         }
 
         if (!warnings.isEmpty()) {

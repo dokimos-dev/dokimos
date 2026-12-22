@@ -80,6 +80,48 @@ public class Experiment {
         return new ExperimentResult(name, description, metadata, runResults);
     }
 
+    /**
+     * Returns the experiment name.
+     *
+     * @return the name
+     */
+    public String name() {
+        return name;
+    }
+
+    /**
+     * Returns the evaluators of this experiment.
+     *
+     * @return the evaluators, never null
+     */
+    public List<Evaluator> evaluators() {
+        return evaluators;
+    }
+
+    /**
+     * Runs the task and the evaluators for one example, without reporting the result.
+     *
+     * @param example the example to run
+     * @return the result, with the errors if the task or an evaluator threw
+     */
+    public ItemResult runExample(Example example) {
+        if (asyncTask == null) {
+            return runSingleExample(example);
+        }
+        CompletableFuture<TaskResult> future;
+        try {
+            future = asyncTask.run(example);
+        } catch (RuntimeException e) {
+            return failedItemResult(example, null, e);
+        }
+        if (future == null) {
+            return failedItemResult(
+                    example, null, new NullPointerException("AsyncTask.run(...) returned a null future"));
+        }
+        return future.handle((taskResult, error) -> toItemResult(example, taskResult, error))
+                .join();
+    }
+
     private RunResult executeSingleRun(int runIndex) {
         List<ItemResult> itemResults;
         RunHandle runHandle = reporter.startRun(name, metadata);

@@ -1,13 +1,19 @@
 package dev.dokimos.kotlin.core
 
 import dev.dokimos.core.EvalResult
+import dev.dokimos.core.EvalTestCase
+import dev.dokimos.core.Evaluator
 import dev.dokimos.core.Example
 import dev.dokimos.core.ExperimentResult
 import dev.dokimos.core.ItemResult
 import dev.dokimos.core.RunResult
 import dev.dokimos.core.gate.BaselineStore
 import dev.dokimos.core.gate.GateConfig
+import dev.dokimos.kotlin.dsl.dataset
+import dev.dokimos.kotlin.dsl.evaluators
+import dev.dokimos.kotlin.dsl.experiment
 import dev.dokimos.kotlin.dsl.gate.gateConfig
+import dev.dokimos.kotlin.dsl.task
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.junit.jupiter.api.Test
@@ -47,6 +53,37 @@ class GateExtTest {
         // comparing, and this (unlike a bare assertThrows) would catch that as a real failure.
         val error = assertThrows<AssertionError> { regressed.assertNoRegression(path) }
         assertThat(error).hasMessageContaining("Eval gate FAILED")
+    }
+
+    @Test
+    fun `experiment overloads run the experiment and recheck a single judge drop`(@TempDir dir: Path) {
+        val path = dir.resolve("baseline.json")
+        var judged = 0
+        fun gated(scores: (Int) -> Double) = experiment {
+            name = "rag-eval"
+            dataset {
+                example {
+                    input = "q"
+                    expected = "a"
+                }
+            }
+            task { mapOf("output" to "a") }
+            evaluators {
+                evaluator(object : Evaluator {
+                    override fun name() = "judge"
+                    override fun threshold() = 0.5
+                    override fun evaluate(testCase: EvalTestCase) = EvalResult.of("judge", scores(++judged), 0.5, "")
+                })
+            }
+        }
+        BaselineStore.write(path, gated { 1.0 }.run(), GateConfig.defaults())
+
+        judged = 0
+        val result = gated { if (it == 1) 0.0 else 1.0 }.assertNoRegression(path)
+        assertThat(judged).isEqualTo(2)
+        assertThat(result.passRate()).isZero()
+
+        assertThrows<AssertionError> { gated { 0.0 }.assertNoRegression(path) { severityMargin = 0.2 } }
     }
 
     @Test

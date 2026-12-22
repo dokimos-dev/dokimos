@@ -59,6 +59,11 @@ public class ToolCorrectnessEvaluator extends BaseEvaluator {
     }
 
     @Override
+    public boolean deterministic() {
+        return true;
+    }
+
+    @Override
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         Object rawActual = testCase.actualOutputs().get(toolCallsKey);
         if (rawActual == null) {

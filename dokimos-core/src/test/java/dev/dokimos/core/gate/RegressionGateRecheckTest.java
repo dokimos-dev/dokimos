@@ -1,0 +1,231 @@
+package dev.dokimos.core.gate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.dokimos.core.AsyncTask;
+import dev.dokimos.core.Dataset;
+import dev.dokimos.core.EvalResult;
+import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.Evaluator;
+import dev.dokimos.core.Example;
+import dev.dokimos.core.Experiment;
+import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.TaskResult;
+import dev.dokimos.core.evaluators.ExactMatchEvaluator;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class RegressionGateRecheckTest {
+
+    @TempDir
+    Path dir;
+
+    private Path baseline;
+    private final List<String> taskCalls = new ArrayList<>();
+    private final List<String> logs = new ArrayList<>();
+
+    /** A judge that passes everything except q3, whose score depends on how often it has seen it. */
+    private static final class Judge implements Evaluator {
+        private final Function<Integer, Double> scoreOfQ3;
+        private int seenQ3;
+
+        Judge(Function<Integer, Double> scoreOfQ3) {
+            this.scoreOfQ3 = scoreOfQ3;
+        }
+
+        @Override
+        public EvalResult evaluate(EvalTestCase testCase) {
+            double score = "q3".equals(testCase.input()) ? scoreOfQ3.apply(++seenQ3) : 1.0;
+            return EvalResult.of("Judge", score, 0.5, "");
+        }
+
+        @Override
+        public String name() {
+            return "Judge";
+        }
+
+        @Override
+        public double threshold() {
+            return 0.5;
+        }
+    }
+
+    private final RegressionGateRunner.Environment env = new RegressionGateRunner.Environment() {
+        @Override
+        public boolean ci() {
+            return true;
+        }
+
+        @Override
+        public boolean updateRequested() {
+            return false;
+        }
+
+        @Override
+        public Path verdictDir() {
+            return dir.resolve("out");
+        }
+
+        @Override
+        public Consumer<String> log() {
+            return logs::add;
+        }
+    };
+
+    private static Dataset dataset() {
+        Dataset.Builder dataset = Dataset.builder().name("d");
+        for (int i = 0; i < 10; i++) {
+            dataset.addExample(Example.of("q" + i, "a"));
+        }
+        return dataset.build();
+    }
+
+    private Experiment experiment(Function<String, String> answer, Evaluator... evaluators) {
+        return Experiment.builder()
+                .name("d")
+                .dataset(dataset())
+                .task(example -> {
+                    taskCalls.add(example.input());
+                    return Map.of("output", answer.apply(example.input()));
+                })
+                .evaluators(List.of(evaluators))
+                .build();
+    }
+
+    private static Evaluator exactMatch() {
+        return ExactMatchEvaluator.builder().name("Exact").threshold(1.0).build();
+    }
+
+    @BeforeEach
+    void writeBaseline() throws Exception {
+        baseline = dir.resolve("d.json");
+        BaselineStore.write(
+                baseline,
+                experiment(q -> "a", exactMatch(), new Judge(n -> 1.0)).run(),
+                GateConfig.defaults());
+        taskCalls.clear();
+    }
+
+    private ExperimentResult gate(Experiment experiment) {
+        return RegressionGateRunner.run(experiment, baseline, GateConfig.defaults(), env);
+    }
+
+    private GateVerdict verdictOf(Experiment experiment) throws Exception {
+        return RegressionGate.evaluate(
+                experiment.run(), BaselineStore.read(baseline), GateConfig.defaults(), experiment);
+    }
+
+    @Test
+    void aJudgeThatFlipsOncePassesAfterRunningOnlyThatExampleAgain() throws Exception {
+        ExperimentResult result = gate(experiment(q -> "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0)));
+
+        assertThat(taskCalls).hasSize(11).endsWith("q3");
+        assertThat(result.passRate())
+                .as("the result keeps the scores of the first run")
+                .isEqualTo(0.9);
+        assertThat(logs).anySatisfy(log -> assertThat(log).contains("item-3").contains("not again"));
+    }
+
+    @Test
+    void anUnconfirmedDropIsListedButNotCounted() throws Exception {
+        GateVerdict verdict = verdictOf(experiment(q -> "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0)));
+
+        assertThat(verdict.status()).isEqualTo("PASS");
+        assertThat(verdict.regressedCount()).isZero();
+        assertThat(verdict.cases()).isEmpty();
+        assertThat(verdict.unconfirmedCases())
+                .extracting(GateVerdict.RegressedCase::index)
+                .containsExactly("item-3");
+    }
+
+    @Test
+    void aDropThatShowsUpAgainFails() {
+        assertThatThrownBy(() -> gate(experiment(q -> "a", exactMatch(), new Judge(n -> 0.0))))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Eval gate FAILED")
+                .hasMessageContaining("item-3");
+        assertThat(taskCalls).hasSize(11);
+    }
+
+    @Test
+    void anExactMatchDropFailsAtOnce() {
+        assertThatThrownBy(() -> gate(experiment(
+                        q -> "q5".equals(q) ? "wrong" : "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0))))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("item-5");
+        assertThat(taskCalls).as("no example runs again").hasSize(10);
+    }
+
+    @Test
+    void aBroadRegressionFailsAtOnce() {
+        Evaluator failing = new Evaluator() {
+            @Override
+            public EvalResult evaluate(EvalTestCase testCase) {
+                return EvalResult.of("Judge", 0.0, 0.5, "");
+            }
+
+            @Override
+            public String name() {
+                return "Judge";
+            }
+
+            @Override
+            public double threshold() {
+                return 0.5;
+            }
+        };
+
+        assertThatThrownBy(() -> gate(experiment(q -> "a", exactMatch(), failing)))
+                .isInstanceOf(AssertionError.class);
+        assertThat(taskCalls).hasSize(10);
+    }
+
+    @Test
+    void aCrashDuringTheRecheckKeepsTheDrop() throws Exception {
+        GateVerdict verdict = verdictOf(experiment(q -> "a", exactMatch(), new Judge(n -> {
+            if (n == 2) {
+                throw new IllegalStateException("judge is down");
+            }
+            return 0.0;
+        })));
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.warnings()).anySatisfy(w -> assertThat(w).contains("could not be rechecked"));
+    }
+
+    @Test
+    void aResultWithoutItsExperimentIsStillStrict() {
+        ExperimentResult result = experiment(q -> "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0))
+                .run();
+
+        assertThatThrownBy(() -> RegressionGateRunner.run(result, baseline, GateConfig.defaults(), env))
+                .isInstanceOf(AssertionError.class);
+    }
+
+    @Test
+    void anAsyncTaskCanRunAnExampleAgain() {
+        AsyncTask task = example -> {
+            taskCalls.add(example.input());
+            return CompletableFuture.completedFuture(TaskResult.of(Map.of("output", "a")));
+        };
+        Experiment experiment = Experiment.builder()
+                .name("d")
+                .dataset(dataset())
+                .asyncTask(task)
+                .evaluators(List.of(exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0)))
+                .build();
+
+        gate(experiment);
+
+        assertThat(taskCalls).hasSize(11);
+    }
+}

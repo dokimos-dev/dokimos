@@ -1,5 +1,6 @@
 package dev.dokimos.core.gate;
 
+import dev.dokimos.core.Experiment;
 import dev.dokimos.core.ExperimentResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -84,6 +85,29 @@ public final class RegressionGateRunner {
      *     unlike the best-effort verdict-JSON write)
      */
     public static GateVerdict run(ExperimentResult candidate, Path baseline, GateConfig config, Environment env) {
+        return run(candidate, null, baseline, config, env);
+    }
+
+    /**
+     * Runs the experiment, then the gate lifecycle of {@link #run(ExperimentResult, Path, GateConfig,
+     * Environment)}. Because the gate has the experiment, it can run a single suspicious example again
+     * before it fails.
+     *
+     * @param experiment the experiment to run
+     * @param baseline the baseline file path
+     * @param config the gate configuration
+     * @param env the injected environment
+     * @return the result of the experiment. It holds the scores of the first run, not those of a recheck
+     * @throws AssertionError as in the overload that takes a result
+     */
+    public static ExperimentResult run(Experiment experiment, Path baseline, GateConfig config, Environment env) {
+        ExperimentResult candidate = experiment.run();
+        run(candidate, experiment, baseline, config, env);
+        return candidate;
+    }
+
+    private static GateVerdict run(
+            ExperimentResult candidate, Experiment experiment, Path baseline, GateConfig config, Environment env) {
         if (config.updateBaseline() || env.updateRequested()) {
             writeBaseline(baseline, candidate, config);
             env.log().accept("baseline updated at " + baseline.toAbsolutePath());
@@ -114,7 +138,7 @@ public final class RegressionGateRunner {
         }
 
         BaselineFile baselineFile = readBaseline(baseline);
-        GateVerdict verdict = RegressionGate.evaluate(candidate, baselineFile, config);
+        GateVerdict verdict = RegressionGate.evaluate(candidate, baselineFile, config, experiment);
         writeVerdictJson(env, baseline, verdict); // always, before any throw, so a CI action can post the comment
         // RegressionGate already folded failOnRegression and the coverage-loss guards into the status;
         // re-checking failOnRegression here would double-gate and suppress the coverage-loss failures
@@ -122,6 +146,9 @@ public final class RegressionGateRunner {
         if (!verdict.passed()) {
             throw new AssertionError(
                     "ERROR".equals(verdict.status()) ? errorMessage(verdict) : failMessage(verdict, baseline));
+        }
+        for (GateVerdict.RegressedCase c : verdict.unconfirmedCases()) {
+            env.log().accept("Item '" + c.index() + "' scored lower, but not again on a second run; not a regression.");
         }
         return verdict;
     }

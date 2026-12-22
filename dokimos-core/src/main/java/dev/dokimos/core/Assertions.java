@@ -125,6 +125,81 @@ public class Assertions {
     }
 
     /**
+     * Runs the experiment and asserts that it has not regressed against its committed baseline,
+     * resolving the baseline from the experiment name.
+     *
+     * <p>Prefer this to {@link #assertNoRegression(ExperimentResult)} when a model scores the answers.
+     * Because the gate has the experiment, it runs an example again before it fails on a single drop, so
+     * one changed judgement does not fail the build. A drop from a {@link Evaluator#deterministic()
+     * deterministic} evaluator fails at once. The baseline works as in the other overloads.
+     *
+     * @param experiment the experiment to run
+     * @return the result of the experiment
+     * @throws IllegalArgumentException if the experiment name is blank or {@code "unnamed"}
+     * @throws AssertionError on a regression, on an errored item, or on the first local baseline write
+     *     when {@code bootstrapPasses} is false
+     */
+    public static ExperimentResult assertNoRegression(Experiment experiment) {
+        return assertNoRegression(experiment, experiment.name());
+    }
+
+    /**
+     * Runs the experiment and asserts that it has not regressed against the baseline named {@code
+     * baselineName}. See {@link #assertNoRegression(Experiment)}.
+     *
+     * @param experiment the experiment to run
+     * @param baselineName the logical baseline name
+     * @return the result of the experiment
+     * @throws IllegalArgumentException if {@code baselineName} is blank or {@code "unnamed"}
+     * @throws AssertionError as in {@link #assertNoRegression(Experiment)}
+     */
+    public static ExperimentResult assertNoRegression(Experiment experiment, String baselineName) {
+        return assertNoRegression(experiment, baselineName, GateConfig.defaults());
+    }
+
+    /**
+     * Runs the experiment and asserts that it has not regressed against the baseline named {@code
+     * baselineName}, using the supplied configuration. See {@link #assertNoRegression(Experiment)}.
+     *
+     * @param experiment the experiment to run
+     * @param baselineName the logical baseline name
+     * @param config the gate configuration
+     * @return the result of the experiment
+     * @throws IllegalArgumentException if {@code baselineName} is blank or {@code "unnamed"}
+     * @throws AssertionError as in {@link #assertNoRegression(Experiment)}
+     */
+    public static ExperimentResult assertNoRegression(Experiment experiment, String baselineName, GateConfig config) {
+        return assertNoRegression(experiment, baselinePathFor(baselineName), config);
+    }
+
+    /**
+     * Runs the experiment and asserts that it has not regressed against the baseline at the given path.
+     * See {@link #assertNoRegression(Experiment)}.
+     *
+     * @param experiment the experiment to run
+     * @param baseline the baseline file path
+     * @return the result of the experiment
+     * @throws AssertionError as in {@link #assertNoRegression(Experiment)}
+     */
+    public static ExperimentResult assertNoRegression(Experiment experiment, Path baseline) {
+        return assertNoRegression(experiment, baseline, GateConfig.defaults());
+    }
+
+    /**
+     * Runs the experiment and asserts that it has not regressed against the baseline at the given path,
+     * using the supplied configuration. See {@link #assertNoRegression(Experiment)}.
+     *
+     * @param experiment the experiment to run
+     * @param baseline the baseline file path
+     * @param config the gate configuration
+     * @return the result of the experiment
+     * @throws AssertionError as in {@link #assertNoRegression(Experiment)}
+     */
+    public static ExperimentResult assertNoRegression(Experiment experiment, Path baseline, GateConfig config) {
+        return RegressionGateRunner.run(experiment, baseline, config, RegressionGateRunner.systemEnvironment());
+    }
+
+    /**
      * Resolves a logical baseline name to its module-relative source path, guarding the names that
      * cannot map to a stable file. A logical name must be a single filename segment so it stays inside
      * {@code src/test/resources/dokimos/baselines/}; a name with a separator, {@code .}/{@code ..}, or

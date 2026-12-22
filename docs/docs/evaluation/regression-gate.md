@@ -17,7 +17,7 @@ This is eval-driven development: a quality change shows up as a red build on the
 
 ## Quickstart
 
-Build an experiment, run it, and assert it has not regressed against a named baseline.
+Build an experiment and assert that it has not regressed against a named baseline. The gate runs the experiment for you.
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">
@@ -46,16 +46,15 @@ class RegressionGateTest {
             .threshold(1.0)
             .build();
 
-        ExperimentResult result = Experiment.builder()
+        Experiment experiment = Experiment.builder()
             .name("rag")              // resolves the baseline file name
             .dataset(dataset)
             .task(task)
             .evaluators(List.of(exactMatch))
-            .build()
-            .run();
+            .build();
 
         // The gate. Throws on a regression; the baseline is src/test/resources/dokimos/baselines/rag.json
-        Assertions.assertNoRegression(result, "rag");
+        Assertions.assertNoRegression(experiment, "rag");
     }
 }
 ```
@@ -85,7 +84,7 @@ class RegressionGateTest {
             }
             task { example -> mapOf("output" to myBot.answer(example.input())) }
             evaluators { exactMatch { name = "Exact Match"; threshold = 1.0 } }
-        }.run().assertNoRegression("rag")
+        }.assertNoRegression("rag")
     }
 }
 ```
@@ -93,11 +92,13 @@ class RegressionGateTest {
   </TabItem>
 </Tabs>
 
-`assertNoRegression(result)` (no name) resolves the baseline from the experiment name; the explicit name above is the same thing spelled out. Both throw `IllegalArgumentException` if the experiment is unnamed, because two unnamed experiments would collide on one baseline file. To put the baseline somewhere else, pass a `Path` instead of a name.
+`assertNoRegression` returns the `ExperimentResult`, for example to export it. If you already ran the experiment, you can pass the result instead. The gate then cannot run anything again, so [one changed judgement](#rechecking-a-single-drop) fails the build.
+
+`assertNoRegression(experiment)` (no name) resolves the baseline from the experiment name; the explicit name above is the same thing spelled out. Both throw `IllegalArgumentException` if the experiment is unnamed, because two unnamed experiments would collide on one baseline file. To put the baseline somewhere else, pass a `Path` instead of a name.
 
 :::note Working directory
 
-The logical-name overload resolves `src/test/resources/dokimos/baselines/<name>.json` relative to the test JVM's working directory. Under Maven Surefire that is the module directory, so the path resolves correctly. If your runner starts the test JVM somewhere else, pass the `Path` overload (`assertNoRegression(result, Path)`) to make the location explicit.
+The logical-name overload resolves `src/test/resources/dokimos/baselines/<name>.json` relative to the test JVM's working directory. Under Maven Surefire that is the module directory, so the path resolves correctly. If your runner starts the test JVM somewhere else, pass the `Path` overload (`assertNoRegression(experiment, Path)`) to make the location explicit.
 
 :::
 
@@ -160,8 +161,24 @@ The `-Ddokimos.updateBaseline=true` system property does the same thing, but the
 
 The gate fails when either of two independent guards fires:
 
-1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. This is what keeps a noisy judge from flaking your build: random per-item flapping does not clear the test.
+1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. Random changes on a few items do not clear this test.
 2. **Localized-severe regression.** Any single item whose worst per-evaluator score drop exceeds `severityMargin` (default 0.15) fails the gate, even on a dataset too small for the significance test to react. This catches the one case that broke hard.
+
+### Rechecking a single drop
+
+A judge sometimes scores the same answer differently, and one such flip looks like a hard break. Before the gate fails on the second guard alone, it runs the affected examples again, both the task and the evaluators. It fails only if the score drops by more than `severityMargin` a second time. Otherwise it passes and lists the item as not confirmed.
+
+The gate does not recheck when:
+
+- the first guard fired, because many items dropped
+- the drop comes from a deterministic evaluator, such as `ExactMatchEvaluator`, which cannot be noise in the evaluator
+- you passed an `ExperimentResult` instead of the `Experiment`
+
+In a simulation with 20 examples and a judge that gives the wrong verdict 2% of the time, an unchanged app failed 34% of the runs without the recheck and 0.8% with it. An example that was always broken still failed 96% of the runs.
+
+The recheck has a cost. An example that breaks only some of the time can pass the second run, so the gate catches it less often. If that matters to you, pass the `ExperimentResult`, or use `runs(...)` on the experiment to average several runs.
+
+A custom evaluator counts as not deterministic. Override `deterministic()` to return `true` if it always gives the same score for the same answer.
 
 ### When items crash
 
@@ -200,14 +217,14 @@ GateConfig config = GateConfig.builder()
     .bootstrapPasses(false)                            // fail once until the baseline is reviewed
     .build();
 
-Assertions.assertNoRegression(result, "rag", config);
+Assertions.assertNoRegression(experiment, "rag", config);
 ```
 
   </TabItem>
   <TabItem value="kotlin" label="Kotlin">
 
 ```kotlin
-result.assertNoRegression("rag") {
+experiment.assertNoRegression("rag") {
     severityMargin = 0.10                              // stricter single-item drop guard
     pairing = GateConfig.Pairing.DATASET_ITEM_ID       // pair strictly by id
     bootstrapPasses = false                            // fail once until the baseline is reviewed
@@ -222,7 +239,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | Option | Default | What it controls |
 | --- | --- | --- |
 | `bootstrapPasses` | `true` | First local run with no baseline writes the file and passes. Set `false` to write it but fail once until you review and commit it (the strict approval-test stance). |
-| `severityMargin` | `0.15` | Guard 2. Any single item whose worst per-evaluator score drops by more than this fails the gate, even on a dataset too small for the significance test to react. |
+| `severityMargin` | `0.15` | Guard 2. Any single item whose worst per-evaluator score drops by more than this fails the gate, even on a dataset too small for the significance test to react. See [Rechecking a single drop](#rechecking-a-single-drop). |
 | `pairing` | `AUTO` | How baseline and candidate items are matched. `AUTO` pairs by `id` when every item carries one, else by position; `POSITIONAL` always pairs by position; `DATASET_ITEM_ID` always pairs by id and fails if any item lacks one. |
 | `failOnRegression` | `true` | Whether a significant regression fails the gate. Set `false` to record the verdict without failing the build. |
 | `failOnRemovedItems` | `false` | Whether an item present in the baseline but absent from the candidate fails the gate. |

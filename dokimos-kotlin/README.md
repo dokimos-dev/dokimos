@@ -43,7 +43,7 @@ Key helpers:
 - Evaluators: `exactMatch {}`, `regex {}`, `structuralMatch {}`, `llmJudge(judge) {}`, and the agent evaluators (`toolCallValidity {}`, `toolCorrectness {}`, `toolTrajectory {}`, `toolError {}`, `toolEfficiency {}`, `planQuality {}`, `planAdherence {}`, ...)
 - Conversations (`dev.dokimos.kotlin.dsl.conversation`): `trajectory {}`, `simulator {}`, `llmUser(judge) {}`, `trajectoryEvaluator(judge) {}`, `criterion(name, description, weight)`, `goldenGenerator {}`
 - Agents (`dev.dokimos.kotlin.dsl.agents`): `tools {}`, `toolDefinition(name) {}`, `toolCall(name) {}`, `toolCalls {}`, `agentTrace {}`, `agentTestCase {}`
-- Regression gate (`dev.dokimos.kotlin.dsl.gate` / `dev.dokimos.kotlin.core`): `gateConfig {}` builds a `GateConfig`; `ExperimentResult.assertNoRegression(baseline) { ... }` takes the config inline
+- Regression gate (`dev.dokimos.kotlin.dsl.gate` / `dev.dokimos.kotlin.core`): `gateConfig {}` builds a `GateConfig`; `Experiment.assertNoRegression(...)` runs the experiment and gates it, and `ExperimentResult.assertNoRegression(baseline) { ... }` takes the config inline
 
 Agent evaluation without hand-written JSON schemas or output-map keys:
 

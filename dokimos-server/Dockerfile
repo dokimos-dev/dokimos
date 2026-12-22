@@ -1,6 +1,11 @@
-FROM maven:3.9-eclipse-temurin-17 AS builder
+# The JAR is the same on every platform, so build it once on the platform of the builder
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-17 AS builder
 
 WORKDIR /app
+
+# Try a mirror before Maven Central, which throttles GitHub runners
+COPY .mvn/ci-settings.xml ./.mvn/ci-settings.xml
+ENV MAVEN_ARGS="-gs .mvn/ci-settings.xml -Daether.connector.http.retryHandler.count=8 -Daether.transport.http.retryHandler.count=8"
 
 # Copy all pom.xml files so Maven can parse the multi-module structure
 COPY pom.xml ./pom.xml

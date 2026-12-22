@@ -20,9 +20,11 @@ on:
   workflow_dispatch:
 
 env:
-  # Maven Central throttles GitHub runners with HTTP 429, and Maven gives up after 3 retries (30s).
-  # Allow 8 (3 minutes). Maven 3.9 reads the `connector` property, Maven 3.10 the `transport` one.
+  # Maven Central throttles GitHub runners with HTTP 429. The settings try a mirror first. For what
+  # still comes from Central, allow 8 retries (3 minutes) instead of 3. Maven 3.9 reads the
+  # `connector` property, Maven 3.10 the `transport` one.
   MAVEN_ARGS: >-
+    -gs .mvn/ci-settings.xml
     -Daether.connector.http.retryHandler.count=8
     -Daether.transport.http.retryHandler.count=8
 
@@ -47,9 +49,11 @@ jobs:
 
       # Not setup-java's `cache: maven`: it gives every job the same key, so the job that finishes
       # first (a small compat job) saved a partial repository. The other jobs then downloaded the rest
-      # from Maven Central all at once and got HTTP 429. Only the build jobs save this cache.
-      - name: Cache Maven repository
-        uses: actions/cache@v4
+      # from Maven Central all at once and got HTTP 429. Only the build jobs save this cache, and only
+      # on master: each pull request copy takes 2.6 GB of the 10 GB limit and pushes out this one.
+      - name: Restore Maven repository
+        id: maven-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
           key: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version }}-${{ hashFiles('**/pom.xml') }}
@@ -60,6 +64,13 @@ jobs:
 
       - name: Build and test
         run: mvn -B -U test javadoc:aggregate
+
+      - name: Save Maven repository
+        if: github.ref == 'refs/heads/master' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@v5

@@ -17,7 +17,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,12 +162,96 @@ class RegressionGateRecheckTest {
     }
 
     @Test
-    void anExactMatchDropFailsAtOnce() {
-        assertThatThrownBy(() -> gate(experiment(
-                        q -> "q5".equals(q) ? "wrong" : "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0))))
+    void anAgentThatSlipsOncePassesAnExactMatch() {
+        gate(experiment(
+                q -> "q5".equals(q) && taskCalls.size() <= 10 ? "wrong" : "a", exactMatch(), new Judge(n -> 1.0)));
+
+        assertThat(taskCalls).hasSize(11).endsWith("q5");
+    }
+
+    @Test
+    void anExactMatchThatIsReallyBrokenFails() {
+        assertThatThrownBy(
+                        () -> gate(experiment(q -> "q5".equals(q) ? "wrong" : "a", exactMatch(), new Judge(n -> 1.0))))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("item-5");
-        assertThat(taskCalls).as("no example runs again").hasSize(10);
+                .hasMessageContaining("item-5 Exact 1->0");
+    }
+
+    @Test
+    void onlyTheEvaluatorThatDropsAgainIsBlamed() throws Exception {
+        // q3 is wrong both times. The judge rejects it only the first time.
+        GateVerdict verdict = verdictOf(
+                experiment(q -> "q3".equals(q) ? "wrong" : "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0)));
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.cases().get(0).evaluatorDrops())
+                .extracting(GateVerdict.EvaluatorDrop::evaluator)
+                .containsExactly("Exact");
+        assertThat(verdict.unconfirmedCases().get(0).evaluatorDrops())
+                .extracting(GateVerdict.EvaluatorDrop::evaluator)
+                .containsExactly("Judge");
+    }
+
+    @Test
+    void theRecheckRunsAsOftenAsTheFirstMeasurement() {
+        // Two of the first three runs fail, then every second run. One lucky run must not clear that.
+        Experiment experiment = Experiment.builder()
+                .name("d")
+                .dataset(dataset())
+                .task(example -> {
+                    taskCalls.add(example.input());
+                    return Map.of("output", "a");
+                })
+                .evaluators(List.of(exactMatch(), new Judge(n -> n == 3 || n == 4 ? 1.0 : 0.0)))
+                .runs(3)
+                .build();
+
+        assertThatThrownBy(() -> gate(experiment))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("item-3");
+        assertThat(taskCalls).hasSize(33);
+    }
+
+    @Test
+    void aBreakIsNotHiddenByAnotherEvaluatorWithTheSameName() {
+        assertThatThrownBy(() -> gate(experiment(q -> "a", exactMatch(), new Judge(n -> 0.0), new Judge(n -> 1.0))))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("item-3");
+    }
+
+    @Test
+    void aParallelExperimentRechecksInParallel() {
+        AtomicInteger running = new AtomicInteger();
+        AtomicInteger mostRunning = new AtomicInteger();
+        Set<String> seen = ConcurrentHashMap.newKeySet();
+        // Three examples fail once. The recheck waits until all three run at the same time.
+        CyclicBarrier together = new CyclicBarrier(3);
+        Experiment experiment = Experiment.builder()
+                .name("d")
+                .dataset(dataset())
+                .task(example -> {
+                    boolean slips = Set.of("q1", "q2", "q3").contains(example.input());
+                    if (!slips) {
+                        return Map.of("output", "a");
+                    }
+                    if (seen.add(example.input())) {
+                        return Map.of("output", "wrong");
+                    }
+                    mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
+                    try {
+                        together.await(10, TimeUnit.SECONDS);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return Map.of("output", "a");
+                })
+                .evaluators(List.of(exactMatch(), new Judge(n -> 1.0)))
+                .parallelism(4)
+                .build();
+
+        gate(experiment);
+
+        assertThat(mostRunning).hasValue(3);
     }
 
     @Test

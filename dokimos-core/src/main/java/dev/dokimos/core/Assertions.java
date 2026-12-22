@@ -128,10 +128,9 @@ public class Assertions {
      * Runs the experiment and asserts that it has not regressed against its committed baseline,
      * resolving the baseline from the experiment name.
      *
-     * <p>Prefer this to {@link #assertNoRegression(ExperimentResult)} when a model scores the answers.
-     * Because the gate has the experiment, it runs an example again before it fails on a single drop, so
-     * one changed judgement does not fail the build. A drop from a {@link Evaluator#deterministic()
-     * deterministic} evaluator fails at once. The baseline works as in the other overloads.
+     * <p>If a single example scores much lower, the gate runs it again and fails only if the drop repeats,
+     * because a model can score or answer the same example differently. To fail on the first drop, pass the
+     * {@link ExperimentResult} instead. The baseline works as in the other overloads.
      *
      * @param experiment the experiment to run
      * @return the result of the experiment

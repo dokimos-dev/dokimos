@@ -35,11 +35,6 @@ public class ExactMatchEvaluator extends BaseEvaluator {
     }
 
     @Override
-    public boolean deterministic() {
-        return true;
-    }
-
-    @Override
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         double score;
         String reason;

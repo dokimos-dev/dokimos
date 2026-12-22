@@ -42,8 +42,8 @@ fun ExperimentResult.assertNoRegression(baseline: Path, config: GateConfigDsl.()
 
 /**
  * Runs this experiment and asserts it has not regressed against the baseline named [baseline]
- * (defaulting to the experiment name). The gate runs an example again before it fails on a single
- * drop, unless the evaluator is deterministic. Returns the result of the experiment.
+ * (defaulting to the experiment name). If a single example scores much lower, the gate runs it again
+ * and fails only if the drop repeats. Returns the result of the experiment.
  *
  * See [Assertions.assertNoRegression] for the full lifecycle.
  */

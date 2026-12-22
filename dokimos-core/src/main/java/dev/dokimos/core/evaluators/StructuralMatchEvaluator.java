@@ -67,11 +67,6 @@ public class StructuralMatchEvaluator extends BaseEvaluator {
     }
 
     @Override
-    public boolean deterministic() {
-        return true;
-    }
-
-    @Override
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         Object rawExpected = testCase.expectedOutputs().get(outputKey);
         if (rawExpected == null) {

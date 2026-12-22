@@ -34,11 +34,6 @@ public class LengthEvaluator extends BaseEvaluator {
     }
 
     @Override
-    public boolean deterministic() {
-        return true;
-    }
-
-    @Override
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         String actualOutput = Objects.requireNonNull(testCase.actualOutput(), "`actualOutput` cannot be null");
         int actualOutputLength = actualOutput.codePointCount(0, actualOutput.length());

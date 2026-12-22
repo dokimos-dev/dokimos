@@ -45,11 +45,6 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
     }
 
     @Override
-    public boolean deterministic() {
-        return true;
-    }
-
-    @Override
     @SuppressWarnings("unchecked")
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         Object rawToolCalls = testCase.actualOutputs().get(toolCallsKey);

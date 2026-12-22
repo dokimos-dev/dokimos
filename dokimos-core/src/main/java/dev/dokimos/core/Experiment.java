@@ -90,36 +90,22 @@ public class Experiment {
     }
 
     /**
-     * Returns the evaluators of this experiment.
+     * Runs the task and the evaluators for the given examples, without reporting the results. It uses
+     * the parallelism of this experiment, but not its number of runs: to run an example several times,
+     * pass it several times.
      *
-     * @return the evaluators, never null
+     * @param examples the examples to run, which do not have to be in the dataset
+     * @return one result per example, in the same order. A result holds the errors if the task or an
+     *     evaluator threw
      */
-    public List<Evaluator> evaluators() {
-        return evaluators;
-    }
-
-    /**
-     * Runs the task and the evaluators for one example, without reporting the result.
-     *
-     * @param example the example to run
-     * @return the result, with the errors if the task or an evaluator threw
-     */
-    public ItemResult runExample(Example example) {
-        if (asyncTask == null) {
-            return runSingleExample(example);
+    public List<ItemResult> runExamples(List<Example> examples) {
+        if (asyncTask != null) {
+            return executeAsync(examples);
         }
-        CompletableFuture<TaskResult> future;
-        try {
-            future = asyncTask.run(example);
-        } catch (RuntimeException e) {
-            return failedItemResult(example, null, e);
+        if (parallelism > 1) {
+            return executeParallel(examples);
         }
-        if (future == null) {
-            return failedItemResult(
-                    example, null, new NullPointerException("AsyncTask.run(...) returned a null future"));
-        }
-        return future.handle((taskResult, error) -> toItemResult(example, taskResult, error))
-                .join();
+        return examples.stream().map(this::runSingleExample).toList();
     }
 
     private RunResult executeSingleRun(int runIndex) {
@@ -128,10 +114,10 @@ public class Experiment {
         RunStatus status = RunStatus.FAILED;
 
         try {
-            if (asyncTask != null) {
-                itemResults = executeAsync(runHandle);
-            } else if (parallelism > 1) {
-                itemResults = executeParallel(runHandle);
+            if (asyncTask != null || parallelism > 1) {
+                itemResults = runExamples(dataset.examples());
+                // Report items after completion to maintain ordering in reports.
+                itemResults.forEach(itemResult -> reporter.reportItem(runHandle, itemResult));
             } else {
                 itemResults = executeSequential(runHandle);
             }
@@ -154,18 +140,15 @@ public class Experiment {
         return itemResults;
     }
 
-    private List<ItemResult> executeParallel(RunHandle runHandle) {
+    private List<ItemResult> executeParallel(List<Example> examples) {
         ExecutorService executor = Executors.newFixedThreadPool(parallelism);
         try {
-            List<CompletableFuture<ItemResult>> futures = dataset.examples().stream()
+            List<CompletableFuture<ItemResult>> futures = examples.stream()
                     .map(example -> CompletableFuture.supplyAsync(() -> runSingleExample(example), executor))
                     .toList();
 
             List<ItemResult> results =
                     futures.stream().map(CompletableFuture::join).toList();
-
-            // Report items after completion to maintain ordering in reports
-            results.forEach(itemResult -> reporter.reportItem(runHandle, itemResult));
 
             executor.shutdown();
             return results;
@@ -195,13 +178,13 @@ public class Experiment {
      * The semaphore is acquired before {@code asyncTask.run(...)} is called (the returned futures
      * are already running, so the cap must gate invocation) and released when each future settles.
      * Per-item failures use the same isolation as the synchronous paths: a failed future becomes a
-     * failed {@link ItemResult} with empty eval results and the run continues. Dataset order is
-     * preserved in the returned results.
+     * failed {@link ItemResult} with empty eval results and the run continues. The order of the examples
+     * is preserved in the returned results.
      */
-    private List<ItemResult> executeAsync(RunHandle runHandle) {
+    private List<ItemResult> executeAsync(List<Example> examples) {
         Semaphore gate = new Semaphore(parallelism);
 
-        List<CompletableFuture<ItemResult>> futures = dataset.examples().stream()
+        List<CompletableFuture<ItemResult>> futures = examples.stream()
                 .map(example -> {
                     gate.acquireUninterruptibly();
                     CompletableFuture<TaskResult> taskFuture;
@@ -226,12 +209,7 @@ public class Experiment {
 
         CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
 
-        List<ItemResult> results = futures.stream().map(CompletableFuture::join).toList();
-
-        // Report items after completion to maintain ordering in reports.
-        results.forEach(itemResult -> reporter.reportItem(runHandle, itemResult));
-
-        return results;
+        return futures.stream().map(CompletableFuture::join).toList();
     }
 
     private ItemResult toItemResult(Example example, TaskResult taskResult, Throwable error) {

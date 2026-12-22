@@ -166,19 +166,28 @@ The gate fails when either of two independent guards fires:
 
 ### Rechecking a single drop
 
-A judge sometimes scores the same answer differently, and one such flip looks like a hard break. Before the gate fails on the second guard alone, it runs the affected examples again, both the task and the evaluators. It fails only if the score drops by more than `severityMargin` a second time. Otherwise it passes and lists the item as not confirmed.
+If a single example scores much lower, the gate runs it again and fails only if the drop repeats. A judge can score the same answer differently, and an agent can answer the same question differently, so one low score is not yet a regression.
 
-The gate does not recheck when:
+The recheck runs both the task and the evaluators, as many times as the first measurement (`runs(...)`). A drop is confirmed if the new score is again more than `severityMargin` below the baseline. Drops that do not repeat are listed as not confirmed.
 
-- the first guard fired, because many items dropped
-- the drop comes from a deterministic evaluator, such as `ExactMatchEvaluator`, which cannot be noise in the evaluator
-- you passed an `ExperimentResult` instead of the `Experiment`
+The gate does not recheck when something else already fails it, such as the first guard, or when you pass an `ExperimentResult` instead of the `Experiment`.
 
-In a simulation with 20 examples and a judge that gives the wrong verdict 2% of the time, an unchanged app failed 34% of the runs without the recheck and 0.8% with it. An example that was always broken still failed 96% of the runs.
+This table shows how often the gate failed in a simulation with 20 examples:
 
-The recheck has a cost. An example that breaks only some of the time can pass the second run, so the gate catches it less often. If that matters to you, pass the `ExperimentResult`, or use `runs(...)` on the experiment to average several runs.
+| App | Without the recheck | With the recheck |
+| --- | --- | --- |
+| Unchanged, the judge is wrong 2% of the time | 33% | 1% |
+| Unchanged, exact match, the agent slips 2% of the time | 33% | 1% |
+| One example always broken, exact match | 100% | 100% |
+| One example broken half the time, exact match | 50% | 24% |
 
-A custom evaluator counts as not deterministic. Override `deterministic()` to return `true` if it always gives the same score for the same answer.
+As the last row shows, the gate catches an example that breaks only some of the time less often. To fail on the first drop, pass the `ExperimentResult`:
+
+```java
+Assertions.assertNoRegression(experiment.run(), "rag");
+```
+
+A [Dokimos server](../server/ci-gate.md) receives only the first measurement, so it can still show a drop that the gate did not confirm.
 
 ### When items crash
 

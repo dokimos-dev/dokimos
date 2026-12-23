@@ -152,7 +152,7 @@ class BaselineStoreTest {
     void readRejectsNewerFormatVersion(@TempDir Path dir) throws IOException {
         Path p = dir.resolve("b.json");
         Files.writeString(p, """
-                {"formatVersion":2,"experiment":"e","pairing":"positional","runsPerItem":1,
+                {"formatVersion":3,"experiment":"e","pairing":"positional","runsPerItem":1,
                  "items":[{"key":"item-0","input":"a",
                    "evaluators":[{"name":"c","score":1.0,"threshold":0.7,"pass":true}]}]}
                 """);
@@ -217,5 +217,75 @@ class BaselineStoreTest {
         assertThatThrownBy(() -> BaselineStore.read(p))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("runsPerItem");
+    }
+
+    @Test
+    void severalRunsKeepTheirScoresAndSurviveARoundTrip(@TempDir Path dir) throws Exception {
+        List<RunResult> runs = List.of(
+                new RunResult(0, List.of(item("q", "a", ev("Judge", 1.0, 0.7, true)))),
+                new RunResult(1, List.of(item("q", "a", ev("Judge", 0.0, 0.7, false)))),
+                new RunResult(2, List.of(item("q", "a", ev("Judge", 1.0, 0.7, true)))));
+        Path file = dir.resolve("b.json");
+
+        BaselineStore.write(file, new ExperimentResult("e", "", Map.of(), runs), GateConfig.defaults());
+        BaselineFile read = BaselineStore.read(file);
+
+        assertThat(read.formatVersion()).isEqualTo(2);
+        assertThat(read.runsPerItem()).isEqualTo(3);
+        BaselineFile.EvaluatorEntry entry = read.items().get(0).evaluators().get(0);
+        assertThat(entry.score()).isEqualTo(0.666667);
+        assertThat(entry.scores()).containsExactly(1.0, 0.0, 1.0);
+        assertThat(entry.passes()).containsExactly(true, false, true);
+        assertThat(BaselineStore.toRunResults(read))
+                .extracting(run -> run.itemResults().get(0).success())
+                .containsExactly(true, false, true);
+    }
+
+    @Test
+    void evaluatorsThatShareANameCountAsOneScorePerRun() {
+        RunResult run = new RunResult(0, List.of(item("q", "a", ev("J", 1.0, 0.7, true), ev("J", 0.0, 0.7, false))));
+
+        BaselineFile baseline = BaselineStore.project(
+                new ExperimentResult("e", "", Map.of(), List.of(run, run)), GateConfig.defaults());
+
+        BaselineFile.EvaluatorEntry entry = baseline.items().get(0).evaluators().get(0);
+        assertThat(entry.scores()).containsExactly(0.5, 0.5);
+        assertThat(entry.passes()).containsExactly(false, false);
+    }
+
+    @Test
+    void readRejectsSeveralRunsWithoutTheirScores(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("b.json");
+        Files.writeString(file, """
+                {"formatVersion":2,"experiment":"e","pairing":"positional","runsPerItem":2,
+                 "items":[{"key":"item-0","evaluators":[{"name":"J","score":1.0,"pass":true}]}]}""");
+
+        assertThatThrownBy(() -> BaselineStore.read(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no score and verdict per run");
+    }
+
+    @Test
+    void readNamesTheVersionOfANewerFileWithUnknownFields(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("b.json");
+        Files.writeString(file, "{\"formatVersion\":99,\"somethingNew\":true}");
+
+        assertThatThrownBy(() -> BaselineStore.read(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("formatVersion 99")
+                .hasMessageContaining("Upgrade Dokimos");
+    }
+
+    @Test
+    void readRejectsAScoreThatDoesNotMatchItsRuns(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("b.json");
+        Files.writeString(file, """
+                {"formatVersion":2,"experiment":"e","pairing":"positional","runsPerItem":2,
+                 "items":[{"key":"item-0","evaluators":[
+                   {"name":"J","score":1.0,"pass":true,"scores":[1.0,0.0],"passes":[true,false]}]}]}""");
+
+        assertThatThrownBy(() -> BaselineStore.read(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not the mean of its runs");
     }
 }

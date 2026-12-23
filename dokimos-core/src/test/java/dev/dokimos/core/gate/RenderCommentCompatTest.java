@@ -185,13 +185,13 @@ class RenderCommentCompatTest {
     }
 
     @Test
-    void scriptIgnoresTheAdditiveWarningsField() throws Exception {
+    void scriptRendersWarnings() throws Exception {
         assumeToolsAvailable();
-        // warnings is unknown to the shell; an unmodified script must render and exit 0 regardless.
         Rendered out = render(failVerdictWithWarnings().toJson());
         assertThat(out.exitCode()).as("stdout was: %s", out.stdout()).isZero();
         assertThat(out.stdout()).contains("Eval gate failed");
         assertThat(out.stdout()).contains("row item-3");
+        assertThat(out.stdout()).contains("### Warnings");
     }
 
     @Test

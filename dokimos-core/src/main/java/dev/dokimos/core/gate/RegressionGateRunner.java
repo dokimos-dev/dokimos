@@ -1,7 +1,10 @@
 package dev.dokimos.core.gate;
 
+import dev.dokimos.core.Example;
 import dev.dokimos.core.Experiment;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemResult;
+import dev.dokimos.core.RunResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -9,8 +12,10 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +37,9 @@ import org.slf4j.LoggerFactory;
 public final class RegressionGateRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RegressionGateRunner.class);
+    /** How often a crashed item runs again while a baseline is written. */
+    private static final int BASELINE_RETRIES = 2;
+
     private static final String VERDICT_SUFFIX = ".json";
     private static final String VERDICT_FALLBACK = "gate-verdict"; // when a baseline stem sanitizes to empty
 
@@ -109,7 +117,7 @@ public final class RegressionGateRunner {
     private static GateVerdict run(
             ExperimentResult candidate, Experiment experiment, Path baseline, GateConfig config, Environment env) {
         if (config.updateBaseline() || env.updateRequested()) {
-            writeBaseline(baseline, candidate, config);
+            writeBaseline(baseline, withBaselineRuns(candidate, experiment, config), config, env);
             env.log().accept("baseline updated at " + baseline.toAbsolutePath());
             // No comparison ran, so comparedPass stays false; the void assertion API discards the
             // returned verdict.
@@ -125,7 +133,7 @@ public final class RegressionGateRunner {
                                 + " commit the file. The gate measured nothing.");
                 return verdict;
             }
-            writeBaseline(baseline, candidate, config);
+            writeBaseline(baseline, withBaselineRuns(candidate, experiment, config), config, env);
             // Absolute path so the user can locate the file just written.
             if (config.bootstrapPasses()) {
                 env.log()
@@ -152,8 +160,11 @@ public final class RegressionGateRunner {
                     });
         }
         for (GateVerdict.RegressedCase c : verdict.unconfirmedCases()) {
-            env.log().accept("Item '" + c.index() + "' scored lower, but not again on a second run; not a regression.");
+            env.log()
+                    .accept("Item '" + c.index()
+                            + "' scored lower, but not when the gate ran it again; not a regression.");
         }
+        verdict.warnings().forEach(env.log());
         if ("INCONCLUSIVE".equals(verdict.status())) {
             env.log().accept(inconclusiveMessage(verdict));
         }
@@ -195,11 +206,70 @@ public final class RegressionGateRunner {
 
     // --- internals ---
 
-    private static void writeBaseline(Path baseline, ExperimentResult candidate, GateConfig config) {
+    /**
+     * Adds runs to the first ones until there are as many as a baseline should hold, and runs single
+     * crashed items again. If most items crashed at first, it returns them as they are, because the task
+     * or the judge is down.
+     */
+    private static ExperimentResult withBaselineRuns(
+            ExperimentResult candidate, Experiment experiment, GateConfig config) {
+        List<ItemResult> first = candidate.itemResults();
+        if (experiment == null || first.stream().filter(ItemResult::errored).count() * 2 > first.size()) {
+            return candidate;
+        }
+        List<Example> examples = candidate.runResults().get(0).itemResults().stream()
+                .map(ItemResult::example)
+                .toList();
+        List<ItemResult> results = new ArrayList<>();
+        candidate.runResults().forEach(run -> results.addAll(run.itemResults()));
+        List<Example> toRun = new ArrayList<>();
+        for (int run = candidate.runResults().size(); run < config.baselineRuns(); run++) {
+            toRun.addAll(examples);
+        }
+        results.addAll(experiment.runExamples(toRun));
+
+        for (int attempt = 0; attempt < BASELINE_RETRIES; attempt++) {
+            List<Integer> crashed = IntStream.range(0, results.size())
+                    .filter(i -> results.get(i).errored())
+                    .boxed()
+                    .toList();
+            List<ItemResult> again = experiment.runExamples(
+                    crashed.stream().map(i -> results.get(i).example()).toList());
+            for (int i = 0; i < crashed.size(); i++) {
+                results.set(crashed.get(i), again.get(i));
+            }
+        }
+
+        List<RunResult> runs = new ArrayList<>();
+        for (int start = 0; start < results.size(); start += examples.size()) {
+            runs.add(new RunResult(runs.size(), results.subList(start, start + examples.size())));
+        }
+        return new ExperimentResult(candidate.name(), candidate.description(), candidate.metadata(), runs);
+    }
+
+    private static void writeBaseline(Path baseline, ExperimentResult candidate, GateConfig config, Environment env) {
         try {
             BaselineStore.write(baseline, candidate, config);
+            logUnstableItems(BaselineStore.read(baseline), env);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to write baseline at " + baseline.toAbsolutePath(), e);
+        }
+    }
+
+    /** Names the items whose verdict changed between the runs of a new baseline. */
+    private static void logUnstableItems(BaselineFile baseline, Environment env) {
+        for (BaselineFile.BaselineItem item : baseline.items()) {
+            for (BaselineFile.EvaluatorEntry e : item.evaluators()) {
+                if (e.passes() == null) {
+                    continue;
+                }
+                long passed = e.passes().stream().filter(p -> p).count();
+                if (passed > 0 && passed < e.passes().size()) {
+                    env.log()
+                            .accept("Unstable item '" + item.key() + "' (" + item.input() + "): " + e.name()
+                                    + " passed " + passed + " of " + e.passes().size() + " runs without a change.");
+                }
+            }
         }
     }
 
@@ -281,6 +351,7 @@ public final class RegressionGateRunner {
             sb.append('\n').append(topEvaluators(evaluators));
         } else if (!verdict.cases().isEmpty()) {
             sb.append('\n').append(topCases(verdict));
+            verdict.warnings().stream().limit(3).forEach(w -> sb.append('\n').append(w));
         } else {
             // A coverage-loss FAIL (removed evaluator/item) has no regressed evaluator or case; its
             // only explanation is the warning string, which would otherwise live solely in the JSON.

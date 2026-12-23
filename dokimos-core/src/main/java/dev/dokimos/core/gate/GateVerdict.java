@@ -47,7 +47,7 @@ import java.util.Locale;
  * @param warnings coverage-loss and threshold-drift notices
  * @param erroredCount items left out of the comparison because the task or an evaluator threw
  * @param erroredItems the errored items (capped at 50)
- * @param unconfirmedCases items that dropped, but not again when the gate ran them a second time, with
+ * @param unconfirmedCases items that dropped, but not when the gate ran them again, with
  *     the drops of the first run. They do not count as regressed
  * @param inconclusiveDrops the drops behind an {@code INCONCLUSIVE} status
  */
@@ -361,7 +361,7 @@ public record GateVerdict(
 
         if (!unconfirmedCases.isEmpty()) {
             sb.append("### Not confirmed\n\n");
-            sb.append("These items scored lower, but not again when they ran a second time.\n\n");
+            sb.append("These items scored lower, but not when the gate ran them again.\n\n");
             for (RegressedCase c : unconfirmedCases) {
                 sb.append("- ")
                         .append(caseLabel(c))

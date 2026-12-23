@@ -95,7 +95,7 @@ fi
 if [ "$(jq -r '.unconfirmedCases // [] | length' <<<"$json")" -gt 0 ]; then
   echo "### Not confirmed"
   echo
-  echo "These items scored lower, but not again when they ran a second time."
+  echo "These items scored lower, but not when the gate ran them again."
   echo
   jq -r '.unconfirmedCases[]
     | "- " + (if .datasetItemId != null then "item " + .datasetItemId else "row " + (.index // "?") end)
@@ -115,5 +115,13 @@ if [ "$case_count" -gt 0 ]; then
     echo
     echo "_Showing $case_count of $regressed regressed cases._"
   fi
+  echo
+fi
+
+# Coverage loss, changed thresholds, or a baseline that should be written again.
+if [ "$(jq -r '.warnings // [] | length' <<<"$json")" -gt 0 ]; then
+  echo "### Warnings"
+  echo
+  jq -r '.warnings[] | "- " + .' <<<"$json"
   echo
 fi

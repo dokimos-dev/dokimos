@@ -6,7 +6,7 @@ package dev.dokimos.core.gate;
  * <p>The gate fails on statistically significant aggregate and per-evaluator drops, and on a single
  * item that drops by more than {@code severityMargin}. One changed judgement can cause the second kind.
  * If you give the gate the {@link dev.dokimos.core.Experiment} instead of its result, it runs such an
- * item again before it fails. Pair the gate with a temperature-0 judge for stable scores.
+ * item again and compares the new scores with those in the baseline. Pair the gate with a temperature-0 judge for stable scores.
  *
  * <p>Accessors follow the framework convention (no {@code get} prefix). Construct via {@link
  * #defaults()} or {@link #builder()}.
@@ -58,6 +58,8 @@ public final class GateConfig {
     private final RemovedEvaluatorPolicy onRemovedEvaluator;
     private final ErroredItemPolicy onErroredItems;
     private final InconclusivePolicy onInconclusive;
+    private final int baselineRuns;
+    private final int recheckRuns;
     private final boolean bootstrapPasses;
     private final boolean updateBaseline;
 
@@ -73,6 +75,8 @@ public final class GateConfig {
         this.onRemovedEvaluator = b.onRemovedEvaluator;
         this.onErroredItems = b.onErroredItems;
         this.onInconclusive = b.onInconclusive;
+        this.baselineRuns = b.baselineRuns;
+        this.recheckRuns = b.recheckRuns;
         this.bootstrapPasses = b.bootstrapPasses;
         this.updateBaseline = b.updateBaseline;
     }
@@ -171,6 +175,29 @@ public final class GateConfig {
     }
 
     /**
+     * How often each example runs when the gate writes a baseline from an experiment. Several runs show
+     * how much an example varies without any change, so that later variation is not taken for a
+     * regression. A baseline from an {@code ExperimentResult} holds the runs of that result instead.
+     *
+     * @return the number of runs per example in a new baseline
+     */
+    public int baselineRuns() {
+        return baselineRuns;
+    }
+
+    /**
+     * How often the gate runs an example again before it fails on a single drop of that example. 0 turns
+     * the recheck off. The gate runs an example more often than this if the experiment itself has more
+     * runs, or if so many examples dropped that this number cannot give a clear answer. It has no effect
+     * if the gate gets an {@code ExperimentResult}.
+     *
+     * @return the lowest number of recheck runs, or 0 for no recheck
+     */
+    public int recheckRuns() {
+        return recheckRuns;
+    }
+
+    /**
      * Whether a missing-baseline bootstrap writes the file and passes (the default), versus the
      * strict approval-test stance that writes it but fails once so the run is red until the new
      * baseline is reviewed and committed. The CI no-baseline branch is unaffected either way: it
@@ -205,6 +232,12 @@ public final class GateConfig {
         // stance (write it, fail once until reviewed and committed).
         private boolean bootstrapPasses = true;
         private boolean updateBaseline = false;
+        // On recorded scores of a real app and judge, five runs kept false alarms at about 5% or less. Three did too,
+        // but noticed fewer answers that are only sometimes wrong.
+        private int baselineRuns = 5;
+        // On the same scores, ten runs caught a break on an unstable example far more often than five.
+        // More than ten added little.
+        private int recheckRuns = 10;
 
         /** @param alpha the significance level @return this builder */
         public Builder alpha(double alpha) {
@@ -289,6 +322,26 @@ public final class GateConfig {
         }
 
         /**
+         * @param baselineRuns how often each example runs when the gate writes a baseline from an
+         *     experiment, at least 1 (default 5)
+         * @return this builder
+         */
+        public Builder baselineRuns(int baselineRuns) {
+            this.baselineRuns = baselineRuns;
+            return this;
+        }
+
+        /**
+         * @param recheckRuns how often the gate runs an example again before it fails on a single drop
+         *     (default 10), or 0 to fail on the first drop
+         * @return this builder
+         */
+        public Builder recheckRuns(int recheckRuns) {
+            this.recheckRuns = recheckRuns;
+            return this;
+        }
+
+        /**
          * Builds the configuration.
          *
          * @return a new {@link GateConfig}
@@ -300,6 +353,12 @@ public final class GateConfig {
             }
             if (severityMargin < 0.0) {
                 throw new IllegalArgumentException("severityMargin must be >= 0: " + severityMargin);
+            }
+            if (baselineRuns < 1) {
+                throw new IllegalArgumentException("baselineRuns must be >= 1: " + baselineRuns);
+            }
+            if (recheckRuns < 0) {
+                throw new IllegalArgumentException("recheckRuns must be >= 0: " + recheckRuns);
             }
             return new GateConfig(this);
         }

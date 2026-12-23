@@ -1,5 +1,6 @@
 package dev.dokimos.core.gate;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.ExperimentResult;
@@ -42,7 +43,8 @@ public final class BaselineStore {
     private BaselineStore() {}
 
     /**
-     * Projects an experiment result into the v1 baseline format (no I/O).
+     * Projects an experiment result into the baseline format (no I/O). A result with several runs keeps
+     * the scores of each run.
      *
      * @param result the experiment result to project (must have at least one run)
      * @param config the gate configuration (controls pairing)
@@ -80,18 +82,19 @@ public final class BaselineStore {
         List<BaselineItem> baselineItems = new ArrayList<>(byKey.size());
         for (Map.Entry<String, ItemAgg> e : byKey.entrySet()) {
             ItemAgg agg = e.getValue();
-            baselineItems.add(new BaselineItem(e.getKey(), anchor(agg.example), agg.toEntries(e.getKey())));
+            baselineItems.add(
+                    new BaselineItem(e.getKey(), anchor(agg.example), agg.toEntries(e.getKey(), runs.size())));
         }
         baselineItems.sort(byId ? Comparator.comparing(BaselineItem::key) : positionalKeyComparator());
 
         DatasetInfo dataset = new DatasetInfo(datasetName(result), baselineItems.size());
         Provenance provenance = new Provenance(BaselineStore.class.getPackage().getImplementationVersion(), null);
         return new BaselineFile(
-                BaselineFile.CURRENT_VERSION,
+                runs.size() > 1 ? 2 : 1,
                 result.name(),
                 dataset,
                 byId ? "dataset_item_id" : "positional",
-                1,
+                runs.size(),
                 baselineItems,
                 provenance);
     }
@@ -118,7 +121,14 @@ public final class BaselineStore {
      * @throws IllegalArgumentException if the file is not valid JSON
      */
     public static BaselineFile read(Path path) throws IOException {
-        BaselineFile baseline = Json.read(Files.readString(path), BaselineFile.class);
+        String json = Files.readString(path);
+        // Check the version before the rest, because a newer format can have fields this version rejects.
+        int version = Json.read(json, JsonNode.class).path("formatVersion").asInt();
+        if (version > BaselineFile.CURRENT_VERSION) {
+            throw new IllegalStateException("Baseline formatVersion " + version
+                    + " is newer than this Dokimos supports (" + BaselineFile.CURRENT_VERSION + "). Upgrade Dokimos.");
+        }
+        BaselineFile baseline = Json.read(json, BaselineFile.class);
         validate(baseline);
         return baseline;
     }
@@ -129,7 +139,7 @@ public final class BaselineStore {
      * reasons, and metrics the projection dropped are never consulted by the engine.
      *
      * @param baseline the baseline to reconstruct
-     * @return a single-element list holding the reconstructed run
+     * @return one reconstructed run per run in the baseline
      */
     public static List<RunResult> toRunResults(BaselineFile baseline) {
         boolean byId = "dataset_item_id".equals(baseline.pairing());
@@ -137,29 +147,34 @@ public final class BaselineStore {
         // Restore positional order so positions align with a candidate run built in dataset order.
         items.sort(byId ? Comparator.comparing(BaselineItem::key) : positionalKeyComparator());
 
-        List<ItemResult> itemResults = new ArrayList<>(items.size());
-        for (BaselineItem item : items) {
-            List<EvalResult> evals = new ArrayList<>(item.evaluators().size());
-            for (EvaluatorEntry ev : item.evaluators()) {
-                evals.add(new EvalResult(ev.name(), ev.score(), ev.threshold(), ev.pass(), "", Map.of()));
+        List<RunResult> runs = new ArrayList<>(baseline.runsPerItem());
+        for (int run = 0; run < baseline.runsPerItem(); run++) {
+            List<ItemResult> itemResults = new ArrayList<>(items.size());
+            for (BaselineItem item : items) {
+                List<EvalResult> evals = new ArrayList<>(item.evaluators().size());
+                for (EvaluatorEntry ev : item.evaluators()) {
+                    boolean single = ev.scores() == null;
+                    if (single || run < ev.scores().size()) {
+                        double score = single ? ev.score() : ev.scores().get(run);
+                        boolean pass = single ? ev.pass() : ev.passes().get(run);
+                        evals.add(new EvalResult(ev.name(), score, ev.threshold(), pass, "", Map.of()));
+                    }
+                }
+                String anchor = item.input() != null ? item.input() : "";
+                Example example = new Example(Map.of("input", anchor), Map.of(), Map.of(), byId ? item.key() : null);
+                itemResults.add(new ItemResult(example, Map.of(), evals));
             }
-            String anchor = item.input() != null ? item.input() : "";
-            Example example = new Example(Map.of("input", anchor), Map.of(), Map.of(), byId ? item.key() : null);
-            itemResults.add(new ItemResult(example, Map.of(), evals));
+            runs.add(new RunResult(run, itemResults));
         }
-        return List.of(new RunResult(0, itemResults));
+        return runs;
     }
 
     // --- internals ---
 
     private static void validate(BaselineFile baseline) {
-        if (baseline.formatVersion() > BaselineFile.CURRENT_VERSION) {
-            throw new IllegalStateException("Baseline formatVersion " + baseline.formatVersion()
-                    + " is newer than this Dokimos supports (" + BaselineFile.CURRENT_VERSION
-                    + "). Upgrade Dokimos.");
-        }
-        if (baseline.runsPerItem() != 1) {
-            throw new IllegalStateException("v1 baselines support runsPerItem=1; got " + baseline.runsPerItem());
+        if (baseline.runsPerItem() < 1 || (baseline.formatVersion() == 1 && baseline.runsPerItem() != 1)) {
+            throw new IllegalStateException("Version " + baseline.formatVersion()
+                    + " baselines do not support runsPerItem=" + baseline.runsPerItem());
         }
         List<BaselineItem> items = baseline.items();
         if (items == null || items.isEmpty()) {
@@ -187,6 +202,25 @@ public final class BaselineStore {
                 if (ev.name() == null || ev.name().isBlank()) {
                     throw new IllegalStateException(
                             "Baseline item '" + item.key() + "' has an evaluator with a blank name");
+                }
+                if (baseline.runsPerItem() > 1
+                        && (ev.scores() == null
+                                || ev.passes() == null
+                                || ev.scores().isEmpty()
+                                || ev.scores().size() != ev.passes().size())) {
+                    throw new IllegalStateException("Baseline item '" + item.key()
+                            + "' has no score and verdict per run" + " for evaluator '" + ev.name() + "'");
+                }
+                if (ev.scores() != null
+                        && Math.abs(ev.score()
+                                        - ev.scores().stream()
+                                                .mapToDouble(Double::doubleValue)
+                                                .average()
+                                                .orElseThrow())
+                                > 1e-5) {
+                    throw new IllegalStateException("Baseline item '" + item.key() + "' has a score for evaluator '"
+                            + ev.name() + "' that is not the mean of its runs, for example after a merge conflict."
+                            + " Write the baseline again.");
                 }
             }
         }
@@ -303,7 +337,10 @@ public final class BaselineStore {
         }
 
         void add(ItemResult item) {
+            // Evaluators that share a name count as one: the mean score, and a pass only if all passed.
+            LinkedHashMap<String, List<EvalResult>> byName = new LinkedHashMap<>();
             for (EvalResult er : item.evalResults()) {
+                byName.computeIfAbsent(er.name(), n -> new ArrayList<>()).add(er);
                 EvalAgg ev = evaluators.computeIfAbsent(er.name(), n -> new EvalAgg());
                 ev.scoreSum += er.score();
                 ev.count++;
@@ -314,9 +351,17 @@ public final class BaselineStore {
                     ev.threshold = er.threshold();
                 }
             }
+            byName.forEach((name, results) -> {
+                EvalAgg ev = evaluators.get(name);
+                ev.scores.add(round6(results.stream()
+                        .mapToDouble(EvalResult::score)
+                        .average()
+                        .orElseThrow()));
+                ev.passes.add(results.stream().allMatch(EvalResult::success));
+            });
         }
 
-        List<EvaluatorEntry> toEntries(String key) {
+        List<EvaluatorEntry> toEntries(String key, int runs) {
             if (evaluators.isEmpty()) {
                 throw new IllegalStateException("Baseline item '" + key + "' has no evaluator results");
             }
@@ -325,7 +370,10 @@ public final class BaselineStore {
                 EvalAgg ev = e.getValue();
                 double mean = round6(ev.scoreSum / ev.count);
                 boolean pass = ev.successCount * 2 >= ev.count; // majority across runs; ties -> pass
-                out.add(new EvaluatorEntry(e.getKey(), mean, ev.threshold, pass));
+                out.add(
+                        runs > 1
+                                ? new EvaluatorEntry(e.getKey(), mean, ev.threshold, pass, ev.scores, ev.passes)
+                                : new EvaluatorEntry(e.getKey(), mean, ev.threshold, pass));
             }
             out.sort(Comparator.comparing(EvaluatorEntry::name));
             return out;
@@ -337,5 +385,7 @@ public final class BaselineStore {
         private int count;
         private int successCount;
         private Double threshold;
+        private final List<Double> scores = new ArrayList<>();
+        private final List<Boolean> passes = new ArrayList<>();
     }
 }

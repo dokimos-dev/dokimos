@@ -36,6 +36,7 @@
     </scm>
 
     <modules>
+        <module>dokimos-bom</module>
         <module>dokimos-core</module>
         <module>dokimos-junit</module>
         <module>dokimos-langchain4j</module>

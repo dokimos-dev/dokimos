@@ -12,6 +12,7 @@ This is a **Maven multi-module** project:
 
 ```
 dokimos/
+├── dokimos-bom/            # BOM with the versions of all published modules
 ├── dokimos-core/           # Core framework (evaluators, experiments, datasets)
 ├── dokimos-junit/          # JUnit 5/6 integration (@DatasetSource annotation)
 ├── dokimos-langchain4j/    # LangChain4j integration (RAG evaluators)

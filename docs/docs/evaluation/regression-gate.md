@@ -188,6 +188,10 @@ A regression is found by either of two guards:
 1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. Random changes on a few items do not clear this test.
 2. **Localized-severe regression.** Any single item whose worst per-evaluator score drop exceeds `severityMargin` (default 0.15) counts, even on a dataset too small for the significance test to react. This catches the one case that broke hard.
 
+### How often it is wrong
+
+We measured this in a [benchmark](https://github.com/dokimos-dev/dokimos/tree/master/benchmarks/regression-gate) with a small agent. When nothing had changed, 82% of the builds failed if the gate compared single runs, and 2% failed with the default settings. The gate caught all four changes that broke at least one answer in every run. It misses most changes that go wrong only some of the time: an answer that was wrong in half of the runs was noticed in 7% of the builds. Expect other numbers for your app.
+
 ### Rechecking a single drop
 
 If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, by default ten times (`recheckRuns`), and compares the new scores with the five in the baseline. It fails if:

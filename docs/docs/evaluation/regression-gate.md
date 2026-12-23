@@ -184,7 +184,7 @@ The recheck runs both the task and the evaluators, as many times as the first me
 
 The gate does not recheck when something else already fails it, such as the first guard, or when you pass an `ExperimentResult` instead of the `Experiment`.
 
-This table shows how often the gate failed in a simulation with 20 examples:
+This table shows how often the gate failed in a simulation with 20 examples, where every example is equally stable and the baseline has no unlucky scores:
 
 | App | Without the recheck | With the recheck |
 | --- | --- | --- |
@@ -192,6 +192,8 @@ This table shows how often the gate failed in a simulation with 20 examples:
 | Unchanged, exact match, the agent slips 2% of the time | 33% | 1% |
 | One example always broken, exact match | 100% | 100% |
 | One example broken half the time, exact match | 50% | 24% |
+
+Real apps are less even. Often a few examples are unstable, for example because the question is ambiguous or the judge is unsure about the answer, and all others are steady. An unstable example can score low twice in a row, so the recheck does not prevent every false alarm. If the same example keeps failing without a change, make its question, its expected answer or the judge's criteria clearer.
 
 As the last row shows, the gate catches an example that breaks only some of the time less often. To fail on the first drop, pass the `ExperimentResult`:
 
@@ -233,7 +235,8 @@ The gate is only as stable as the scores it compares. The recheck handles a rare
 - Set the judge's temperature to 0 if the model supports it. This reduces the variation but does not remove it.
 - Use a dated model snapshot instead of an alias. An alias can switch to a new model, which moves the scores although your code did not change.
 - Keep the set of evaluators fixed. If you add or remove one, write a new baseline, because the overall pass rate then means something else.
-- If your app or judge varies a lot, use `runs(...)` on the experiment. The baseline and each comparison then use the average of several runs, so one lucky or unlucky run does not end up in the baseline.
+- Give the judge one expected answer per example and criteria that leave little room for opinion.
+- If you use `runs(...)`, raise `severityMargin` as well. With pass/fail scores and `runs(3)`, a single different run moves the average of an example by 0.33, which is more than the default margin of 0.15.
 
 Evaluators such as `ExactMatchEvaluator` always score the same answer the same way. Their scores still vary if your app answers differently each time.
 

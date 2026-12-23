@@ -13,7 +13,9 @@ The `dokimos-server-client` module gives you `DokimosServerReporter`. It is a `R
 
 ## Install
 
-Add the dependency to your `pom.xml`:
+Add the dependency to your build.
+
+Maven:
 
 ```xml
 <dependency>
@@ -21,6 +23,12 @@ Add the dependency to your `pom.xml`:
     <artifactId>dokimos-server-client</artifactId>
     <version>${dokimos.version}</version>
 </dependency>
+```
+
+Gradle:
+
+```groovy
+implementation "dev.dokimos:dokimos-server-client:${dokimosVersion}"
 ```
 
 ## Quick start

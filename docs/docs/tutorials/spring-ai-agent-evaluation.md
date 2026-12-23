@@ -138,10 +138,10 @@ dependencies {
     implementation platform('org.springframework.ai:spring-ai-bom:1.1.6')
     implementation 'org.springframework.ai:spring-ai-starter-model-openai'
     implementation 'org.springframework.ai:spring-ai-vector-store'
-    implementation 'dev.dokimos:dokimos-core:${dokimosVersion}'
-    implementation 'dev.dokimos:dokimos-spring-ai:${dokimosVersion}'
-    implementation 'dev.dokimos:dokimos-kotlin:${dokimosVersion}' //optional for Kotlin projects
-    testImplementation 'dev.dokimos:dokimos-junit:${dokimosVersion}'
+    implementation "dev.dokimos:dokimos-core:${dokimosVersion}"
+    implementation "dev.dokimos:dokimos-spring-ai:${dokimosVersion}"
+    implementation "dev.dokimos:dokimos-kotlin:${dokimosVersion}" //optional for Kotlin projects
+    testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
 ```

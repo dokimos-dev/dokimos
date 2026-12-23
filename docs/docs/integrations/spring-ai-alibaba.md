@@ -36,7 +36,7 @@ This adapter targets the current Spring AI Alibaba **1.1.x** line (`spring-ai-al
 ### Gradle (Groovy DSL)
 
 ```groovy
-implementation 'dev.dokimos:dokimos-spring-ai-alibaba:${dokimosVersion}'
+implementation "dev.dokimos:dokimos-spring-ai-alibaba:${dokimosVersion}"
 ```
 
 ## Step 2: Fold a graph run into a trace

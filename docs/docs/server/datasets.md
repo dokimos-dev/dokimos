@@ -69,6 +69,8 @@ To grow a dataset from real run results instead of hand-writing items, see [Revi
 
 Add the `dokimos-server-client` dependency to your test classpath.
 
+Maven:
+
 ```xml
 <dependency>
     <groupId>dev.dokimos</groupId>
@@ -76,6 +78,12 @@ Add the `dokimos-server-client` dependency to your test classpath.
     <version>${dokimos.version}</version>
     <scope>test</scope>
 </dependency>
+```
+
+Gradle:
+
+```groovy
+testImplementation "dev.dokimos:dokimos-server-client:${dokimosVersion}"
 ```
 
 The dependency registers a resolver for `dataset://` URIs. Anywhere Dokimos resolves a dataset (the registry, or the JUnit `@DatasetSource` annotation) can now point at the server.

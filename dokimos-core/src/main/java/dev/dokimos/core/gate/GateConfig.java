@@ -59,6 +59,7 @@ public final class GateConfig {
     private final ErroredItemPolicy onErroredItems;
     private final InconclusivePolicy onInconclusive;
     private final int baselineRuns;
+    private final int recheckRuns;
     private final boolean bootstrapPasses;
     private final boolean updateBaseline;
 
@@ -75,6 +76,7 @@ public final class GateConfig {
         this.onErroredItems = b.onErroredItems;
         this.onInconclusive = b.onInconclusive;
         this.baselineRuns = b.baselineRuns;
+        this.recheckRuns = b.recheckRuns;
         this.bootstrapPasses = b.bootstrapPasses;
         this.updateBaseline = b.updateBaseline;
     }
@@ -184,6 +186,18 @@ public final class GateConfig {
     }
 
     /**
+     * How often the gate runs an example again before it fails on a single drop of that example. 0 turns
+     * the recheck off. The gate runs an example more often than this if the experiment itself has more
+     * runs, or if so many examples dropped that this number cannot give a clear answer. It has no effect
+     * if the gate gets an {@code ExperimentResult}.
+     *
+     * @return the lowest number of recheck runs, or 0 for no recheck
+     */
+    public int recheckRuns() {
+        return recheckRuns;
+    }
+
+    /**
      * Whether a missing-baseline bootstrap writes the file and passes (the default), versus the
      * strict approval-test stance that writes it but fails once so the run is red until the new
      * baseline is reviewed and committed. The CI no-baseline branch is unaffected either way: it
@@ -221,6 +235,9 @@ public final class GateConfig {
         // On recorded scores of a real app and judge, five runs kept false alarms at about 5% or less. Three did too,
         // but noticed fewer answers that are only sometimes wrong.
         private int baselineRuns = 5;
+        // On the same scores, ten runs caught a break on an unstable example far more often than five.
+        // More than ten added little.
+        private int recheckRuns = 10;
 
         /** @param alpha the significance level @return this builder */
         public Builder alpha(double alpha) {
@@ -315,6 +332,16 @@ public final class GateConfig {
         }
 
         /**
+         * @param recheckRuns how often the gate runs an example again before it fails on a single drop
+         *     (default 10), or 0 to fail on the first drop
+         * @return this builder
+         */
+        public Builder recheckRuns(int recheckRuns) {
+            this.recheckRuns = recheckRuns;
+            return this;
+        }
+
+        /**
          * Builds the configuration.
          *
          * @return a new {@link GateConfig}
@@ -329,6 +356,9 @@ public final class GateConfig {
             }
             if (baselineRuns < 1) {
                 throw new IllegalArgumentException("baselineRuns must be >= 1: " + baselineRuns);
+            }
+            if (recheckRuns < 0) {
+                throw new IllegalArgumentException("recheckRuns must be >= 0: " + recheckRuns);
             }
             return new GateConfig(this);
         }

@@ -138,6 +138,36 @@ class RegressionGateBaselineRunsTest {
     }
 
     @Test
+    void theRecheckCanBeTurnedOff() {
+        Path path = baseline((q, run) -> 1.0, GateConfig.defaults());
+        GateConfig strict = GateConfig.builder().recheckRuns(0).build();
+        taskCalls = 0;
+
+        assertThatThrownBy(() -> RegressionGateRunner.run(
+                        experiment((q, run) -> "q3".equals(q) && run == 1 ? 0.0 : 1.0), path, strict, env))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("item-3");
+        assertThat(taskCalls).isEqualTo(10);
+    }
+
+    @Test
+    void theNumberOfRecheckRunsCanBeSet() {
+        Path path = baseline((q, run) -> 1.0, GateConfig.defaults());
+        GateConfig three = GateConfig.builder().recheckRuns(3).build();
+        taskCalls = 0;
+
+        RegressionGateRunner.run(experiment((q, run) -> "q3".equals(q) && run == 1 ? 0.0 : 1.0), path, three, env);
+
+        assertThat(taskCalls).isEqualTo(13);
+    }
+
+    @Test
+    void aNegativeNumberOfRecheckRunsIsRejected() {
+        assertThatThrownBy(() -> GateConfig.builder().recheckRuns(-1).build())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void aBrokenItemThatPassesOnceStillFails() {
         Path path = baseline((q, run) -> 1.0, GateConfig.defaults());
 

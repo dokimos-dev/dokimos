@@ -65,16 +65,10 @@ public final class RegressionGate {
     /** Cap on regressed cases shown inline, to keep the PR comment bounded. */
     private static final int MAX_CASES = 50;
 
-    /** Recheck runs when the baseline holds one run per item. All of them must be low. */
+    /** Most recheck runs when the baseline holds one run per item. All of them must be low. */
     private static final int RECHECKS_WITHOUT_BASELINE_RUNS = 3;
 
-    /**
-     * Fewest recheck runs when the baseline holds several runs. On recorded scores, ten runs caught a break
-     * on an unstable item far more often than five, and more than ten added little.
-     */
-    private static final int MIN_RECHECKS = 10;
-
-    /** Upper limit for the recheck runs of one item, which only a very small alpha reaches. */
+    /** Up to this many recheck runs the gate adds by itself when the test needs more. */
     private static final int MAX_RECHECKS = 20;
 
     /** The smallest drop of a mean score that is reported as inconclusive. Smaller ones are normal noise. */
@@ -174,6 +168,7 @@ public final class RegressionGate {
 
         List<GateVerdict.RegressedCase> unconfirmed = new ArrayList<>();
         if (experiment != null
+                && config.recheckRuns() > 0
                 && config.failOnRegression()
                 && !(guard1 || removedEvaluatorFail || removedItemFail || idPairingBrokenFail)) {
             guard2Cases = recheck(
@@ -558,7 +553,7 @@ public final class RegressionGate {
         // Each tested drop is another chance for a false alarm, so the drops share the significance level.
         double alpha = config.alpha()
                 / cases.stream().mapToInt(c -> c.evaluatorDrops().size()).sum();
-        int runs = Math.max(candidateRuns, recheckRuns(baseline.runsPerItem(), alpha));
+        int runs = Math.max(candidateRuns, recheckRuns(config.recheckRuns(), baseline.runsPerItem(), alpha));
         List<Example> toRun = new ArrayList<>(cases.size() * runs);
         for (GateVerdict.RegressedCase c : cases) {
             toRun.addAll(Collections.nCopies(runs, examples.get(c.index())));
@@ -646,14 +641,14 @@ public final class RegressionGate {
     }
 
     /**
-     * How often to run an item again: at least {@link #MIN_RECHECKS} times, as often as in the baseline,
-     * and often enough for the test to reach the significance level.
+     * How often to run an item again: as often as configured, and more if the test needs that to reach the
+     * significance level.
      */
-    static int recheckRuns(int baselineRuns, double alpha) {
+    static int recheckRuns(int configured, int baselineRuns, double alpha) {
         if (baselineRuns == 1) {
-            return RECHECKS_WITHOUT_BASELINE_RUNS;
+            return Math.min(configured, RECHECKS_WITHOUT_BASELINE_RUNS);
         }
-        int runs = Math.max(MIN_RECHECKS, baselineRuns);
+        int runs = configured;
         while (1.0 / DropTest.arrangements(baselineRuns, runs) > alpha && runs < MAX_RECHECKS) {
             runs++;
         }

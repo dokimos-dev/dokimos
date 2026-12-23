@@ -190,7 +190,7 @@ A regression is found by either of two guards:
 
 ### Rechecking a single drop
 
-If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, usually ten times, and compares the new scores with the five in the baseline. It fails if:
+If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, by default ten times (`recheckRuns`), and compares the new scores with the five in the baseline. It fails if:
 
 - the new mean is again more than `severityMargin` below the baseline, and
 - a permutation test shows that the new scores are lower than the old ones (`alpha`, shared between the examples it rechecks)
@@ -214,13 +214,14 @@ The more often a question already failed in the baseline, the harder it is to se
 
 Nearly all missed wrong answers were on one question that the app already got wrong in the baseline. The gate finds what got worse, not what was wrong before.
 
-An answer that is wrong only some of the time is hard to tell from normal variation, and the gate misses most of these. To fail on the first drop instead, pass the `ExperimentResult`. Expect many false alarms if your scores vary, also with several runs in the baseline:
+An answer that is wrong only some of the time is hard to tell from normal variation, and the gate misses most of these. To fail on the first drop instead, turn the recheck off. Expect many false alarms if your scores vary, also with several runs in the baseline:
 
 ```java
-Assertions.assertNoRegression(experiment.run(), "rag");
+GateConfig config = GateConfig.builder().recheckRuns(0).build();
+Assertions.assertNoRegression(experiment, "rag", config);
 ```
 
-If the baseline holds one run per item, the gate cannot know which examples vary. It then runs the example three more times and fails only if it scores low every time. In the test above, this still gave 12% to 24% false alarms, so [write the baseline again](#re-baseline-an-intended-change) from the experiment.
+If the baseline holds one run per item, the gate cannot know which examples vary. It then runs the example up to three more times and fails only if it scores low every time. In the test above, this still gave 12% to 24% false alarms, so [write the baseline again](#re-baseline-an-intended-change) from the experiment.
 
 Runs that crash during the recheck are ignored. If half of them or more crash, the item counts as [crashed](#when-items-crash).
 
@@ -310,6 +311,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
 | `onInconclusive` | `WARN` | What happens when a score dropped but there are too few items to tell. `WARN` passes and says what is missing; `FAIL` fails the test. See [When there are too few items](#when-there-are-too-few-items). |
 | `baselineRuns` | `5` | How often each example runs when the gate writes a baseline from an `Experiment`. Three runs gave similar false alarm rates in our test but noticed fewer answers that are only sometimes wrong. |
+| `recheckRuns` | `10` | How often the gate runs an example again before it fails on a single drop. `0` turns the recheck off. Fewer runs cost less, but miss more breaks on unstable examples: in our test, five runs caught 57% to 75% of them and ten runs 86% to 92%. The gate runs an example more often if it needs to for a clear answer. |
 | `alpha` | `0.05` | Significance level for the McNemar and permutation tests. Lower is more conservative, so fewer changes are called regressions. |
 | `seed` | `42` | RNG seed for the permutation and bootstrap tests, pinned so a verdict is reproducible run to run. |
 | `permutationIterations` | `10000` | Permutation-test iteration count (guard 1, non-binary scores). |
@@ -382,7 +384,7 @@ The `if: always()` on the report step is the load-bearing part. The gate writes 
 
 **Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself.
 
-**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example five times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
+**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. Set `recheckRuns` to change that. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example five times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
 
 ## Server-based gate
 

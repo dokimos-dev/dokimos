@@ -43,6 +43,9 @@ class GateConfigDsl {
     /** How often each example runs when the gate writes a baseline from an experiment. */
     var baselineRuns: Int = defaults.baselineRuns()
 
+    /** How often the gate runs an example again before it fails on a single drop, or 0 for no recheck. */
+    var recheckRuns: Int = defaults.recheckRuns()
+
     /** Whether the first run, which writes the baseline, passes instead of failing once for review. */
     var bootstrapPasses: Boolean = defaults.bootstrapPasses()
     var updateBaseline: Boolean = defaults.updateBaseline()
@@ -60,6 +63,7 @@ class GateConfigDsl {
         .onErroredItems(onErroredItems)
         .onInconclusive(onInconclusive)
         .baselineRuns(baselineRuns)
+        .recheckRuns(recheckRuns)
         .bootstrapPasses(bootstrapPasses)
         .updateBaseline(updateBaseline)
         .build()

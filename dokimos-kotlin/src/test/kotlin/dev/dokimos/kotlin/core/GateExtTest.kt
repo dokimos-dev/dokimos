@@ -105,6 +105,7 @@ class GateExtTest {
             onErroredItems = GateConfig.ErroredItemPolicy.WARN
             onInconclusive = GateConfig.InconclusivePolicy.FAIL
             baselineRuns = 3
+            recheckRuns = 0
             bootstrapPasses = false
         }
 
@@ -115,6 +116,7 @@ class GateExtTest {
         assertThat(config.onErroredItems()).isEqualTo(GateConfig.ErroredItemPolicy.WARN)
         assertThat(config.onInconclusive()).isEqualTo(GateConfig.InconclusivePolicy.FAIL)
         assertThat(config.baselineRuns()).isEqualTo(3)
+        assertThat(config.recheckRuns()).isZero()
         assertThat(config.bootstrapPasses()).isFalse()
 
         // untouched knobs keep the core defaults

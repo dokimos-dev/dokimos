@@ -173,8 +173,10 @@ Assertions.assertEval(testCase, evaluators);
 When a test fails, you get a clear message:
 
 ```
-Evaluation 'Answer Quality' failed: score=0.65 (threshold=0.80)
-Reason: The answer is incomplete and doesn't mention the 30-day policy.
+Evaluation 'Answer Quality' failed: score=0.65 (threshold=0.80), reason=The answer does not mention the 30-day policy.
+  Input:    Can I get a refund?
+  Expected: Yes, within 30 days of the purchase.
+  Actual:   Yes, you can get a refund.
 ```
 
 ## Full example

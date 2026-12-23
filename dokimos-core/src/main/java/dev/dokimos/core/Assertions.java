@@ -16,6 +16,9 @@ import java.util.List;
  */
 public class Assertions {
 
+    /** Longer inputs and outputs are cut in failure messages. */
+    private static final int MAX_VALUE_LENGTH = 500;
+
     private Assertions() {}
 
     /**
@@ -30,9 +33,21 @@ public class Assertions {
             var result = evaluator.evaluate(testCase);
             if (!result.success()) {
                 throw new AssertionError("Evaluation '%s' failed: score=%.2f (threshold=%.2f), reason=%s"
-                        .formatted(result.name(), result.score(), evaluator.threshold(), result.reason()));
+                                .formatted(result.name(), result.score(), evaluator.threshold(), result.reason())
+                        + line("Input:   ", testCase.input())
+                        + line("Expected:", testCase.expectedOutput())
+                        + line("Actual:  ", testCase.actualOutput()));
             }
         }
+    }
+
+    /** One line of a failure message, or nothing when the test case does not have the value. */
+    private static String line(String label, String value) {
+        if (value == null) {
+            return "";
+        }
+        boolean cut = value.length() > MAX_VALUE_LENGTH;
+        return "\n  " + label + " " + (cut ? value.substring(0, MAX_VALUE_LENGTH) + "..." : value);
     }
 
     /**

@@ -133,7 +133,7 @@ class RegressionGateBaselineRunsTest {
 
         assertThatThrownBy(() -> gate(path, (q, run) -> "q3".equals(q) ? 0.0 : 1.0))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("item-3 Judge 1->0");
+                .hasMessageContaining("item-3 Judge 1->0 (q3)");
         assertThat(taskCalls).isEqualTo(20);
     }
 

@@ -2,6 +2,7 @@ package dev.dokimos.core;
 
 import static org.assertj.core.api.Assertions.*;
 
+import dev.dokimos.core.evaluators.ExactMatchEvaluator;
 import dev.dokimos.core.gate.BaselineStore;
 import dev.dokimos.core.gate.GateConfig;
 import java.nio.file.Path;
@@ -69,7 +70,7 @@ class AssertionsTest {
         assertThatThrownBy(() -> Assertions.assertEval(testCase, failingEvaluator))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("correctness")
-                .hasMessageMatching(".*0[\\.,]30.*")
+                .hasMessageFindingMatch("0[\\.,]30")
                 .hasMessageContaining("The output doesn't match");
     }
 
@@ -167,6 +168,16 @@ class AssertionsTest {
                 .isInstanceOf(AssertionError.class);
 
         assertThat(secondCalled.get()).isFalse();
+    }
+
+    @Test
+    void theFailureMessageShowsTheTestCase() {
+        Evaluator exact = ExactMatchEvaluator.builder().build();
+
+        assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("Where is it?", "billing", "shipping"), exact))
+                .hasMessageEndingWith("\n  Input:    Where is it?\n  Expected: shipping\n  Actual:   billing");
+        assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("q", "x".repeat(600), "y"), exact))
+                .hasMessageEndingWith("Actual:   " + "x".repeat(500) + "...");
     }
 
     // The default-name guard fires before any filesystem or environment access, so calling the public

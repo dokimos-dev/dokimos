@@ -30,7 +30,7 @@ This page shows you how to evaluate a [Spring AI](https://spring.io/projects/spr
 ### Gradle (Groovy DSL)
 
 ```groovy
-implementation 'dev.dokimos:dokimos-spring-ai:${dokimosVersion}'
+implementation "dev.dokimos:dokimos-spring-ai:${dokimosVersion}"
 ```
 
 ## Step 2: Make a judge

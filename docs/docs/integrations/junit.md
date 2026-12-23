@@ -15,7 +15,9 @@ Dokimos plugs into JUnit parameterized tests. You load a dataset, run your LLM o
 
 Three steps: add the dependency, point `@DatasetSource` at a dataset, call `Assertions.assertEval`.
 
-Add the dependency to your `pom.xml`:
+Add the dependency to your build.
+
+Maven:
 
 ```xml
 <dependency>
@@ -26,7 +28,41 @@ Add the dependency to your `pom.xml`:
 </dependency>
 ```
 
-Works with JUnit 5.x and 6.x.
+Gradle:
+
+```groovy
+dependencies {
+    testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.0.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}
+```
+
+If your project already runs JUnit 5 or 6 tests with Gradle, you only need the first line. With Maven, a new project needs nothing else, because `dokimos-junit` brings JUnit 6 with it.
+
+:::note Using JUnit 5 with Maven?
+Import `junit-bom` with your JUnit version, so that Maven uses that version everywhere:
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.junit</groupId>
+            <artifactId>junit-bom</artifactId>
+            <version>5.14.1</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+Without it, Maven can mix your JUnit 5 with the JUnit 6 from `dokimos-junit`. The tests then fail to start with an error such as `NoSuchMethodError` or `NoClassDefFoundError`. Projects that use the Spring Boot parent or BOM are not affected.
+:::
 
 Write the test:
 

@@ -48,7 +48,7 @@ You also need the Embabel agent API on your classpath:
 ### Gradle (Groovy DSL)
 
 ```groovy
-implementation 'dev.dokimos:dokimos-embabel:${dokimosVersion}'
+implementation "dev.dokimos:dokimos-embabel:${dokimosVersion}"
 implementation 'com.embabel.agent:embabel-agent-api:0.4.0'
 ```
 

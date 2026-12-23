@@ -19,7 +19,9 @@ This page shows you how to evaluate your [LangChain4j](https://github.com/langch
 
 ## Setup
 
-Add the integration dependency to your `pom.xml`:
+Add the integration dependency to your build.
+
+Maven:
 
 ```xml
 <dependency>
@@ -27,6 +29,12 @@ Add the integration dependency to your `pom.xml`:
     <artifactId>dokimos-langchain4j</artifactId>
     <version>${dokimos.version}</version>
 </dependency>
+```
+
+Gradle:
+
+```groovy
+implementation "dev.dokimos:dokimos-langchain4j:${dokimosVersion}"
 ```
 
 ## Basic usage

@@ -86,10 +86,10 @@ mvn clean install -DskipTests
 
 ```groovy
 dependencies {
-    implementation 'dev.dokimos:dokimos-core:${dokimosVersion}'
-    implementation 'dev.dokimos:dokimos-langchain4j:${dokimosVersion}'
+    implementation "dev.dokimos:dokimos-core:${dokimosVersion}"
+    implementation "dev.dokimos:dokimos-langchain4j:${dokimosVersion}"
     implementation 'dev.langchain4j:langchain4j-open-ai:1.11.0'
-    testImplementation 'dev.dokimos:dokimos-junit:${dokimosVersion}'
+    testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
 }
 ```
 

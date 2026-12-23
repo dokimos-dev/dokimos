@@ -232,9 +232,9 @@ public final class GateConfig {
         // stance (write it, fail once until reviewed and committed).
         private boolean bootstrapPasses = true;
         private boolean updateBaseline = false;
-        // On recorded scores of a real app and judge, five runs kept false alarms at about 5% or less. Three did too,
-        // but noticed fewer answers that are only sometimes wrong.
-        private int baselineRuns = 5;
+        // On recorded runs of two agents, five and ten runs gave similar false alarm rates. With ten, the gate
+        // named an answer that is wrong half the time in about 30% of the builds, instead of about 10%.
+        private int baselineRuns = 10;
         // On the same scores, ten runs caught a break on an unstable example far more often than five.
         // More than ten added little.
         private int recheckRuns = 10;
@@ -323,7 +323,7 @@ public final class GateConfig {
 
         /**
          * @param baselineRuns how often each example runs when the gate writes a baseline from an
-         *     experiment, at least 1 (default 5)
+         *     experiment, at least 1 (default 10)
          * @return this builder
          */
         public Builder baselineRuns(int baselineRuns) {

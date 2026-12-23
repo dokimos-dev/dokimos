@@ -29,7 +29,9 @@ If you don't have Docker installed, get it from [docker.com](https://docs.docker
 
 ## Send your first results
 
-First, add the client dependency to your project:
+First, add the client dependency to your build.
+
+Maven:
 
 ```xml
 <dependency>
@@ -37,6 +39,12 @@ First, add the client dependency to your project:
     <artifactId>dokimos-server-client</artifactId>
     <version>${dokimos.version}</version>
 </dependency>
+```
+
+Gradle:
+
+```groovy
+implementation "dev.dokimos:dokimos-server-client:${dokimosVersion}"
 ```
 
 Next, run an experiment that reports to the server. Copy this in, swap `callYourLLM` for your own LLM call, and run it:

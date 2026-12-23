@@ -71,8 +71,8 @@ Add the Dokimos JUnit integration and core library in test scope.
 
 ```groovy
 dependencies {
-    testImplementation 'dev.dokimos:dokimos-core:${dokimosVersion}'
-    testImplementation 'dev.dokimos:dokimos-junit:${dokimosVersion}'
+    testImplementation "dev.dokimos:dokimos-core:${dokimosVersion}"
+    testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
     testImplementation 'com.openai:openai-java:4.11.0'
 }
 ```

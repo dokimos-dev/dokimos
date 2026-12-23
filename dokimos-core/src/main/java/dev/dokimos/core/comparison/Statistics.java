@@ -89,6 +89,61 @@ final class Statistics {
     }
 
     /**
+     * Two-sided paired sign-flip permutation test on several series that share their items. The statistic is
+     * {@code |sum| / sqrt(sum of squares)}, which makes series with different scales comparable. For one
+     * series, this is the same test as {@link #permutationPValue}.
+     *
+     * @param deltas the deltas of each series
+     * @param items the item of each delta, as a number from 0
+     * @return for each series, the share of iterations in which any series reaches its statistic
+     */
+    static double[] jointPermutationPValues(double[][] deltas, int[][] items, int iterations, Random random) {
+        double[] scale = new double[deltas.length];
+        double[] observed = new double[deltas.length];
+        int itemCount = 0;
+        for (int s = 0; s < deltas.length; s++) {
+            double sum = 0.0;
+            double squares = 0.0;
+            for (int i = 0; i < deltas[s].length; i++) {
+                sum += deltas[s][i];
+                squares += deltas[s][i] * deltas[s][i];
+                itemCount = Math.max(itemCount, items[s][i] + 1);
+            }
+            scale[s] = Math.sqrt(squares);
+            observed[s] = scale[s] > 0.0 ? Math.abs(sum) / scale[s] : 0.0;
+        }
+
+        int[] reached = new int[deltas.length];
+        boolean[] keep = new boolean[itemCount];
+        for (int iteration = 0; iteration < iterations; iteration++) {
+            for (int i = 0; i < itemCount; i++) {
+                keep[i] = random.nextBoolean();
+            }
+            double max = 0.0;
+            for (int s = 0; s < deltas.length; s++) {
+                if (scale[s] > 0.0) {
+                    double sum = 0.0;
+                    for (int i = 0; i < deltas[s].length; i++) {
+                        sum += keep[items[s][i]] ? deltas[s][i] : -deltas[s][i];
+                    }
+                    max = Math.max(max, Math.abs(sum) / scale[s]);
+                }
+            }
+            for (int s = 0; s < deltas.length; s++) {
+                // The tolerance keeps ties that differ only by rounding.
+                if (max >= observed[s] - 1e-9) {
+                    reached[s]++;
+                }
+            }
+        }
+        double[] pValues = new double[deltas.length];
+        for (int s = 0; s < deltas.length; s++) {
+            pValues[s] = scale[s] > 0.0 && deltas[s].length > 1 ? (reached[s] + 1.0) / (iterations + 1.0) : 1.0;
+        }
+        return pValues;
+    }
+
+    /**
      * Bootstrap percentile CI (2.5/97.5) for the mean of the deltas. Returns null with fewer than
      * two deltas.
      */

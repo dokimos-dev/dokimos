@@ -89,6 +89,8 @@ The test depends on the data:
 - **McNemar's test** for single-run pass/fail flips.
 - **A paired permutation test with a bootstrap interval** otherwise.
 
+With several evaluators, all of them are tested together, so that more evaluators do not add false alarms.
+
 A noisy judge nudging one item does not register as a regression. That is what keeps the gate and alerts from flaking. The `significant` flag in the summary is that same gate, surfaced so you can tell a real move from sampling noise.
 
 ## Next steps

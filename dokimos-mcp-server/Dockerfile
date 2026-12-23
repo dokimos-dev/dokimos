@@ -9,6 +9,7 @@ ENV MAVEN_ARGS="-gs .mvn/ci-settings.xml -Daether.connector.http.retryHandler.co
 
 # Copy every module pom.xml so Maven can parse the multi-module reactor
 COPY pom.xml ./pom.xml
+COPY dokimos-bom/pom.xml ./dokimos-bom/pom.xml
 COPY dokimos-core/pom.xml ./dokimos-core/pom.xml
 COPY dokimos-junit/pom.xml ./dokimos-junit/pom.xml
 COPY dokimos-langchain4j/pom.xml ./dokimos-langchain4j/pom.xml

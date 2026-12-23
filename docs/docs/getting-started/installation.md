@@ -44,19 +44,19 @@ Kotlin projects also add the DSL:
 Add this to your `build.gradle`:
 
 ```groovy
-implementation 'dev.dokimos:dokimos-core:${dokimosVersion}'
+implementation "dev.dokimos:dokimos-core:${dokimosVersion}"
 ```
 
 Kotlin projects also add the DSL:
 
 ```groovy
-implementation 'dev.dokimos:dokimos-kotlin:${dokimosVersion}'
+implementation "dev.dokimos:dokimos-kotlin:${dokimosVersion}"
 ```
 
 </TabItem>
 </Tabs>
 
-Replace `${dokimos.version}` (or `${dokimosVersion}`) with the latest release. Dokimos is published to Maven Central under the `dev.dokimos` group.
+Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on this site use the latest release.
 
 ## Step 2: Add an integration (optional)
 
@@ -92,7 +92,7 @@ Each integration page lists its exact dependency block. For example, to run eval
 <TabItem value="gradle" label="Gradle">
 
 ```groovy
-testImplementation 'dev.dokimos:dokimos-junit:${dokimosVersion}'
+testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
 ```
 
 </TabItem>

@@ -37,7 +37,7 @@ The integration needs Spring AI Agent 0.8.1 or later, which needs Spring AI 2.1.
 ### Gradle (Groovy DSL)
 
 ```groovy
-implementation 'dev.dokimos:dokimos-spring-ai-agent:${dokimosVersion}'
+implementation "dev.dokimos:dokimos-spring-ai-agent:${dokimosVersion}"
 implementation 'org.springframework.experimental.ai:spring-ai-agent:0.8.1'
 ```
 

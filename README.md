@@ -48,7 +48,7 @@ Add the dependency to your `pom.xml` (check [Maven Central](https://central.sona
 <dependency>
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-core</artifactId>
-    <version>${dokimos.version}</version>
+    <version>0.35.0</version>
 </dependency>
 ```
 
@@ -258,6 +258,10 @@ Build custom evaluators by extending `BaseEvaluator`, or use `LLMJudgeEvaluator`
 Add the modules you need (check [Maven Central](https://central.sonatype.com/artifact/dev.dokimos/dokimos-core) for the latest version):
 
 ```xml
+<properties>
+    <dokimos.version>0.35.0</dokimos.version>
+</properties>
+
 <dependencies>
     <!-- Core framework (required) -->
     <dependency>
@@ -330,16 +334,18 @@ Add the modules you need (check [Maven Central](https://central.sonatype.com/art
 <summary>Gradle</summary>
 
 ```groovy
+def dokimosVersion = '0.35.0' // check Maven Central for the latest version
+
 dependencies {
-    implementation 'dev.dokimos:dokimos-core:$dokimosVersion'
-    testImplementation 'dev.dokimos:dokimos-junit:$dokimosVersion'
-    implementation 'dev.dokimos:dokimos-langchain4j:$dokimosVersion'
-    implementation 'dev.dokimos:dokimos-spring-ai:$dokimosVersion'
-    implementation 'dev.dokimos:dokimos-spring-ai-agent:$dokimosVersion'
-    implementation 'dev.dokimos:dokimos-spring-ai-alibaba:$dokimosVersion'
-    implementation 'dev.dokimos:dokimos-koog:$dokimosVersion'
-    implementation 'dev.dokimos:dokimos-embabel:$dokimosVersion' // requires Java 21
-    implementation 'dev.dokimos:dokimos-kotlin:$dokimosVersion'
+    implementation "dev.dokimos:dokimos-core:$dokimosVersion"
+    testImplementation "dev.dokimos:dokimos-junit:$dokimosVersion"
+    implementation "dev.dokimos:dokimos-langchain4j:$dokimosVersion"
+    implementation "dev.dokimos:dokimos-spring-ai:$dokimosVersion"
+    implementation "dev.dokimos:dokimos-spring-ai-agent:$dokimosVersion"
+    implementation "dev.dokimos:dokimos-spring-ai-alibaba:$dokimosVersion"
+    implementation "dev.dokimos:dokimos-koog:$dokimosVersion"
+    implementation "dev.dokimos:dokimos-embabel:$dokimosVersion" // requires Java 21
+    implementation "dev.dokimos:dokimos-kotlin:$dokimosVersion"
 }
 ```
 

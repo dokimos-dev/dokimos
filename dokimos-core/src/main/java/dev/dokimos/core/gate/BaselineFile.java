@@ -12,8 +12,8 @@ import java.util.List;
  *
  * <p>This is a <em>stable projection</em> of a run, not a serialized {@code RunResult}. It excludes
  * the model's actual outputs, each evaluator's prose reason, and call metrics — the comparison
- * engine reads none of them — so the file changes only when measured quality changes, keeping git
- * diffs minimal. It carries exactly what the comparison needs: a stable item key plus per-evaluator
+ * engine reads none of them — which keeps git diffs
+ * small. Scores that vary from run to run still change the file each time it is written. It carries exactly what the comparison needs: a stable item key plus per-evaluator
  * score and verdict.
  *
  * <p>Determinism contract (enforced by {@link BaselineStore}): scores are rounded to 6 decimals

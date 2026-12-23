@@ -120,10 +120,10 @@ class RegressionGateBaselineRunsTest {
     void anUnstableItemThatIsLowSeveralTimesInARowPasses() {
         Path path = baseline((q, run) -> "q3".equals(q) && run % 2 == 0 ? 0.0 : 1.0, GateConfig.defaults());
 
-        // Low in the first run and in every recheck but the last.
-        gate(path, (q, run) -> "q3".equals(q) && run < 6 ? 0.0 : 1.0);
+        // Low in the first six runs, then as often as in the baseline.
+        gate(path, (q, run) -> "q3".equals(q) && (run < 7 || run % 2 == 0) ? 0.0 : 1.0);
 
-        assertThat(taskCalls).isEqualTo(15);
+        assertThat(taskCalls).isEqualTo(20);
         assertThat(logs).anySatisfy(log -> assertThat(log).contains("item-3").contains("not a regression"));
     }
 
@@ -134,11 +134,11 @@ class RegressionGateBaselineRunsTest {
         assertThatThrownBy(() -> gate(path, (q, run) -> "q3".equals(q) ? 0.0 : 1.0))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("item-3 Judge 1->0");
-        assertThat(taskCalls).isEqualTo(15);
+        assertThat(taskCalls).isEqualTo(20);
     }
 
     @Test
-    void aStableItemThatSlipsOnceInFiveRechecksStillFails() {
+    void aBrokenItemThatPassesOnceStillFails() {
         Path path = baseline((q, run) -> 1.0, GateConfig.defaults());
 
         assertThatThrownBy(() -> gate(path, (q, run) -> "q3".equals(q) && run != 4 ? 0.0 : 1.0))
@@ -146,18 +146,99 @@ class RegressionGateBaselineRunsTest {
     }
 
     @Test
-    void aCrashWhileWritingTheBaselineWritesNothing() {
-        Path path = dir.resolve("d.json");
-        Experiment crashesLater = experiment((q, run) -> {
-            if (run == 4) {
-                throw new IllegalStateException("judge is down");
+    void anUnstableItemThatBreaksCompletelyFails() {
+        Path path = baseline((q, run) -> "q3".equals(q) && run == 2 ? 0.0 : 1.0, GateConfig.defaults());
+
+        assertThatThrownBy(() -> gate(path, (q, run) -> "q3".equals(q) ? 0.0 : 1.0))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("item-3 Judge 0.8->0");
+    }
+
+    @Test
+    void aSingleCrashDuringTheRecheckIsIgnored() {
+        Path path = baseline((q, run) -> 1.0, GateConfig.defaults());
+
+        gate(path, (q, run) -> {
+            if ("q3".equals(q) && run == 5) {
+                throw new IllegalStateException("429");
             }
-            return 1.0;
+            return "q3".equals(q) && run == 1 ? 0.0 : 1.0;
         });
 
-        assertThatThrownBy(() -> RegressionGateRunner.run(crashesLater, path, GateConfig.defaults(), env))
+        assertThat(logs).anySatisfy(log -> assertThat(log).contains("item-3").contains("not a regression"));
+    }
+
+    @Test
+    void cleanDropsCountEvenIfTheyAreTooManyForTheSignificanceLevel() throws Exception {
+        // Nine items break and nine improve, so the average does not move. With two runs in the baseline,
+        // the test cannot reach this significance level.
+        GateConfig twoRuns = GateConfig.builder().baselineRuns(2).alpha(0.001).build();
+        Path path = dir.resolve("many.json");
+        Dataset.Builder dataset = Dataset.builder().name("d");
+        for (int i = 0; i < 18; i++) {
+            dataset.addExample(Example.of("q" + i, "a"));
+        }
+        BaselineStore.write(path, repeated(dataset.build(), false).run(), twoRuns);
+
+        assertThatThrownBy(() -> RegressionGateRunner.run(repeated(dataset.build(), true), path, twoRuns, env))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Regressed cases");
+    }
+
+    /** Two runs in which the first nine items pass and the others fail, or the other way round. */
+    private static Experiment repeated(Dataset dataset, boolean swapped) {
+        return Experiment.builder()
+                .name("d")
+                .dataset(dataset)
+                .runs(2)
+                .task(example -> Map.of("output", "a"))
+                .evaluator(new Evaluator() {
+                    @Override
+                    public EvalResult evaluate(EvalTestCase testCase) {
+                        boolean firstHalf = Integer.parseInt(testCase.input().substring(1)) < 9;
+                        return EvalResult.of("Judge", firstHalf != swapped ? 1.0 : 0.0, 0.7, "");
+                    }
+
+                    @Override
+                    public String name() {
+                        return "Judge";
+                    }
+
+                    @Override
+                    public double threshold() {
+                        return 0.7;
+                    }
+                })
+                .build();
+    }
+
+    @Test
+    void aSingleCrashWhileWritingTheBaselineRunsAgain() throws Exception {
+        Path path = baseline(
+                (q, run) -> {
+                    if ("q3".equals(q) && run == 4) {
+                        throw new IllegalStateException("429");
+                    }
+                    return 1.0;
+                },
+                GateConfig.defaults());
+
+        assertThat(taskCalls).isEqualTo(51);
+        assertThat(BaselineStore.read(path).items().get(3).evaluators().get(0).scores())
+                .hasSize(5);
+    }
+
+    @Test
+    void anOutageWhileWritingTheBaselineStopsAfterTheFirstRun() {
+        Path path = dir.resolve("d.json");
+        Experiment down = experiment((q, run) -> {
+            throw new IllegalStateException("judge is down");
+        });
+
+        assertThatThrownBy(() -> RegressionGateRunner.run(down, path, GateConfig.defaults(), env))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Cannot write a baseline");
+        assertThat(taskCalls).isEqualTo(10);
         assertThat(path).doesNotExist();
     }
 }

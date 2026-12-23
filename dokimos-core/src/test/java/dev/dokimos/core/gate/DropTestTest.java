@@ -45,9 +45,8 @@ class DropTestTest {
     @Test
     void theGateRunsAnItemOftenEnoughToReachTheSignificanceLevel() {
         assertThat(RegressionGate.recheckRuns(1, 0.05)).isEqualTo(3);
-        assertThat(RegressionGate.recheckRuns(2, 0.05)).isEqualTo(5);
-        assertThat(RegressionGate.recheckRuns(3, 0.05)).isEqualTo(3);
-        assertThat(RegressionGate.recheckRuns(5, 0.05)).isEqualTo(5);
-        assertThat(RegressionGate.recheckRuns(3, 0.025)).isEqualTo(5);
+        assertThat(RegressionGate.recheckRuns(5, 0.05)).isEqualTo(10);
+        assertThat(RegressionGate.recheckRuns(12, 0.05)).isEqualTo(12);
+        assertThat(RegressionGate.recheckRuns(2, 0.05 / 6)).isEqualTo(14);
     }
 }

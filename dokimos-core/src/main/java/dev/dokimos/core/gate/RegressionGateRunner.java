@@ -15,6 +15,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +37,9 @@ import org.slf4j.LoggerFactory;
 public final class RegressionGateRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RegressionGateRunner.class);
+    /** How often a crashed item runs again while a baseline is written. */
+    private static final int BASELINE_RETRIES = 2;
+
     private static final String VERDICT_SUFFIX = ".json";
     private static final String VERDICT_FALLBACK = "gate-verdict"; // when a baseline stem sanitizes to empty
 
@@ -160,6 +164,7 @@ public final class RegressionGateRunner {
                     .accept("Item '" + c.index()
                             + "' scored lower, but not when the gate ran it again; not a regression.");
         }
+        verdict.warnings().forEach(env.log());
         if ("INCONCLUSIVE".equals(verdict.status())) {
             env.log().accept(inconclusiveMessage(verdict));
         }
@@ -201,23 +206,43 @@ public final class RegressionGateRunner {
 
     // --- internals ---
 
-    /** Adds runs to the first ones until there are as many as a baseline should hold. */
+    /**
+     * Adds runs to the first ones until there are as many as a baseline should hold, and runs single
+     * crashed items again. If most items crashed at first, it returns them as they are, because the task
+     * or the judge is down.
+     */
     private static ExperimentResult withBaselineRuns(
             ExperimentResult candidate, Experiment experiment, GateConfig config) {
-        List<RunResult> runs = new ArrayList<>(candidate.runResults());
-        int missing = config.baselineRuns() - runs.size();
-        if (experiment == null || missing <= 0) {
+        List<ItemResult> first = candidate.itemResults();
+        if (experiment == null || first.stream().filter(ItemResult::errored).count() * 2 > first.size()) {
             return candidate;
         }
-        List<Example> examples =
-                runs.get(0).itemResults().stream().map(ItemResult::example).toList();
-        List<Example> toRun = new ArrayList<>(examples.size() * missing);
-        for (int i = 0; i < missing; i++) {
+        List<Example> examples = candidate.runResults().get(0).itemResults().stream()
+                .map(ItemResult::example)
+                .toList();
+        List<ItemResult> results = new ArrayList<>();
+        candidate.runResults().forEach(run -> results.addAll(run.itemResults()));
+        List<Example> toRun = new ArrayList<>();
+        for (int run = candidate.runResults().size(); run < config.baselineRuns(); run++) {
             toRun.addAll(examples);
         }
-        List<ItemResult> results = experiment.runExamples(toRun);
-        for (int i = 0; i < missing; i++) {
-            runs.add(new RunResult(runs.size(), results.subList(i * examples.size(), (i + 1) * examples.size())));
+        results.addAll(experiment.runExamples(toRun));
+
+        for (int attempt = 0; attempt < BASELINE_RETRIES; attempt++) {
+            List<Integer> crashed = IntStream.range(0, results.size())
+                    .filter(i -> results.get(i).errored())
+                    .boxed()
+                    .toList();
+            List<ItemResult> again = experiment.runExamples(
+                    crashed.stream().map(i -> results.get(i).example()).toList());
+            for (int i = 0; i < crashed.size(); i++) {
+                results.set(crashed.get(i), again.get(i));
+            }
+        }
+
+        List<RunResult> runs = new ArrayList<>();
+        for (int start = 0; start < results.size(); start += examples.size()) {
+            runs.add(new RunResult(runs.size(), results.subList(start, start + examples.size())));
         }
         return new ExperimentResult(candidate.name(), candidate.description(), candidate.metadata(), runs);
     }
@@ -326,6 +351,7 @@ public final class RegressionGateRunner {
             sb.append('\n').append(topEvaluators(evaluators));
         } else if (!verdict.cases().isEmpty()) {
             sb.append('\n').append(topCases(verdict));
+            verdict.warnings().stream().limit(3).forEach(w -> sb.append('\n').append(w));
         } else {
             // A coverage-loss FAIL (removed evaluator/item) has no regressed evaluator or case; its
             // only explanation is the warning string, which would otherwise live solely in the JSON.

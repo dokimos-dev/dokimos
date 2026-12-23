@@ -128,7 +128,7 @@ Prefer a red build until the baseline is reviewed? Set `bootstrapPasses(false)` 
 
 The baseline lives at `src/test/resources/dokimos/baselines/<name>.json`, committed to git alongside the test.
 
-It is a stable projection of a run, not a dump of one. It records exactly what the comparison reads (a per-item key plus each evaluator's score, threshold, and pass/fail) and excludes model outputs, judge prose, and call metrics. The file changes only when measured quality changes, so a git diff shows the regression and nothing else.
+It is a stable projection of a run, not a dump of one. It records exactly what the comparison reads (a per-item key plus each evaluator's score, threshold, and pass/fail) and excludes model outputs, judge prose, and call metrics. Scores that vary from run to run change the file each time you write it, so write it only when you want to accept a change.
 
 ```json
 {
@@ -155,7 +155,7 @@ It is a stable projection of a run, not a dump of one. It records exactly what t
 }
 ```
 
-`score` is the mean of the runs, and `pass` is the verdict of most of them. A baseline with one run per item, such as those written by Dokimos 0.34 and earlier, has format version 1 and no `scores` and `passes`. The gate still reads those files.
+`score` is the mean of the runs, and `pass` is the verdict of most of them. A baseline with one run per item, such as those written by Dokimos 0.34 and earlier, has format version 1 and no `scores` and `passes`. The gate still reads those files. Dokimos 0.34 and earlier cannot read version 2 files and fail with "Failed to parse JSON", so upgrade everyone who runs the gate before you commit a new baseline.
 
 The `dataset` summary and the `provenance` block (Dokimos version and judge model/temperature, when known) are advisory; the comparison reads neither. They round out what a real committed file looks like.
 
@@ -190,7 +190,7 @@ A regression is found by either of two guards:
 
 ### Rechecking a single drop
 
-If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, usually five times, and compares the new scores with the five in the baseline. It fails if:
+If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, usually ten times, and compares the new scores with the five in the baseline. It fails if:
 
 - the new mean is again more than `severityMargin` below the baseline, and
 - a permutation test shows that the new scores are lower than the old ones (`alpha`, shared between the examples it rechecks)
@@ -199,24 +199,30 @@ An example that always passed in the baseline and now always fails is reported. 
 
 The gate does not recheck when something else already fails it, such as the first guard, or when you pass an `ExperimentResult` instead of the `Experiment`.
 
-This table shows how often the gate failed in more than 1,000 simulated runs per cell, which draw from recorded scores of a real app. It is a shop assistant with 24 questions, with `gpt-5.4-mini` as both the app and the judge. Ten of the questions scored differently from run to run:
+As an example, this table shows how often the gate failed in at least 1,000 simulated runs per cell, which draw from recorded scores of one real app. It is a shop assistant with 24 questions, with `gpt-5.4-mini` as both the app and the judge. Ten of the questions scored differently from run to run. Your rates will differ:
 
 | | One baseline run, no recheck | Five baseline runs, with the recheck |
 | --- | --- | --- |
-| Unchanged app, clear judge criteria | 63% | 0.5% |
-| Unchanged app, vague judge criteria | 88% | 4% |
-| One wrong answer, clear judge criteria | 87% | 85% |
-| One wrong answer, vague judge criteria | 92% | 89% |
+| Unchanged app, clear judge criteria | 63% | 1% |
+| Unchanged app, vague judge criteria | 88% | 5% |
+| One wrong answer, clear judge criteria | 87% | 87% |
+| One wrong answer, vague judge criteria | 91% | 91% |
+| An unstable question that now always fails, clear judge criteria | 82% | 83% |
+| An unstable question that now always fails, vague judge criteria | 90% | 92% |
+
+The more often a question already failed in the baseline, the harder it is to see that it got worse. With the clear criteria, the gate caught 97% of the breaks on a question that failed 10% of the time before, and 60% on one that failed 37% of the time. With several evaluators or a few hundred examples, false alarms were somewhat more frequent.
 
 Nearly all missed wrong answers were on one question that the app already got wrong in the baseline. The gate finds what got worse, not what was wrong before.
 
-An answer that is wrong only some of the time is hard to tell from normal variation, and the gate misses most of these. To fail on the first drop instead, pass the `ExperimentResult`. Expect many false alarms if your scores vary:
+An answer that is wrong only some of the time is hard to tell from normal variation, and the gate misses most of these. To fail on the first drop instead, pass the `ExperimentResult`. Expect many false alarms if your scores vary, also with several runs in the baseline:
 
 ```java
 Assertions.assertNoRegression(experiment.run(), "rag");
 ```
 
 If the baseline holds one run per item, the gate cannot know which examples vary. It then runs the example three more times and fails only if it scores low every time. In the test above, this still gave 12% to 24% false alarms, so [write the baseline again](#re-baseline-an-intended-change) from the experiment.
+
+Runs that crash during the recheck are ignored. If half of them or more crash, the item counts as [crashed](#when-items-crash).
 
 A [Dokimos server](../server/ci-gate.md) receives only the first measurement, so it can still show a drop that the gate did not confirm.
 
@@ -239,7 +245,7 @@ A crash says nothing about quality. If the task or an evaluator throws for an it
 - If another item regressed, the gate fails as usual.
 - Otherwise the status is `ERROR`. The test fails, and the message lists the items that crashed instead of a quality drop.
 
-Fix the cause and run the test again. The gate also refuses to write a baseline from a run with errors, because that would record the outage.
+Fix the cause and run the test again. When the gate writes a baseline, it runs single crashed items again. If they keep crashing, it writes nothing, because that would record the outage.
 
 To let the other items decide, set `onErroredItems(WARN)`. The gate then passes with a warning. If no item is left to compare, it still reports `ERROR`.
 
@@ -376,7 +382,7 @@ The `if: always()` on the report step is the load-bearing part. The gate writes 
 
 **Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself.
 
-**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about five runs for each example that scores much lower. In our tests with 24 questions this was 8 to 14 more app calls per run. Writing a baseline runs every example five times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
+**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example five times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
 
 ## Server-based gate
 

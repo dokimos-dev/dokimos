@@ -264,4 +264,28 @@ class BaselineStoreTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("no score and verdict per run");
     }
+
+    @Test
+    void readNamesTheVersionOfANewerFileWithUnknownFields(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("b.json");
+        Files.writeString(file, "{\"formatVersion\":99,\"somethingNew\":true}");
+
+        assertThatThrownBy(() -> BaselineStore.read(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("formatVersion 99")
+                .hasMessageContaining("Upgrade Dokimos");
+    }
+
+    @Test
+    void readRejectsAScoreThatDoesNotMatchItsRuns(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("b.json");
+        Files.writeString(file, """
+                {"formatVersion":2,"experiment":"e","pairing":"positional","runsPerItem":2,
+                 "items":[{"key":"item-0","evaluators":[
+                   {"name":"J","score":1.0,"pass":true,"scores":[1.0,0.0],"passes":[true,false]}]}]}""");
+
+        assertThatThrownBy(() -> BaselineStore.read(file))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not the mean of its runs");
+    }
 }

@@ -1,5 +1,6 @@
 package dev.dokimos.core.gate;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.ExperimentResult;
@@ -120,7 +121,14 @@ public final class BaselineStore {
      * @throws IllegalArgumentException if the file is not valid JSON
      */
     public static BaselineFile read(Path path) throws IOException {
-        BaselineFile baseline = Json.read(Files.readString(path), BaselineFile.class);
+        String json = Files.readString(path);
+        // Check the version before the rest, because a newer format can have fields this version rejects.
+        int version = Json.read(json, JsonNode.class).path("formatVersion").asInt();
+        if (version > BaselineFile.CURRENT_VERSION) {
+            throw new IllegalStateException("Baseline formatVersion " + version
+                    + " is newer than this Dokimos supports (" + BaselineFile.CURRENT_VERSION + "). Upgrade Dokimos.");
+        }
+        BaselineFile baseline = Json.read(json, BaselineFile.class);
         validate(baseline);
         return baseline;
     }
@@ -164,11 +172,6 @@ public final class BaselineStore {
     // --- internals ---
 
     private static void validate(BaselineFile baseline) {
-        if (baseline.formatVersion() > BaselineFile.CURRENT_VERSION) {
-            throw new IllegalStateException("Baseline formatVersion " + baseline.formatVersion()
-                    + " is newer than this Dokimos supports (" + BaselineFile.CURRENT_VERSION
-                    + "). Upgrade Dokimos.");
-        }
         if (baseline.runsPerItem() < 1 || (baseline.formatVersion() == 1 && baseline.runsPerItem() != 1)) {
             throw new IllegalStateException("Version " + baseline.formatVersion()
                     + " baselines do not support runsPerItem=" + baseline.runsPerItem());
@@ -207,6 +210,17 @@ public final class BaselineStore {
                                 || ev.scores().size() != ev.passes().size())) {
                     throw new IllegalStateException("Baseline item '" + item.key()
                             + "' has no score and verdict per run" + " for evaluator '" + ev.name() + "'");
+                }
+                if (ev.scores() != null
+                        && Math.abs(ev.score()
+                                        - ev.scores().stream()
+                                                .mapToDouble(Double::doubleValue)
+                                                .average()
+                                                .orElseThrow())
+                                > 1e-5) {
+                    throw new IllegalStateException("Baseline item '" + item.key() + "' has a score for evaluator '"
+                            + ev.name() + "' that is not the mean of its runs, for example after a merge conflict."
+                            + " Write the baseline again.");
                 }
             }
         }

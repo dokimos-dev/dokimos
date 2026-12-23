@@ -218,7 +218,7 @@ public final class GateConfig {
         // stance (write it, fail once until reviewed and committed).
         private boolean bootstrapPasses = true;
         private boolean updateBaseline = false;
-        // On recorded scores of a real app and judge, five runs kept false alarms below 5%. Three did too,
+        // On recorded scores of a real app and judge, five runs kept false alarms at about 5% or less. Three did too,
         // but noticed fewer answers that are only sometimes wrong.
         private int baselineRuns = 5;
 

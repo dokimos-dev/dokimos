@@ -117,3 +117,11 @@ if [ "$case_count" -gt 0 ]; then
   fi
   echo
 fi
+
+# Coverage loss, changed thresholds, or a baseline that should be written again.
+if [ "$(jq -r '.warnings // [] | length' <<<"$json")" -gt 0 ]; then
+  echo "### Warnings"
+  echo
+  jq -r '.warnings[] | "- " + .' <<<"$json"
+  echo
+fi

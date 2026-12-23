@@ -264,16 +264,27 @@ class RegressionGateRecheckTest {
     }
 
     @Test
-    void aCrashDuringTheRecheckKeepsTheDrop() throws Exception {
+    void aRecheckThatMostlyCrashesIsAnErrorAndNotARegression() throws Exception {
         GateVerdict verdict = verdictOf(experiment(q -> "a", exactMatch(), new Judge(n -> {
-            if (n == 2) {
+            if (n == 2 || n == 3) {
                 throw new IllegalStateException("judge is down");
             }
             return 0.0;
         })));
 
-        assertThat(verdict.status()).isEqualTo("FAIL");
-        assertThat(verdict.warnings()).anySatisfy(w -> assertThat(w).contains("could not be rechecked"));
+        assertThat(verdict.status()).isEqualTo("ERROR");
+        assertThat(verdict.cases()).isEmpty();
+        assertThat(verdict.erroredItems())
+                .containsExactly(
+                        new GateVerdict.ErroredItem(null, "item-3", "Judge", "java.lang.IllegalStateException"));
+    }
+
+    @Test
+    void theFailureMessageAsksToWriteABaselineWithOneRunAgain() {
+        assertThatThrownBy(() -> gate(experiment(q -> "a", exactMatch(), new Judge(n -> 0.0))))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("holds one run per item")
+                .hasMessageContaining("Write it again");
     }
 
     @Test

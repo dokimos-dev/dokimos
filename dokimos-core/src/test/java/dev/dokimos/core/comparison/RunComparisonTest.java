@@ -10,6 +10,8 @@ import dev.dokimos.core.RunResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
 class RunComparisonTest {
@@ -541,6 +543,66 @@ class RunComparisonTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(added.key()).isEqualTo("item-2");
+    }
+
+    @Test
+    void severalNoisyEvaluatorsStayWithinAlphaTogether() {
+        RunComparison engine = RunComparison.builder()
+                .permutationIterations(400)
+                .bootstrapIterations(1)
+                .build();
+        Random random = new Random(7);
+        int falseAlarms = 0;
+        for (int trial = 0; trial < 1000; trial++) {
+            RunComparisonResult result = engine.compare(
+                    severalEvaluators(30, (item, ev) -> random.nextDouble()),
+                    severalEvaluators(30, (item, ev) -> random.nextDouble()));
+            if (!result.regressions().isEmpty()) {
+                falseAlarms++;
+            }
+        }
+        // Without the adjustment about 180 of these runs report a regression.
+        assertThat(falseAlarms).isLessThan(50);
+    }
+
+    @Test
+    void oneDroppedEvaluatorIsFoundAmongNoisyOnes() {
+        Random random = new Random(7);
+        RunComparisonResult result = RunComparison.create()
+                .compare(
+                        severalEvaluators(30, (item, ev) -> random.nextDouble() * 0.2 + 0.8),
+                        severalEvaluators(30, (item, ev) -> random.nextDouble() * 0.2 + (ev == 3 ? 0.6 : 0.8)));
+
+        assertThat(result.regressions())
+                .extracting(EvaluatorDelta::evaluatorName)
+                .containsExactly("Ev3");
+    }
+
+    @Test
+    void evaluatorsThatCannotBeSignificantDoNotCountTowardsTheAdjustment() {
+        // Six dropped items reach p = 0.031, which only passes if the other evaluators are left out.
+        RunComparisonResult result = RunComparison.create()
+                .compare(
+                        severalEvaluators(6, (item, ev) -> 0.9),
+                        severalEvaluators(6, (item, ev) -> ev == 0 || (ev == 1 && item < 3) ? 0.4 : 0.9));
+
+        assertThat(result.regressions())
+                .extracting(EvaluatorDelta::evaluatorName)
+                .containsExactly("Ev0");
+        assertThat(result.regressions().get(0).significance().pValue()).isBetween(0.02, 0.045);
+    }
+
+    /** One run with eight evaluators. No item fails, so only the evaluator scores can differ. */
+    private static List<RunResult> severalEvaluators(int items, BiFunction<Integer, Integer, Double> score) {
+        List<ItemResult> results = new ArrayList<>();
+        for (int item = 0; item < items; item++) {
+            List<EvalResult> evals = new ArrayList<>();
+            for (int ev = 0; ev < 8; ev++) {
+                evals.add(EvalResult.of("Ev" + ev, score.apply(item, ev), 0.0, ""));
+            }
+            results.add(new ItemResult(Example.of("q" + item, "a"), Map.of(), evals));
+        }
+        return List.of(new RunResult(0, results));
     }
 
     private static List<RunResult> continuousRun(double... scores) {

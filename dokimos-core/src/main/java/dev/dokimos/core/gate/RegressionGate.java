@@ -463,6 +463,8 @@ public final class RegressionGate {
             }
         }
         List<GateVerdict.InconclusiveDrop> drops = new ArrayList<>();
+        // The comparison adjusts for the number of evaluators, so each one needs stronger evidence.
+        double alphaPerEvaluator = alpha / Math.max(1, evaluatorNames(baseline).size());
         for (String name : evaluatorNames(baseline)) {
             List<double[]> pairs = new ArrayList<>(); // {baseline, candidate}
             for (BaselineItem item : baseline.items()) {
@@ -490,7 +492,7 @@ public final class RegressionGate {
                         round6(baselineMean),
                         round6(candidateMean),
                         pairs.size(),
-                        itemsNeeded(pairs, drop, alpha)));
+                        itemsNeeded(pairs, drop, alphaPerEvaluator)));
             }
         }
         return drops;

@@ -185,7 +185,7 @@ You can change what `ERROR` and `INCONCLUSIVE` do to the test in the [configurat
 
 A regression is found by either of two guards:
 
-1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. Random changes on a few items do not clear this test.
+1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. Random changes on a few items do not clear this test. With several evaluators, the test asks for stronger evidence from each one, so that adding evaluators does not add false alarms.
 2. **Localized-severe regression.** Any single item whose worst per-evaluator score drop exceeds `severityMargin` (default 0.15) counts, even on a dataset too small for the significance test to react. This catches the one case that broke hard.
 
 ### Rechecking a single drop

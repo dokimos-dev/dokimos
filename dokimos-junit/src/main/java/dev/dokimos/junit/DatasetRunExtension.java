@@ -326,11 +326,11 @@ public class DatasetRunExtension
      * test method finishes all parameterized invocations, completing and flushing the run.
      *
      * <p>
-     * Implements {@link CloseableResource} rather than {@link AutoCloseable} so the store closes it
-     * across the supported JUnit range (5.10.3 through 6.x); 6.x also recognizes
-     * {@link AutoCloseable}, but the older platforms only auto-close {@link CloseableResource}.
+     * Implements both interfaces to cover the supported JUnit range (5.10.3 through 6.x). Older versions
+     * only close a {@link CloseableResource}, and JUnit 6 logs a warning if it is not {@link
+     * AutoCloseable} too. Each version closes it once.
      */
-    private static final class RunState implements CloseableResource {
+    private static final class RunState implements CloseableResource, AutoCloseable {
 
         private final Reporter reporter;
         private final RunHandle handle;

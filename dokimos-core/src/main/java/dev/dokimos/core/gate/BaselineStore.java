@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.slf4j.LoggerFactory;
+import org.slf4j.helpers.NOPLoggerFactory;
 
 /**
  * Reads and writes the regression-gate baseline file, and reconstructs comparison-ready {@link
@@ -63,8 +65,7 @@ public final class BaselineStore {
                 .count();
         if (errored > 0) {
             throw new IllegalStateException("Cannot write a baseline: " + errored
-                    + " item result(s) have errors, so their scores are missing. The log has the full exceptions."
-                    + " Fix the cause and re-run.");
+                    + " item result(s) have errors, so their scores are missing." + errorDetails(runs));
         }
         boolean byId = resolvePairById(runs, config.pairing());
 
@@ -387,5 +388,29 @@ public final class BaselineStore {
         private Double threshold;
         private final List<Double> scores = new ArrayList<>();
         private final List<Boolean> passes = new ArrayList<>();
+    }
+
+    /**
+     * Points to the log for the exceptions. Their messages can contain request details, so they are not part
+     * of the failure message, which test reports publish. Only a project without a logger gets the first one
+     * here, because nothing else would show it.
+     */
+    static String errorDetails(List<RunResult> runs) {
+        return errorDetails(runs, LoggerFactory.getILoggerFactory() instanceof NOPLoggerFactory);
+    }
+
+    static String errorDetails(List<RunResult> runs, boolean noLogger) {
+        String log = "\nThe log has the full exceptions. Fix the cause and re-run.";
+        if (!noLogger) {
+            return log;
+        }
+        return runs.stream()
+                .flatMap(run -> run.itemResults().stream())
+                .flatMap(item -> item.errors().stream())
+                .findFirst()
+                .map(e -> "\nFirst error: " + (e.evaluator() != null ? e.evaluator() : "task") + ": " + e.type() + ": "
+                        + (e.message().length() > 500 ? e.message().substring(0, 500) + "..." : e.message())
+                        + "\nAdd an SLF4J logger, such as slf4j-simple, to see all exceptions.")
+                .orElse(log);
     }
 }

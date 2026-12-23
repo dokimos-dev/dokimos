@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
@@ -154,9 +156,9 @@ public final class RegressionGateRunner {
         if (!verdict.passed()) {
             throw new AssertionError(
                     switch (verdict.status()) {
-                        case "ERROR" -> errorMessage(verdict);
+                        case "ERROR" -> errorMessage(verdict, candidate);
                         case "INCONCLUSIVE" -> inconclusiveMessage(verdict);
-                        default -> failMessage(verdict, baseline);
+                        default -> failMessage(verdict, baseline, baselineFile);
                     });
         }
         for (GateVerdict.RegressedCase c : verdict.unconfirmedCases()) {
@@ -332,7 +334,7 @@ public final class RegressionGateRunner {
      * exact command plus path to accept the change. The path is rendered as passed in (relative for a
      * logical-name call) so the printed {@code commit <path>} is what the user actually commits.
      */
-    private static String failMessage(GateVerdict verdict, Path baseline) {
+    private static String failMessage(GateVerdict verdict, Path baseline, BaselineFile baselineFile) {
         StringBuilder sb = new StringBuilder();
         if (verdict.baselinePassRate() != null && verdict.passRateDelta() != null) {
             sb.append("Eval gate FAILED: pass rate ")
@@ -350,7 +352,7 @@ public final class RegressionGateRunner {
         if (!evaluators.isEmpty()) {
             sb.append('\n').append(topEvaluators(evaluators));
         } else if (!verdict.cases().isEmpty()) {
-            sb.append('\n').append(topCases(verdict));
+            sb.append('\n').append(topCases(verdict, baselineFile));
             verdict.warnings().stream().limit(3).forEach(w -> sb.append('\n').append(w));
         } else {
             // A coverage-loss FAIL (removed evaluator/item) has no regressed evaluator or case; its
@@ -373,12 +375,12 @@ public final class RegressionGateRunner {
      * Builds the ERROR message. It does not offer to accept the change, because a baseline from a run
      * with errors would record the outage.
      */
-    private static String errorMessage(GateVerdict verdict) {
+    private static String errorMessage(GateVerdict verdict, ExperimentResult candidate) {
         return "Eval gate ERROR: " + verdict.erroredCount()
                 + " item(s) crashed, so the gate cannot tell whether quality changed. "
                 + (verdict.comparedPass() ? "The other items show no regression." : "No item could be compared.")
                 + "\n" + topErrors(verdict)
-                + "\nThe log has the full exceptions. Fix the cause and re-run.";
+                + BaselineStore.errorDetails(candidate.runResults());
     }
 
     private static String inconclusiveMessage(GateVerdict verdict) {
@@ -433,7 +435,9 @@ public final class RegressionGateRunner {
         return sb.toString();
     }
 
-    private static String topCases(GateVerdict verdict) {
+    private static String topCases(GateVerdict verdict, BaselineFile baselineFile) {
+        Map<String, String> inputs = new HashMap<>();
+        baselineFile.items().forEach(item -> inputs.put(item.key(), item.input()));
         List<GateVerdict.RegressedCase> cases = verdict.cases();
         StringBuilder sb = new StringBuilder("Regressed cases: ");
         int shown = Math.min(3, cases.size());
@@ -452,6 +456,10 @@ public final class RegressionGateRunner {
                         .append(mean(d.baselineMean()))
                         .append("->")
                         .append(mean(d.candidateMean()));
+            }
+            String input = inputs.get(c.index());
+            if (input != null && !input.isEmpty()) {
+                sb.append(" (").append(input).append(')');
             }
         }
         int more = verdict.totalRegressedCases() - shown;

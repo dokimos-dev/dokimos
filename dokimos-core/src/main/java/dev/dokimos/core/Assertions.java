@@ -5,6 +5,7 @@ import dev.dokimos.core.gate.RegressionGateRunner;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Assertion utilities for evaluation-based testing.
@@ -15,6 +16,9 @@ import java.util.List;
  * local alike), so a failing test is the gate without CI-specific wiring.
  */
 public class Assertions {
+
+    /** Longer inputs and outputs are cut in failure messages. */
+    private static final int MAX_VALUE_LENGTH = 500;
 
     private Assertions() {}
 
@@ -30,9 +34,32 @@ public class Assertions {
             var result = evaluator.evaluate(testCase);
             if (!result.success()) {
                 throw new AssertionError("Evaluation '%s' failed: score=%.2f (threshold=%.2f), reason=%s"
-                        .formatted(result.name(), result.score(), evaluator.threshold(), result.reason()));
+                                .formatted(result.name(), result.score(), evaluator.threshold(), result.reason())
+                        + line("Input:   ", testCase.inputs(), "input")
+                        + line("Expected:", testCase.expectedOutputs(), "output")
+                        + line("Actual:  ", testCase.actualOutputs(), "output"));
             }
         }
+    }
+
+    /**
+     * One entry of a failure message: the primary value, or all values if there is none under the primary
+     * key. Further lines start with a bar, so that text from a model cannot pose as our own output or as a
+     * command to the CI system.
+     */
+    private static String line(String label, Map<String, Object> values, String primaryKey) {
+        if (values.isEmpty()) {
+            return "";
+        }
+        Object primary = values.get(primaryKey);
+        String value = primary != null ? primary.toString() : values.toString();
+        if (value.length() > MAX_VALUE_LENGTH) {
+            int end = Character.isHighSurrogate(value.charAt(MAX_VALUE_LENGTH - 1))
+                    ? MAX_VALUE_LENGTH - 1
+                    : MAX_VALUE_LENGTH;
+            value = value.substring(0, end) + "...";
+        }
+        return "\n  " + label + " " + value.replaceAll("\\R", "\n            | ");
     }
 
     /**

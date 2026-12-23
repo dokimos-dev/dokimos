@@ -159,10 +159,22 @@ The `-Ddokimos.updateBaseline=true` system property does the same thing, but the
 
 ## How the gate decides
 
-The gate fails when either of two independent guards fires:
+The gate reports one of five results:
+
+| Status | Meaning | The test |
+| --- | --- | --- |
+| `PASS` | No regression found. | passes |
+| `FAIL` | Something got worse, or an evaluator from the baseline is missing. | fails |
+| `ERROR` | [Items crashed](#when-items-crash), so the gate cannot tell. | fails |
+| `INCONCLUSIVE` | A score dropped, but there are [too few items](#when-there-are-too-few-items) to tell whether the drop is real. | passes |
+| `NO_BASELINE` | There is no baseline to compare with yet. | passes |
+
+You can change what `ERROR` and `INCONCLUSIVE` do to the test in the [configuration](#configuration).
+
+A regression is found by either of two guards:
 
 1. **Broad regression.** A significance test (McNemar for pass/fail, a paired permutation test with a bootstrap interval otherwise) flags a real aggregate pass-rate drop or a significantly regressed evaluator. Random changes on a few items do not clear this test.
-2. **Localized-severe regression.** Any single item whose worst per-evaluator score drop exceeds `severityMargin` (default 0.15) fails the gate, even on a dataset too small for the significance test to react. This catches the one case that broke hard.
+2. **Localized-severe regression.** Any single item whose worst per-evaluator score drop exceeds `severityMargin` (default 0.15) counts, even on a dataset too small for the significance test to react. This catches the one case that broke hard.
 
 ### Rechecking a single drop
 
@@ -214,13 +226,16 @@ To let the other items decide, set `onErroredItems(WARN)`. The gate then passes 
 
 The verdict file and the pull request comment name the exception type but not its message, which can contain request details. The full exception is in the test log.
 
-### Pin your judge
+### Keep the scores stable
 
-The gate is only as stable as the scores it compares. Deterministic evaluators like `ExactMatchEvaluator` are stable by construction, so they need no special care. For an LLM judge, pin two things so the baseline does not drift:
+The gate is only as stable as the scores it compares. The recheck handles a rare slip, but a judge that is often wrong still causes false alarms. These steps help:
 
-- **`temperature = 0`**: at temperature 0 a modern judge's per-item verdict is effectively fixed run to run, so an unchanged candidate reproduces the baseline.
-- **A dated model snapshot** (e.g. a `-2025-..` id), not a floating alias. A floating alias silently swaps the model under you and moves the baseline for reasons that have nothing to do with your code.
-- **A fixed evaluator set**: adding or removing an evaluator changes the population the significance test runs over, which shifts the other evaluators' p-values. Re-baseline after any evaluator-set change.
+- Set the judge's temperature to 0 if the model supports it. This reduces the variation but does not remove it.
+- Use a dated model snapshot instead of an alias. An alias can switch to a new model, which moves the scores although your code did not change.
+- Keep the set of evaluators fixed. If you add or remove one, write a new baseline, because the overall pass rate then means something else.
+- If your app or judge varies a lot, use `runs(...)` on the experiment. The baseline and each comparison then use the average of several runs, so one lucky or unlucky run does not end up in the baseline.
+
+Evaluators such as `ExactMatchEvaluator` always score the same answer the same way. Their scores still vary if your app answers differently each time.
 
 ## Configuration
 

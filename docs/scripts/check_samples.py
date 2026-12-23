@@ -1,6 +1,6 @@
 """Builds the quickstart project from the page and checks that it behaves as described.
 
-It also compiles the homepage samples. Install the Dokimos modules in the local Maven repository first,
+It also compiles the homepage samples and tries the BOM from the installation page. Install the Dokimos modules in the local Maven repository first,
 then run this with the version to test:
 
     python3 docs/scripts/check_samples.py 0.36.0-SNAPSHOT maven
@@ -18,6 +18,7 @@ import threading
 
 DOCS = pathlib.Path(__file__).resolve().parents[1]
 PAGE = (DOCS / "docs/getting-started/quickstart.md").read_text()
+INSTALLATION = (DOCS / "docs/getting-started/installation.md").read_text()
 HOMEPAGE = (DOCS / "src/pages/index.tsx").read_text()
 
 # What the homepage samples leave out.
@@ -132,6 +133,22 @@ class Project:
         print(f"ok: {name}", flush=True)
 
 
+def use_bom(project, build):
+    """Takes the version from the BOM, as the installation page shows, instead of repeating it."""
+    snippet = next(b for b in re.findall(r"```(?:xml|groovy)\n(.*?)\n```", INSTALLATION, re.S)
+                   if "dokimos-bom" in b and (build == "pom.xml") == b.startswith("<"))
+    text = (project.folder / build).read_text()
+    if build == "pom.xml":
+        text, count = re.subn(r"(<artifactId>dokimos-[\w-]+</artifactId>)\s*<version>[^<]*</version>", r"\1", text)
+        text = text.replace("    <dependencies>", snippet + "\n    <dependencies>", 1)
+    else:
+        text, count = re.subn(r"testImplementation \"dev\.dokimos:dokimos-[\w-]+:[^\"]*\"", "", text)
+        text = text.replace("dependencies {\n", "dependencies {\n" + snippet + "\n", 1)
+    if count != 2:
+        sys.exit(f"Expected two Dokimos dependencies in {build}, found {count}")
+    project.write(build, text)
+
+
 def main(version, tool):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -184,6 +201,9 @@ def main(version, tool):
         project.write("src/test/java/Hero.java", HOMEPAGE_IMPORTS + hero.replace("AssistantEvalTest", "Hero").replace("@Test", ""))
         project.write("src/test/java/First.java", samples["FIRST_EVAL_IMPORTS"] + HOMEPAGE_STUBS + first.replace("FirstEvalTest", "First").replace("@ParameterizedTest", ""))
         project.test("the homepage samples compile")
+
+        use_bom(project, build)
+        project.test("the tests pass with the BOM", api_key="fake")
 
 
 if __name__ == "__main__":

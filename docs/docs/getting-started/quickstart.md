@@ -336,7 +336,7 @@ class SupportAgentTest {
 }
 ```
 
-Set `OPENAI_API_KEY` and run the tests. With Gradle, use `gradle test --rerun`, because Gradle skips tests when no file changed. The first run writes the baseline and calls the agent five times for each example, so that the gate learns how much the scores vary without a change.
+Set `OPENAI_API_KEY` and run the tests. With Gradle, use `gradle test --rerun`, because Gradle skips tests when no file changed. The first run writes the baseline and calls the agent ten times for each example, so that the gate learns how much the scores vary without a change.
 
 To see the gate catch a real problem, remove the `.defaultTools(...)` line from the agent. It can no longer look up orders, so the gate fails:
 

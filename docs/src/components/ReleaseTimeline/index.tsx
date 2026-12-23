@@ -20,7 +20,8 @@ const RELEASES: Release[] = [
               <>
                 <code>assertEval</code> failures show the input, the expected output and the actual
                 output, and the regression gate shows the input of each regressed example. This text
-                also appears in test reports, so use data without personal details if you publish them.
+                also appears in test reports, so use data without personal details if you publish
+                them.
               </>
             ),
           },
@@ -46,8 +47,8 @@ const RELEASES: Release[] = [
             body: (
               <>
                 A new baseline holds ten runs of every example instead of five, which costs twice as
-                many model calls. Set <code>baselineRuns</code> to change it. Existing baselines still
-                work.
+                many model calls. Set <code>baselineRuns</code> to change it. Existing baselines
+                still work.
               </>
             ),
           },

@@ -26,8 +26,8 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
 
 /**
- * Runs the agent against OpenAI and writes one line per run to a file. This costs money, so it stops when the
- * list price of the tokens reaches a limit.
+ * Runs the agent against OpenAI and writes one line per run to a file. This costs money, so it starts no new
+ * runs once the list price of the tokens reaches a limit.
  *
  * <p>Arguments: output file, runs per message of the unchanged app, runs per message of each changed app, and
  * the cost limit in US dollars.
@@ -48,6 +48,9 @@ public final class Record {
 
     public static void main(String[] args) throws Exception {
         Path file = Path.of(args[0]);
+        if (Files.exists(file)) {
+            throw new IllegalArgumentException(file + " exists. Choose a new file, so that recordings do not mix.");
+        }
         int unchangedRuns = Integer.parseInt(args[1]);
         int changedRuns = Integer.parseInt(args[2]);
         double limit = Double.parseDouble(args[3]);

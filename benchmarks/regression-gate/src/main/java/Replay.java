@@ -6,20 +6,25 @@ import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.Evaluator;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.Experiment;
+import dev.dokimos.core.gate.GateConfig;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Runs the regression gate many times on recorded runs and counts how often it fails the build. Each gate gets
@@ -37,7 +42,34 @@ public final class Replay {
     private static final Map<SupportAgent.Variant, Map<Integer, List<JsonNode>>> RUNS =
             new EnumMap<>(SupportAgent.Variant.class);
 
-    private record Outcome(String status, List<String> cases, int extraRuns) {}
+    /** Messages 4 and 9 ask about the order that the tool gets wrong. */
+    private static final int[] ORDER_MESSAGES = {4, 9};
+
+    /** The gate settings to compare. The last one is the default since 0.35.0, the first one works like 0.34.0. */
+    private enum Gate {
+        ONE_RUN("one run", 1, 0),
+        MORE_BASELINE_RUNS("5 baseline runs", 5, 0),
+        RECHECK_ONLY("recheck only", 1, 10),
+        DEFAULT("default", 5, 10);
+
+        private final String label;
+        private final GateConfig config;
+
+        Gate(String label, int baselineRuns, int recheckRuns) {
+            this.label = label;
+            this.config = GateConfig.builder()
+                    .baselineRuns(baselineRuns)
+                    .recheckRuns(recheckRuns)
+                    .build();
+        }
+    }
+
+    private record Outcome(boolean failed, List<String> cases, int extraRuns) {}
+
+    /** Picks the recorded runs of the app that the gate has to judge. */
+    private interface Candidate {
+        Map<Integer, Iterator<JsonNode>> runs(Map<Integer, Iterator<JsonNode>> unchanged, Random random, int build);
+    }
 
     public static void main(String[] args) throws Exception {
         for (String line : Files.readAllLines(Path.of(args[0]))) {
@@ -46,78 +78,110 @@ public final class Replay {
                     .computeIfAbsent(run.get("message").asInt(), m -> new ArrayList<>())
                     .add(run);
         }
-        int gates = Integer.parseInt(args[1]);
-        Path dir = Files.createTempDirectory("gate-benchmark");
+        checkPoolSizes();
+        int builds = Integer.parseInt(args[1]);
 
-        System.out.printf("%-18s %-9s %8s %14s %11s%n", "app", "gate", "fails", "inconclusive", "extra runs");
+        System.out.printf("%-18s %-16s %7s %11s  %s%n", "app", "gate", "fails", "extra runs", "most named messages");
         for (SupportAgent.Variant variant : SupportAgent.Variant.values()) {
-            for (boolean recheck : new boolean[] {false, true}) {
-                List<Outcome> outcomes = IntStream.range(0, gates)
-                        .parallel()
-                        .mapToObj(seed -> gate(variant, recheck, seed, dir))
-                        .toList();
+            for (Gate gate : Gate.values()) {
+                List<Outcome> outcomes = simulate(gate, builds, (unchanged, random, build) -> {
+                    Map<Integer, Iterator<JsonNode>> runs = new HashMap<>(unchanged);
+                    if (variant != SupportAgent.Variant.UNCHANGED) {
+                        runs.putAll(shuffled(RUNS.get(variant), random));
+                    }
+                    return runs;
+                });
                 System.out.printf(
                         Locale.ROOT,
-                        "%-18s %-9s %7.1f%% %13.1f%% %11.1f%n",
+                        "%-18s %-16s %6.1f%% %11.1f  %s%n",
                         variant,
-                        recheck ? "recheck" : "one run",
-                        percent(outcomes, "FAIL"),
-                        percent(outcomes, "INCONCLUSIVE"),
-                        outcomes.stream().mapToInt(Outcome::extraRuns).average().orElse(0));
-                if (variant == SupportAgent.Variant.ONE_ORDER_WRONG) {
-                    // Messages 4 and 9 ask about the order that the tool gets wrong.
-                    long named = outcomes.stream()
-                            .filter(o -> o.cases().contains("item-4") || o.cases().contains("item-9"))
-                            .count();
-                    System.out.printf(Locale.ROOT, "%30.1f%% name a message about that order%n", 100.0 * named / gates);
-                }
+                        gate.label,
+                        percent(outcomes, Outcome::failed),
+                        outcomes.stream().mapToInt(Outcome::extraRuns).average().orElse(0),
+                        mostNamed(outcomes));
             }
+        }
+
+        System.out.printf("%n%-40s %7s %11s%n", "one order message is wrong in", "fails", "names it");
+        for (double share : new double[] {0.1, 0.3, 0.5, 0.7, 0.9, 1.0}) {
+            List<Outcome> outcomes = simulate(Gate.DEFAULT, builds, (unchanged, random, build) -> {
+                int message = ORDER_MESSAGES[build % 2];
+                Iterator<JsonNode> right = unchanged.get(message);
+                Iterator<JsonNode> wrong = shuffled(RUNS.get(SupportAgent.Variant.ONE_ORDER_WRONG), random).get(message);
+                Map<Integer, Iterator<JsonNode>> runs = new HashMap<>(unchanged);
+                runs.put(message, Stream.generate(() -> (random.nextDouble() < share ? wrong : right).next()).iterator());
+                return runs;
+            });
+            int[] build = {0};
+            double named = percent(outcomes, o -> o.cases().contains("item-" + ORDER_MESSAGES[build[0]++ % 2]));
+            System.out.printf(
+                    Locale.ROOT, "%3.0f%% of its runs %31.1f%% %10.1f%%%n", share * 100, percent(outcomes, Outcome::failed), named);
         }
     }
 
-    /** Writes a baseline from the unchanged app, then runs the gate on the given variant. */
-    private static Outcome gate(SupportAgent.Variant variant, boolean recheck, int seed, Path dir) {
-        Random random = new Random(seed);
-        Map<Integer, Deque<JsonNode>> unchanged = shuffled(RUNS.get(SupportAgent.Variant.UNCHANGED), random);
-        Map<Integer, Deque<JsonNode>> candidate = new HashMap<>(unchanged);
-        if (variant != SupportAgent.Variant.UNCHANGED) {
-            candidate.putAll(shuffled(RUNS.get(variant), random));
-        }
-        String name = variant + "-" + recheck + "-" + seed;
-        Path baseline = dir.resolve(name + ".json");
+    /** One build uses up to 16 unchanged runs of a message (5 + 1 + 10) and up to 11 changed ones (1 + 10). */
+    private static void checkPoolSizes() {
+        RUNS.forEach((variant, messages) -> messages.forEach((message, runs) -> {
+            int needed = variant == SupportAgent.Variant.UNCHANGED ? 16 : 11;
+            if (runs.size() < needed) {
+                throw new IllegalArgumentException(
+                        variant + " has only " + runs.size() + " runs of message " + message + ", needs " + needed);
+            }
+        }));
+    }
+
+    private static List<Outcome> simulate(Gate gate, int builds, Candidate candidate) throws IOException {
+        Path dir = Files.createTempDirectory("gate-benchmark");
+        return IntStream.range(0, builds)
+                .parallel()
+                .mapToObj(build -> build(gate, candidate, build, dir))
+                .toList();
+    }
+
+    /** Writes a baseline from the unchanged app, then runs the gate on the candidate. */
+    private static Outcome build(Gate gate, Candidate candidate, int build, Path dir) {
+        Random random = new Random(build);
+        Map<Integer, Iterator<JsonNode>> unchanged = shuffled(RUNS.get(SupportAgent.Variant.UNCHANGED), random);
+        String name = dir.getFileName() + "-" + build + ".json";
+        Path baseline = dir.resolve(name);
         AtomicInteger runs = new AtomicInteger();
         try {
-            check(experiment(unchanged, new AtomicInteger()), recheck, baseline);
+            Assertions.assertNoRegression(experiment(unchanged, new AtomicInteger()), baseline, gate.config);
             try {
-                check(experiment(candidate, runs), recheck, baseline);
+                Experiment changed = experiment(candidate.runs(unchanged, random, build), runs);
+                Assertions.assertNoRegression(changed, baseline, gate.config);
             } catch (AssertionError failed) {
                 // The verdict file has the details.
             }
-            Path file = Path.of("target", "dokimos", name + ".json");
+            Path file = Path.of("target", "dokimos", name);
             JsonNode verdict = JSON.readTree(file.toFile());
             Files.delete(file);
             Files.delete(baseline);
-            if (verdict.get("status").asText().equals("ERROR")) {
-                throw new IllegalStateException("The recording has too few runs for " + name);
+            String status = verdict.get("status").asText();
+            if (status.equals("ERROR")) {
+                throw new IllegalStateException("The replay failed in " + name);
             }
             List<String> cases = new ArrayList<>();
             verdict.get("cases").forEach(c -> cases.add(c.get("index").asText()));
-            return new Outcome(verdict.get("status").asText(), cases, runs.get() - unchanged.size());
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            return new Outcome(status.equals("FAIL"), cases, runs.get() - unchanged.size());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
-    private static void check(Experiment experiment, boolean recheck, Path baseline) {
-        if (recheck) {
-            Assertions.assertNoRegression(experiment, baseline);
-        } else {
-            Assertions.assertNoRegression(experiment.run(), baseline);
-        }
+    /** The three messages that failed builds name most often. */
+    private static String mostNamed(List<Outcome> outcomes) {
+        Map<String, Integer> counts = new HashMap<>();
+        outcomes.stream().filter(Outcome::failed).forEach(o -> o.cases().forEach(c -> counts.merge(c, 1, Integer::sum)));
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(3)
+                .map(e -> String.format(Locale.ROOT, "%s %.0f%%", e.getKey(), 100.0 * e.getValue() / outcomes.size()))
+                .collect(Collectors.joining(", "));
     }
 
     /** An experiment whose task takes the next recorded run of a message instead of calling a model. */
-    private static Experiment experiment(Map<Integer, Deque<JsonNode>> recorded, AtomicInteger runs) {
+    private static Experiment experiment(Map<Integer, Iterator<JsonNode>> recorded, AtomicInteger runs) {
         Map<String, Integer> positions = new HashMap<>();
         List<Example> messages = Messages.all();
         for (int i = 0; i < messages.size(); i++) {
@@ -128,7 +192,7 @@ public final class Replay {
                 .dataset(Messages.dataset())
                 .task(message -> {
                     runs.incrementAndGet();
-                    return Map.of("output", recorded.get(positions.get(message.input())).remove());
+                    return Map.of("output", recorded.get(positions.get(message.input())).next());
                 });
         SCORES.forEach(score -> experiment.evaluator(new RecordedScore(score)));
         return experiment.build();
@@ -148,18 +212,18 @@ public final class Replay {
         }
     }
 
-    private static Map<Integer, Deque<JsonNode>> shuffled(Map<Integer, List<JsonNode>> runs, Random random) {
-        Map<Integer, Deque<JsonNode>> shuffled = new HashMap<>();
+    private static Map<Integer, Iterator<JsonNode>> shuffled(Map<Integer, List<JsonNode>> runs, Random random) {
+        Map<Integer, Iterator<JsonNode>> shuffled = new HashMap<>();
         runs.forEach((message, recorded) -> {
             List<JsonNode> copy = new ArrayList<>(recorded);
             Collections.shuffle(copy, random);
-            shuffled.put(message, new ArrayDeque<>(copy));
+            shuffled.put(message, copy.iterator());
         });
         return shuffled;
     }
 
-    private static double percent(List<Outcome> outcomes, String status) {
-        return 100.0 * outcomes.stream().filter(o -> o.status().equals(status)).count() / outcomes.size();
+    private static double percent(List<Outcome> outcomes, Predicate<Outcome> condition) {
+        return 100.0 * outcomes.stream().filter(condition).count() / outcomes.size();
     }
 
     private Replay() {}

@@ -190,7 +190,7 @@ A regression is found by either of two guards:
 
 ### How often it is wrong
 
-In a [benchmark](https://github.com/dokimos-dev/dokimos/tree/master/benchmarks/regression-gate) with a real agent, 82% of the builds failed although nothing had changed when the gate compared single runs. With the recheck, 2% did. The gate still caught all four changes that made the agent worse. It is one small app, so expect other numbers for yours.
+We measured this in a [benchmark](https://github.com/dokimos-dev/dokimos/tree/master/benchmarks/regression-gate) with a small agent. When nothing had changed, 82% of the builds failed if the gate compared single runs, and 2% failed with the default settings. The gate caught all four changes that broke at least one answer in every run. It misses most changes that go wrong only some of the time: an answer that was wrong in half of the runs was noticed in 7% of the builds. Expect other numbers for your app.
 
 ### Rechecking a single drop
 

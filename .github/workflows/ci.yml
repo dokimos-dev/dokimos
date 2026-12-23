@@ -241,6 +241,22 @@ jobs:
       - name: Test ${{ matrix.module }} against ${{ matrix.property }}=${{ matrix.version }}
         run: mvn -B -U test -pl ${{ matrix.module }} -am -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }} ${{ matrix.args }}
 
+  docker-images:
+    name: Docker Image (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [dokimos-server, dokimos-mcp-server]
+    steps:
+      - uses: actions/checkout@v4
+
+      # The images are published only on a release. Build the JAR stage here, so that a file missing from
+      # the build context fails the pull request and not the release.
+      - name: Build the ${{ matrix.module }} JAR in Docker
+        run: docker build --target builder -f ${{ matrix.module }}/Dockerfile .
+
   dockerfile-modules:
     name: Dockerfile module list
     runs-on: ubuntu-latest

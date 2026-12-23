@@ -199,7 +199,7 @@ An example that always passed in the baseline and now always fails is reported. 
 
 The gate does not recheck when something else already fails it, such as the first guard, or when you pass an `ExperimentResult` instead of the `Experiment`.
 
-This table shows how often the gate failed in 2,000 simulated runs that draw from recorded scores of a real app. It is a shop assistant with 24 questions, with `gpt-5.4-mini` as both the app and the judge. Ten of the questions scored differently from run to run:
+This table shows how often the gate failed in more than 1,000 simulated runs per cell, which draw from recorded scores of a real app. It is a shop assistant with 24 questions, with `gpt-5.4-mini` as both the app and the judge. Ten of the questions scored differently from run to run:
 
 | | One baseline run, no recheck | Five baseline runs, with the recheck |
 | --- | --- | --- |

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/** The baseline of these tests holds one run per item. See RegressionGateBaselineRunsTest for several. */
 class RegressionGateRecheckTest {
 
     @TempDir
@@ -134,11 +135,12 @@ class RegressionGateRecheckTest {
     void aJudgeThatFlipsOncePassesAfterRunningOnlyThatExampleAgain() throws Exception {
         ExperimentResult result = gate(experiment(q -> "a", exactMatch(), new Judge(n -> n == 1 ? 0.0 : 1.0)));
 
-        assertThat(taskCalls).hasSize(11).endsWith("q3");
+        assertThat(taskCalls).hasSize(13).endsWith("q3", "q3", "q3");
         assertThat(result.passRate())
                 .as("the result keeps the scores of the first run")
                 .isEqualTo(0.9);
-        assertThat(logs).anySatisfy(log -> assertThat(log).contains("item-3").contains("not again"));
+        assertThat(logs)
+                .anySatisfy(log -> assertThat(log).contains("item-3").contains("not when the gate ran it again"));
     }
 
     @Test
@@ -159,7 +161,7 @@ class RegressionGateRecheckTest {
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("Eval gate FAILED")
                 .hasMessageContaining("item-3");
-        assertThat(taskCalls).hasSize(11);
+        assertThat(taskCalls).hasSize(13);
     }
 
     @Test
@@ -167,7 +169,7 @@ class RegressionGateRecheckTest {
         gate(experiment(
                 q -> "q5".equals(q) && taskCalls.size() <= 10 ? "wrong" : "a", exactMatch(), new Judge(n -> 1.0)));
 
-        assertThat(taskCalls).hasSize(11).endsWith("q5");
+        assertThat(taskCalls).hasSize(13).endsWith("q5", "q5", "q5");
     }
 
     @Test
@@ -194,26 +196,6 @@ class RegressionGateRecheckTest {
     }
 
     @Test
-    void theRecheckRunsAsOftenAsTheFirstMeasurement() {
-        // Two of the first three runs fail, then every second run. One lucky run must not clear that.
-        Experiment experiment = Experiment.builder()
-                .name("d")
-                .dataset(dataset())
-                .task(example -> {
-                    taskCalls.add(example.input());
-                    return Map.of("output", "a");
-                })
-                .evaluators(List.of(exactMatch(), new Judge(n -> n == 3 || n == 4 ? 1.0 : 0.0)))
-                .runs(3)
-                .build();
-
-        assertThatThrownBy(() -> gate(experiment))
-                .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("item-3");
-        assertThat(taskCalls).hasSize(33);
-    }
-
-    @Test
     void aBreakIsNotHiddenByAnotherEvaluatorWithTheSameName() {
         assertThatThrownBy(() -> gate(experiment(q -> "a", exactMatch(), new Judge(n -> 0.0), new Judge(n -> 1.0))))
                 .isInstanceOf(AssertionError.class)
@@ -225,7 +207,7 @@ class RegressionGateRecheckTest {
         AtomicInteger running = new AtomicInteger();
         AtomicInteger mostRunning = new AtomicInteger();
         Set<String> seen = ConcurrentHashMap.newKeySet();
-        // Three examples fail once. The recheck waits until all three run at the same time.
+        // Three examples fail once. Their nine rechecks wait until three run at the same time.
         CyclicBarrier together = new CyclicBarrier(3);
         Experiment experiment = Experiment.builder()
                 .name("d")
@@ -243,6 +225,8 @@ class RegressionGateRecheckTest {
                         together.await(10, TimeUnit.SECONDS);
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
+                    } finally {
+                        running.decrementAndGet();
                     }
                     return Map.of("output", "a");
                 })
@@ -252,7 +236,7 @@ class RegressionGateRecheckTest {
 
         gate(experiment);
 
-        assertThat(mostRunning).hasValue(3);
+        assertThat(mostRunning.get()).isGreaterThanOrEqualTo(3);
     }
 
     @Test
@@ -316,7 +300,7 @@ class RegressionGateRecheckTest {
 
         gate(experiment);
 
-        assertThat(taskCalls).hasSize(11);
+        assertThat(taskCalls).hasSize(13);
     }
 
     @Test

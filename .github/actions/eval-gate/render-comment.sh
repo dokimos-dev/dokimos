@@ -95,7 +95,7 @@ fi
 if [ "$(jq -r '.unconfirmedCases // [] | length' <<<"$json")" -gt 0 ]; then
   echo "### Not confirmed"
   echo
-  echo "These items scored lower, but not again when they ran a second time."
+  echo "These items scored lower, but not when the gate ran them again."
   echo
   jq -r '.unconfirmedCases[]
     | "- " + (if .datasetItemId != null then "item " + .datasetItemId else "row " + (.index // "?") end)

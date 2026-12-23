@@ -40,6 +40,9 @@ class GateConfigDsl {
     /** What to do when a score dropped but there are too few items to tell whether the drop is real. */
     var onInconclusive: GateConfig.InconclusivePolicy = defaults.onInconclusive()
 
+    /** How often each example runs when the gate writes a baseline from an experiment. */
+    var baselineRuns: Int = defaults.baselineRuns()
+
     /** Whether the first run, which writes the baseline, passes instead of failing once for review. */
     var bootstrapPasses: Boolean = defaults.bootstrapPasses()
     var updateBaseline: Boolean = defaults.updateBaseline()
@@ -56,6 +59,7 @@ class GateConfigDsl {
         .onRemovedEvaluator(onRemovedEvaluator)
         .onErroredItems(onErroredItems)
         .onInconclusive(onInconclusive)
+        .baselineRuns(baselineRuns)
         .bootstrapPasses(bootstrapPasses)
         .updateBaseline(updateBaseline)
         .build()

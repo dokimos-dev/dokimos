@@ -110,6 +110,14 @@ There is no baseline yet, so the first **local** run writes one and passes:
 Baseline created at .../src/test/resources/dokimos/baselines/rag.json. Commit it so the gate compares against it from now on.
 ```
 
+The gate runs every example five times for a new baseline, because many examples score differently from run to run. The log names the unstable ones:
+
+```
+Unstable item 'item-3' (Is shipping free?): Correct passed 3 of 5 runs without a change.
+```
+
+Later runs of the gate run each example once. To use another number for the baseline, set `baselineRuns`.
+
 The new file shows up in your `git status` and your PR diff. Review it and commit it like any other test fixture. From the next run on, the gate compares against it and stays green until quality actually changes.
 
 A **CI** run with no committed baseline does not write one (the checkout is ephemeral, so the write would be lost); it reports `NO_BASELINE` and passes with a warning, measuring nothing. Create and commit the baseline locally first.
@@ -124,26 +132,30 @@ It is a stable projection of a run, not a dump of one. It records exactly what t
 
 ```json
 {
-  "formatVersion" : 1,
+  "formatVersion" : 2,
   "experiment" : "rag",
   "dataset" : {
     "itemCount" : 2
   },
   "pairing" : "positional",
-  "runsPerItem" : 1,
+  "runsPerItem" : 5,
   "items" : [ {
     "key" : "item-0",
     "input" : "What is 2+2?",
     "evaluators" : [ {
       "name" : "Exact Match",
-      "score" : 1.0,
+      "score" : 0.8,
       "threshold" : 1.0,
-      "pass" : true
+      "pass" : true,
+      "scores" : [ 1.0, 1.0, 0.0, 1.0, 1.0 ],
+      "passes" : [ true, true, false, true, true ]
     } ]
   } ],
   "provenance" : { }
 }
 ```
+
+`score` is the mean of the runs, and `pass` is the verdict of most of them. A baseline with one run per item, such as those written by Dokimos 0.34 and earlier, has format version 1 and no `scores` and `passes`. The gate still reads those files.
 
 The `dataset` summary and the `provenance` block (Dokimos version and judge model/temperature, when known) are advisory; the comparison reads neither. They round out what a real committed file looks like.
 
@@ -178,28 +190,33 @@ A regression is found by either of two guards:
 
 ### Rechecking a single drop
 
-If a single example scores much lower, the gate runs it again and fails only if the drop repeats. A judge can score the same answer differently, and an agent can answer the same question differently, so one low score is not yet a regression.
+If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, usually five times, and compares the new scores with the five in the baseline. It fails if:
 
-The recheck runs both the task and the evaluators, as many times as the first measurement (`runs(...)`). A drop is confirmed if the new score is again more than `severityMargin` below the baseline. Drops that do not repeat are listed as not confirmed.
+- the new mean is again more than `severityMargin` below the baseline, and
+- a permutation test shows that the new scores are lower than the old ones (`alpha`, shared between the examples it rechecks)
+
+An example that always passed in the baseline and now always fails is reported. An example that already failed now and then has to get clearly worse. Drops that do not hold up are listed as not confirmed.
 
 The gate does not recheck when something else already fails it, such as the first guard, or when you pass an `ExperimentResult` instead of the `Experiment`.
 
-This table shows how often the gate failed in a simulation with 20 examples, where every example is equally stable and the baseline has no unlucky scores:
+This table shows how often the gate failed in 2,000 simulated runs that draw from recorded scores of a real app. It is a shop assistant with 24 questions, with `gpt-5.4-mini` as both the app and the judge. Ten of the questions scored differently from run to run:
 
-| App | Without the recheck | With the recheck |
+| | One baseline run, no recheck | Five baseline runs, with the recheck |
 | --- | --- | --- |
-| Unchanged, the judge is wrong 2% of the time | 33% | 1% |
-| Unchanged, exact match, the agent slips 2% of the time | 33% | 1% |
-| One example always broken, exact match | 100% | 100% |
-| One example broken half the time, exact match | 50% | 24% |
+| Unchanged app, clear judge criteria | 63% | 0.5% |
+| Unchanged app, vague judge criteria | 88% | 4% |
+| One wrong answer, clear judge criteria | 87% | 85% |
+| One wrong answer, vague judge criteria | 92% | 89% |
 
-Real apps are less even. Often a few examples are unstable, for example because the question is ambiguous or the judge is unsure about the answer, and all others are steady. An unstable example can score low twice in a row, so the recheck does not prevent every false alarm. If the same example keeps failing without a change, make its question, its expected answer or the judge's criteria clearer.
+Nearly all missed wrong answers were on one question that the app already got wrong in the baseline. The gate finds what got worse, not what was wrong before.
 
-As the last row shows, the gate catches an example that breaks only some of the time less often. To fail on the first drop, pass the `ExperimentResult`:
+An answer that is wrong only some of the time is hard to tell from normal variation, and the gate misses most of these. To fail on the first drop instead, pass the `ExperimentResult`. Expect many false alarms if your scores vary:
 
 ```java
 Assertions.assertNoRegression(experiment.run(), "rag");
 ```
+
+If the baseline holds one run per item, the gate cannot know which examples vary. It then runs the example three more times and fails only if it scores low every time. In the test above, this still gave 12% to 24% false alarms, so [write the baseline again](#re-baseline-an-intended-change) from the experiment.
 
 A [Dokimos server](../server/ci-gate.md) receives only the first measurement, so it can still show a drop that the gate did not confirm.
 
@@ -230,15 +247,16 @@ The verdict file and the pull request comment name the exception type but not it
 
 ### Keep the scores stable
 
-The gate is only as stable as the scores it compares. The recheck handles a rare slip, but a judge that is often wrong still causes false alarms. These steps help:
+The gate can only find a drop on an example whose score is steady. The log names the unstable examples when it writes a baseline. To make them steady:
 
-- Set the judge's temperature to 0 if the model supports it. This reduces the variation but does not remove it.
-- Use a dated model snapshot instead of an alias. An alias can switch to a new model, which moves the scores although your code did not change.
-- Keep the set of evaluators fixed. If you add or remove one, write a new baseline, because the overall pass rate then means something else.
 - Give the judge one expected answer per example and criteria that leave little room for opinion.
-- If you use `runs(...)`, raise `severityMargin` as well. With pass/fail scores and `runs(3)`, a single different run moves the average of an example by 0.33, which is more than the default margin of 0.15.
+- Make ambiguous questions clearer. If the app may answer in several ways, say in the expected answer which ones are fine.
+- Set the temperature of the app and the judge to 0 if the models support it. This reduces the variation but does not remove it.
 
-Evaluators such as `ExactMatchEvaluator` always score the same answer the same way. Their scores still vary if your app answers differently each time.
+Two more things move the scores of all examples at once:
+
+- Use a dated model snapshot instead of an alias. An alias can switch to a new model although your code did not change.
+- If you add or remove an evaluator, write a new baseline, because the overall pass rate then means something else.
 
 ## Configuration
 
@@ -285,6 +303,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `onRemovedEvaluator` | `FAIL` | What happens when an evaluator in the baseline is missing from the candidate. `FAIL`, because a dropped evaluator is indistinguishable from hiding a regression; `WARN` to allow it. |
 | `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
 | `onInconclusive` | `WARN` | What happens when a score dropped but there are too few items to tell. `WARN` passes and says what is missing; `FAIL` fails the test. See [When there are too few items](#when-there-are-too-few-items). |
+| `baselineRuns` | `5` | How often each example runs when the gate writes a baseline from an `Experiment`. Three runs gave similar false alarm rates in our test but noticed fewer answers that are only sometimes wrong. |
 | `alpha` | `0.05` | Significance level for the McNemar and permutation tests. Lower is more conservative, so fewer changes are called regressions. |
 | `seed` | `42` | RNG seed for the permutation and bootstrap tests, pinned so a verdict is reproducible run to run. |
 | `permutationIterations` | `10000` | Permutation-test iteration count (guard 1, non-binary scores). |
@@ -357,7 +376,7 @@ The `if: always()` on the report step is the load-bearing part. The gate writes 
 
 **Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself.
 
-**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
+**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about five runs for each example that scores much lower. In our tests with 24 questions this was 8 to 14 more app calls per run. Writing a baseline runs every example five times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
 
 ## Server-based gate
 

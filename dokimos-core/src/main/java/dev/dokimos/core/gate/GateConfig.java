@@ -6,7 +6,7 @@ package dev.dokimos.core.gate;
  * <p>The gate fails on statistically significant aggregate and per-evaluator drops, and on a single
  * item that drops by more than {@code severityMargin}. One changed judgement can cause the second kind.
  * If you give the gate the {@link dev.dokimos.core.Experiment} instead of its result, it runs such an
- * item again before it fails. Pair the gate with a temperature-0 judge for stable scores.
+ * item again and compares the new scores with those in the baseline. Pair the gate with a temperature-0 judge for stable scores.
  *
  * <p>Accessors follow the framework convention (no {@code get} prefix). Construct via {@link
  * #defaults()} or {@link #builder()}.
@@ -58,6 +58,7 @@ public final class GateConfig {
     private final RemovedEvaluatorPolicy onRemovedEvaluator;
     private final ErroredItemPolicy onErroredItems;
     private final InconclusivePolicy onInconclusive;
+    private final int baselineRuns;
     private final boolean bootstrapPasses;
     private final boolean updateBaseline;
 
@@ -73,6 +74,7 @@ public final class GateConfig {
         this.onRemovedEvaluator = b.onRemovedEvaluator;
         this.onErroredItems = b.onErroredItems;
         this.onInconclusive = b.onInconclusive;
+        this.baselineRuns = b.baselineRuns;
         this.bootstrapPasses = b.bootstrapPasses;
         this.updateBaseline = b.updateBaseline;
     }
@@ -171,6 +173,17 @@ public final class GateConfig {
     }
 
     /**
+     * How often each example runs when the gate writes a baseline from an experiment. Several runs show
+     * how much an example varies without any change, so that later variation is not taken for a
+     * regression. A baseline from an {@code ExperimentResult} holds the runs of that result instead.
+     *
+     * @return the number of runs per example in a new baseline
+     */
+    public int baselineRuns() {
+        return baselineRuns;
+    }
+
+    /**
      * Whether a missing-baseline bootstrap writes the file and passes (the default), versus the
      * strict approval-test stance that writes it but fails once so the run is red until the new
      * baseline is reviewed and committed. The CI no-baseline branch is unaffected either way: it
@@ -205,6 +218,9 @@ public final class GateConfig {
         // stance (write it, fail once until reviewed and committed).
         private boolean bootstrapPasses = true;
         private boolean updateBaseline = false;
+        // On recorded scores of a real app and judge, five runs kept false alarms below 5%. Three did too,
+        // but noticed fewer answers that are only sometimes wrong.
+        private int baselineRuns = 5;
 
         /** @param alpha the significance level @return this builder */
         public Builder alpha(double alpha) {
@@ -289,6 +305,16 @@ public final class GateConfig {
         }
 
         /**
+         * @param baselineRuns how often each example runs when the gate writes a baseline from an
+         *     experiment, at least 1 (default 5)
+         * @return this builder
+         */
+        public Builder baselineRuns(int baselineRuns) {
+            this.baselineRuns = baselineRuns;
+            return this;
+        }
+
+        /**
          * Builds the configuration.
          *
          * @return a new {@link GateConfig}
@@ -300,6 +326,9 @@ public final class GateConfig {
             }
             if (severityMargin < 0.0) {
                 throw new IllegalArgumentException("severityMargin must be >= 0: " + severityMargin);
+            }
+            if (baselineRuns < 1) {
+                throw new IllegalArgumentException("baselineRuns must be >= 1: " + baselineRuns);
             }
             return new GateConfig(this);
         }

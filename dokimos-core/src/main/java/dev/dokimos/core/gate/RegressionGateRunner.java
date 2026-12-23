@@ -1,7 +1,10 @@
 package dev.dokimos.core.gate;
 
+import dev.dokimos.core.Example;
 import dev.dokimos.core.Experiment;
 import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemResult;
+import dev.dokimos.core.RunResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +12,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -109,7 +113,7 @@ public final class RegressionGateRunner {
     private static GateVerdict run(
             ExperimentResult candidate, Experiment experiment, Path baseline, GateConfig config, Environment env) {
         if (config.updateBaseline() || env.updateRequested()) {
-            writeBaseline(baseline, candidate, config);
+            writeBaseline(baseline, withBaselineRuns(candidate, experiment, config), config, env);
             env.log().accept("baseline updated at " + baseline.toAbsolutePath());
             // No comparison ran, so comparedPass stays false; the void assertion API discards the
             // returned verdict.
@@ -125,7 +129,7 @@ public final class RegressionGateRunner {
                                 + " commit the file. The gate measured nothing.");
                 return verdict;
             }
-            writeBaseline(baseline, candidate, config);
+            writeBaseline(baseline, withBaselineRuns(candidate, experiment, config), config, env);
             // Absolute path so the user can locate the file just written.
             if (config.bootstrapPasses()) {
                 env.log()
@@ -152,7 +156,9 @@ public final class RegressionGateRunner {
                     });
         }
         for (GateVerdict.RegressedCase c : verdict.unconfirmedCases()) {
-            env.log().accept("Item '" + c.index() + "' scored lower, but not again on a second run; not a regression.");
+            env.log()
+                    .accept("Item '" + c.index()
+                            + "' scored lower, but not when the gate ran it again; not a regression.");
         }
         if ("INCONCLUSIVE".equals(verdict.status())) {
             env.log().accept(inconclusiveMessage(verdict));
@@ -195,11 +201,50 @@ public final class RegressionGateRunner {
 
     // --- internals ---
 
-    private static void writeBaseline(Path baseline, ExperimentResult candidate, GateConfig config) {
+    /** Adds runs to the first ones until there are as many as a baseline should hold. */
+    private static ExperimentResult withBaselineRuns(
+            ExperimentResult candidate, Experiment experiment, GateConfig config) {
+        List<RunResult> runs = new ArrayList<>(candidate.runResults());
+        int missing = config.baselineRuns() - runs.size();
+        if (experiment == null || missing <= 0) {
+            return candidate;
+        }
+        List<Example> examples =
+                runs.get(0).itemResults().stream().map(ItemResult::example).toList();
+        List<Example> toRun = new ArrayList<>(examples.size() * missing);
+        for (int i = 0; i < missing; i++) {
+            toRun.addAll(examples);
+        }
+        List<ItemResult> results = experiment.runExamples(toRun);
+        for (int i = 0; i < missing; i++) {
+            runs.add(new RunResult(runs.size(), results.subList(i * examples.size(), (i + 1) * examples.size())));
+        }
+        return new ExperimentResult(candidate.name(), candidate.description(), candidate.metadata(), runs);
+    }
+
+    private static void writeBaseline(Path baseline, ExperimentResult candidate, GateConfig config, Environment env) {
         try {
             BaselineStore.write(baseline, candidate, config);
+            logUnstableItems(BaselineStore.read(baseline), env);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to write baseline at " + baseline.toAbsolutePath(), e);
+        }
+    }
+
+    /** Names the items whose verdict changed between the runs of a new baseline. */
+    private static void logUnstableItems(BaselineFile baseline, Environment env) {
+        for (BaselineFile.BaselineItem item : baseline.items()) {
+            for (BaselineFile.EvaluatorEntry e : item.evaluators()) {
+                if (e.passes() == null) {
+                    continue;
+                }
+                long passed = e.passes().stream().filter(p -> p).count();
+                if (passed > 0 && passed < e.passes().size()) {
+                    env.log()
+                            .accept("Unstable item '" + item.key() + "' (" + item.input() + "): " + e.name()
+                                    + " passed " + passed + " of " + e.passes().size() + " runs without a change.");
+                }
+            }
         }
     }
 

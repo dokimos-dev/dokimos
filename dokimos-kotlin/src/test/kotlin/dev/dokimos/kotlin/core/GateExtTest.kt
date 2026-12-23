@@ -80,7 +80,7 @@ class GateExtTest {
 
         judged = 0
         val result = gated { if (it == 1) 0.0 else 1.0 }.assertNoRegression(path)
-        assertThat(judged).isEqualTo(2)
+        assertThat(judged).isEqualTo(4)
         assertThat(result.passRate()).isZero()
 
         assertThrows<AssertionError> { gated { 0.0 }.assertNoRegression(path) { severityMargin = 0.2 } }
@@ -104,6 +104,7 @@ class GateExtTest {
             onRemovedEvaluator = GateConfig.RemovedEvaluatorPolicy.WARN
             onErroredItems = GateConfig.ErroredItemPolicy.WARN
             onInconclusive = GateConfig.InconclusivePolicy.FAIL
+            baselineRuns = 3
             bootstrapPasses = false
         }
 
@@ -113,6 +114,7 @@ class GateExtTest {
         assertThat(config.onRemovedEvaluator()).isEqualTo(GateConfig.RemovedEvaluatorPolicy.WARN)
         assertThat(config.onErroredItems()).isEqualTo(GateConfig.ErroredItemPolicy.WARN)
         assertThat(config.onInconclusive()).isEqualTo(GateConfig.InconclusivePolicy.FAIL)
+        assertThat(config.baselineRuns()).isEqualTo(3)
         assertThat(config.bootstrapPasses()).isFalse()
 
         // untouched knobs keep the core defaults

@@ -110,10 +110,10 @@ There is no baseline yet, so the first **local** run writes one and passes:
 Baseline created at .../src/test/resources/dokimos/baselines/rag.json. Commit it so the gate compares against it from now on.
 ```
 
-The gate runs every example five times for a new baseline, because many examples score differently from run to run. The log names the unstable ones:
+The gate runs every example ten times for a new baseline, because many examples score differently from run to run. The log names the unstable ones:
 
 ```
-Unstable item 'item-3' (Is shipping free?): Correct passed 3 of 5 runs without a change.
+Unstable item 'item-3' (Is shipping free?): Correct passed 6 of 10 runs without a change.
 ```
 
 Later runs of the gate run each example once. To use another number for the baseline, set `baselineRuns`.
@@ -218,7 +218,7 @@ The more often a question already failed in the baseline, the harder it is to se
 
 Nearly all missed wrong answers were on one question that the app already got wrong in the baseline. The gate finds what got worse, not what was wrong before.
 
-An answer that is wrong only some of the time is hard to tell from normal variation, and the gate misses most of these. To fail on the first drop instead, turn the recheck off. Expect many false alarms if your scores vary, also with several runs in the baseline:
+An answer that is wrong only some of the time is hard to tell from normal variation. In our tests, the gate named an answer that was wrong in half of its runs in about 30% of the builds with ten baseline runs, and in about 10% with five. Before 0.36.0, five was the default. [Write the baseline again](#re-baseline-an-intended-change) to get ten. To fail on the first drop instead, turn the recheck off. Expect many false alarms if your scores vary, also with several runs in the baseline:
 
 ```java
 GateConfig config = GateConfig.builder().recheckRuns(0).build();
@@ -314,7 +314,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `onRemovedEvaluator` | `FAIL` | What happens when an evaluator in the baseline is missing from the candidate. `FAIL`, because a dropped evaluator is indistinguishable from hiding a regression; `WARN` to allow it. |
 | `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
 | `onInconclusive` | `WARN` | What happens when a score dropped but there are too few items to tell. `WARN` passes and says what is missing; `FAIL` fails the test. See [When there are too few items](#when-there-are-too-few-items). |
-| `baselineRuns` | `5` | How often each example runs when the gate writes a baseline from an `Experiment`. Three runs gave similar false alarm rates in our test but noticed fewer answers that are only sometimes wrong. |
+| `baselineRuns` | `10` | How often each example runs when the gate writes a baseline from an `Experiment`. Five runs cost half as much and gave similar false alarm rates in our tests, but noticed far fewer answers that are only sometimes wrong. `1` writes the old format with one run. |
 | `recheckRuns` | `10` | How often the gate runs an example again before it fails on a single drop. `0` turns the recheck off. Fewer runs cost less, but miss more breaks on unstable examples: in our test, five runs caught 57% to 75% of them and ten runs 86% to 92%. The gate runs an example more often if it needs to for a clear answer. |
 | `alpha` | `0.05` | Significance level for the McNemar and permutation tests. Lower is more conservative, so fewer changes are called regressions. |
 | `seed` | `42` | RNG seed for the permutation and bootstrap tests, pinned so a verdict is reproducible run to run. |

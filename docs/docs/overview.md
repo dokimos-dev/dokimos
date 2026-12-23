@@ -149,7 +149,7 @@ println("Failed: ${result.failCount()}")
   </TabItem>
 </Tabs>
 
-Want the full walkthrough, from adding the dependency to running this in a test? Read the **[Getting started Guide](./getting-started/installation)**.
+Want the full walkthrough, from adding the dependency to running this in a test? Read the **[Quickstart](./getting-started/quickstart)**.
 
 To see what you can build, explore the [examples module](https://github.com/dokimos-dev/dokimos/tree/master/dokimos-examples).
 

@@ -389,10 +389,11 @@ class RegressionGateRunnerTest {
                 .hasMessageContaining("Eval gate ERROR: 5 item(s) crashed")
                 .hasMessageContaining("item-0 task (java.lang.IllegalStateException)")
                 .hasMessageContaining("(+2 more)")
+                // This module's tests run without a logger.
                 .hasMessageContaining("\nFirst error: task: java.lang.IllegalStateException: ")
                 .hasMessageNotContaining("DOKIMOS_UPDATE_BASELINE");
-        assertThatThrownBy(() -> BaselineStore.write(dir.resolve("new.json"), withErrors(5), GateConfig.defaults()))
-                .hasMessageContaining("\nFirst error: task: java.lang.IllegalStateException: ");
+        assertThat(BaselineStore.errorDetails(withErrors(5).runResults(), false))
+                .isEqualTo("\nThe log has the full exceptions. Fix the cause and re-run.");
 
         assertThat(readVerdictJson(dir.resolve("out")).status()).isEqualTo("ERROR");
     }

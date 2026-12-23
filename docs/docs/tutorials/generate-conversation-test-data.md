@@ -554,7 +554,7 @@ RUN_EVAL_TESTS=true OPENAI_API_KEY='your-api-key' mvn test -pl dokimos-examples 
 [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.87 s -- in dev.dokimos.examples.conversation.goldens.SupportGoldenReplayTest
 ```
 
-Each conversation is its own test case, so a regression fails on the case it belongs to, with the judge's verdict attached:
+Each conversation is its own test case, so a regression fails on the case it belongs to. The message starts with the judge's verdict, followed by the input and the answers:
 
 ```text
 java.lang.AssertionError: Evaluation 'Expected Outcome' failed: score=0.00 (threshold=1.00), reason=0/1 tasks completed.

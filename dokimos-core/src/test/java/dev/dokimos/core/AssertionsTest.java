@@ -3,6 +3,7 @@ package dev.dokimos.core;
 import static org.assertj.core.api.Assertions.*;
 
 import dev.dokimos.core.evaluators.ExactMatchEvaluator;
+import dev.dokimos.core.evaluators.RegexEvaluator;
 import dev.dokimos.core.gate.BaselineStore;
 import dev.dokimos.core.gate.GateConfig;
 import java.nio.file.Path;
@@ -172,12 +173,23 @@ class AssertionsTest {
 
     @Test
     void theFailureMessageShowsTheTestCase() {
+        Evaluator failing = RegexEvaluator.builder().pattern("never").build();
         Evaluator exact = ExactMatchEvaluator.builder().build();
 
         assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("Where is it?", "billing", "shipping"), exact))
                 .hasMessageEndingWith("\n  Input:    Where is it?\n  Expected: shipping\n  Actual:   billing");
         assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("q", "x".repeat(600), "y"), exact))
                 .hasMessageEndingWith("Actual:   " + "x".repeat(500) + "...");
+        assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("q", "a\n::error::b", "y"), exact))
+                .hasMessageEndingWith("Actual:   a\n            | ::error::b");
+        EvalTestCase otherKeys = EvalTestCase.builder()
+                .input("question", "q")
+                .expectedOutput("answer", "x")
+                .actualOutput("output", "y")
+                .build();
+        assertThatThrownBy(() -> Assertions.assertEval(otherKeys, failing))
+                .hasMessageContaining("Input:    {question=q}")
+                .hasMessageContaining("Expected: {answer=x}");
     }
 
     // The default-name guard fires before any filesystem or environment access, so calling the public

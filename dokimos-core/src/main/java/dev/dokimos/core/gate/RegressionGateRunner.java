@@ -156,7 +156,7 @@ public final class RegressionGateRunner {
         if (!verdict.passed()) {
             throw new AssertionError(
                     switch (verdict.status()) {
-                        case "ERROR" -> errorMessage(verdict);
+                        case "ERROR" -> errorMessage(verdict, candidate);
                         case "INCONCLUSIVE" -> inconclusiveMessage(verdict);
                         default -> failMessage(verdict, baseline, baselineFile);
                     });
@@ -375,11 +375,12 @@ public final class RegressionGateRunner {
      * Builds the ERROR message. It does not offer to accept the change, because a baseline from a run
      * with errors would record the outage.
      */
-    private static String errorMessage(GateVerdict verdict) {
+    private static String errorMessage(GateVerdict verdict, ExperimentResult candidate) {
         return "Eval gate ERROR: " + verdict.erroredCount()
                 + " item(s) crashed, so the gate cannot tell whether quality changed. "
                 + (verdict.comparedPass() ? "The other items show no regression." : "No item could be compared.")
                 + "\n" + topErrors(verdict)
+                + BaselineStore.firstError(candidate.runResults())
                 + "\nThe log has the full exceptions. Fix the cause and re-run.";
     }
 

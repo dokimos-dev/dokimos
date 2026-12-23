@@ -63,8 +63,8 @@ public final class BaselineStore {
                 .count();
         if (errored > 0) {
             throw new IllegalStateException("Cannot write a baseline: " + errored
-                    + " item result(s) have errors, so their scores are missing. The log has the full exceptions."
-                    + " Fix the cause and re-run.");
+                    + " item result(s) have errors, so their scores are missing." + firstError(runs)
+                    + "\nThe log has the full exceptions. Fix the cause and re-run.");
         }
         boolean byId = resolvePairById(runs, config.pairing());
 
@@ -387,5 +387,16 @@ public final class BaselineStore {
         private Double threshold;
         private final List<Double> scores = new ArrayList<>();
         private final List<Boolean> passes = new ArrayList<>();
+    }
+
+    /** A line with the first error, for projects without a logger. Empty when no item has an error. */
+    static String firstError(List<RunResult> runs) {
+        return runs.stream()
+                .flatMap(run -> run.itemResults().stream())
+                .flatMap(item -> item.errors().stream())
+                .findFirst()
+                .map(e -> "\nFirst error: " + (e.evaluator() != null ? e.evaluator() : "task") + ": " + e.type() + ": "
+                        + (e.message().length() > 500 ? e.message().substring(0, 500) + "..." : e.message()))
+                .orElse("");
     }
 }

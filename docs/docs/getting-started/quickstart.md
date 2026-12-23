@@ -14,7 +14,7 @@ The example is a support app that sends each message to the right team.
 
 ## Step 1: Write an eval
 
-Create an empty folder with these files. If you already have a project, add only the `dokimos-junit` dependency.
+Create an empty folder with these files. If you already have a project, add only the `dokimos-junit` dependency, and see the [JUnit page](../integrations/junit#quick-start) for projects on JUnit 5.
 
 <Tabs groupId="build-tool">
 <TabItem value="maven" label="Maven" default>
@@ -142,7 +142,7 @@ Run it with `mvn test`, or with `gradle test`. All four examples pass.
 
 An eval is only useful if it fails when the app gets worse. In `TicketRouter`, change the shipping rule so that it no longer knows the word "package":
 
-```java
+```java title="TicketRouter.java, broken on purpose"
 if (text.contains("parcel") || text.contains("delivery")) {
 ```
 
@@ -248,7 +248,7 @@ testImplementation "dev.dokimos:dokimos-spring-ai:${dokimosVersion}"
 </TabItem>
 </Tabs>
 
-The agent can look up orders:
+The agent can look up orders. The build files above compile with `-parameters`. If yours does not, add that option, because the model otherwise sees the tool's argument as `arg0`.
 
 ```java title="src/main/java/SupportAgent.java"
 import org.springframework.ai.chat.client.ChatClient;
@@ -336,7 +336,7 @@ class SupportAgentTest {
 }
 ```
 
-Set `OPENAI_API_KEY` and run the tests. The first run writes the baseline and calls the agent five times for each example, so that the gate learns how much the scores vary without a change.
+Set `OPENAI_API_KEY` and run the tests. With Gradle, use `gradle test --rerun`, because Gradle skips tests when no file changed. The first run writes the baseline and calls the agent five times for each example, so that the gate learns how much the scores vary without a change.
 
 To see the gate catch a real problem, remove the `.defaultTools(...)` line from the agent. It can no longer look up orders, so the gate fails:
 

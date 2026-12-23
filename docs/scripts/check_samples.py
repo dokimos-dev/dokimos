@@ -40,7 +40,9 @@ class FakeModel(http.server.BaseHTTPRequestHandler):
         request = json.loads(self.read_body())
         last = request["messages"][-1]
         message = {"role": "assistant", "content": '{"score": 1.0, "reason": "ok"}'}
-        if request.get("tools") and last["role"] == "user" and "1001" in last["content"]:
+        tools = json.dumps(request.get("tools"))
+        # Without the -parameters option, the argument would be called arg0.
+        if "orderNumber" in tools and last["role"] == "user" and "1001" in last["content"]:
             call = {"name": "orderStatus", "arguments": json.dumps({"orderNumber": "1001"})}
             message = {
                 "role": "assistant",
@@ -113,7 +115,7 @@ class Project:
         env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS", "OPENAI_API_KEY")}
         if api_key:
             env["OPENAI_API_KEY"] = api_key
-        command = ["mvn", "-B", "test"] if self.tool == "maven" else [os.environ.get("GRADLE", "gradle"), "test"]
+        command = ["mvn", "-B", "test"] if self.tool == "maven" else [os.environ.get("GRADLE", "gradle"), "test", "--rerun"]
         run = subprocess.run(command, cwd=self.folder, env=env, capture_output=True, text=True, timeout=600)
         output = run.stdout + run.stderr
         problems = []
@@ -134,14 +136,14 @@ def main(version, tool):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     router = "src/main/java/TicketRouter.java"
-    good, broken = '"package"', '"parcel"'
+    broken = " " * 8 + blocks("TicketRouter.java, broken on purpose")[0]
+    good = next(line for line in blocks(router)[0].splitlines() if "delivery" in line)
 
     with tempfile.TemporaryDirectory() as folder:
         project = Project(pathlib.Path(folder), version, tool, f"http://127.0.0.1:{server.server_port}")
         build = "pom.xml" if tool == "maven" else "build.gradle"
         project.copy(build)
         if tool == "gradle":
-            project.write("settings.gradle", "rootProject.name = 'first-eval'")
             local = "mavenLocal { content { includeGroup 'dev.dokimos' } }"
             project.replace(build, "mavenCentral()", local + "\n    mavenCentral()")
         project.copy(router)
@@ -155,6 +157,9 @@ def main(version, tool):
 
         project.copy("src/test/java/TicketRouterGateTest.java")
         project.test("step 3 writes the baseline")
+        path = re.search(r"writes `(src/test/resources/\S+?\.json)`", PAGE).group(1)
+        if not (project.folder / path).exists():
+            sys.exit(f"The page says that the first run writes {path}, but it does not")
         project.replace(router, good, broken)
         project.test("step 3 fails", outputs[1])
         project.replace(router, broken, good)

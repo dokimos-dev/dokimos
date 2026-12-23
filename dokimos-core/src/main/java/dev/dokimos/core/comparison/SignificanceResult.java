@@ -4,6 +4,7 @@ package dev.dokimos.core.comparison;
  * Outcome of a statistical significance test on a paired comparison.
  *
  * @param method      test used ("mcnemar" or "permutation")
+ * @param pValue      p-value of the test; for an evaluator, it accounts for all evaluators in the comparison
  * @param significant true when {@code pValue} is below the configured alpha
  * @param ciLow       lower bound of the bootstrap CI, or null when not computed
  * @param ciHigh      upper bound of the bootstrap CI, or null when not computed

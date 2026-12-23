@@ -56,7 +56,7 @@ implementation "dev.dokimos:dokimos-kotlin:${dokimosVersion}"
 </TabItem>
 </Tabs>
 
-Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on this site use the latest release.
+Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on dokimos.dev show the latest release. In the Markdown source, they contain a placeholder that you replace with it.
 
 ## Step 2: Add an integration (optional)
 

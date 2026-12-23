@@ -78,11 +78,12 @@ async function latestReleaseVersion(fallback: string): Promise<string> {
     const res = await fetch("https://api.github.com/repos/dokimos-dev/dokimos/releases/latest", {
       headers,
     });
-    if (!res.ok) return fallback;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { tag_name?: string };
     const version = (data.tag_name ?? "").replace(/^v/, "");
     return /^\d+\.\d+\.\d+/.test(version) ? version : fallback;
-  } catch {
+  } catch (e) {
+    console.warn(`Could not read the latest release (${e}). The docs show ${fallback}.`);
     return fallback;
   }
 }

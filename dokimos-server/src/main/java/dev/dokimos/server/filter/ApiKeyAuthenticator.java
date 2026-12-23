@@ -3,6 +3,8 @@ package dev.dokimos.server.filter;
 import dev.dokimos.server.config.ApiKeyProperties;
 import dev.dokimos.server.entity.ApiKey;
 import dev.dokimos.server.repository.ApiKeyRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.http.HttpMethod;
@@ -65,11 +67,18 @@ public class ApiKeyAuthenticator implements Authenticator {
             return Optional.empty();
         }
         String providedKey = authorizationHeader.substring(BEARER_PREFIX.length());
-        if (legacyKeyConfigured && apiKeyProperties.getApiKey().equals(providedKey)) {
+        if (legacyKeyConfigured && isLegacyKey(providedKey)) {
             return Optional.of(Principal.system());
         }
         String keyHash = ApiKeyHasher.sha256Hex(providedKey);
         return apiKeyRepository.findByKeyHashAndEnabledTrue(keyHash).map(this::toPrincipal);
+    }
+
+    /** Takes the same time wherever the keys differ, so that response times do not reveal the key. */
+    private boolean isLegacyKey(String providedKey) {
+        return MessageDigest.isEqual(
+                apiKeyProperties.getApiKey().getBytes(StandardCharsets.UTF_8),
+                providedKey.getBytes(StandardCharsets.UTF_8));
     }
 
     private Principal toPrincipal(ApiKey key) {

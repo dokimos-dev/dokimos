@@ -29,8 +29,6 @@ docs/
 # Test files
 **/test/
 **/tests/
-**/*Test.java
-**/*Tests.java
 **/src/test/
 
 # CI/CD

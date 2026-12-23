@@ -95,16 +95,18 @@ class RegressionGateBaselineRunsTest {
     }
 
     @Test
-    void aNewBaselineHoldsFiveRunsAndNamesUnstableItems() throws Exception {
+    void aNewBaselineHoldsTenRunsAndNamesUnstableItems() throws Exception {
         Path path = baseline((q, run) -> "q3".equals(q) && run % 2 == 0 ? 0.0 : 1.0, GateConfig.defaults());
 
         BaselineFile file = BaselineStore.read(path);
-        assertThat(taskCalls).isEqualTo(50);
-        assertThat(file.runsPerItem()).isEqualTo(5);
-        assertThat(file.items().get(3).evaluators().get(0).scores()).containsExactly(1.0, 0.0, 1.0, 0.0, 1.0);
+        assertThat(taskCalls).isEqualTo(100);
+        assertThat(file.runsPerItem()).isEqualTo(10);
+        assertThat(file.items().get(3).evaluators().get(0).scores())
+                .startsWith(1.0, 0.0, 1.0)
+                .hasSize(10);
         assertThat(logs)
                 .filteredOn(log -> log.startsWith("Unstable"))
-                .containsExactly("Unstable item 'item-3' (q3): Judge passed 3 of 5 runs without a change.");
+                .containsExactly("Unstable item 'item-3' (q3): Judge passed 5 of 10 runs without a change.");
     }
 
     @Test
@@ -135,6 +137,15 @@ class RegressionGateBaselineRunsTest {
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("item-3 Judge 1->0");
         assertThat(taskCalls).isEqualTo(20);
+    }
+
+    @Test
+    void aStableItemThatIsWrongHalfTheTimeFails() {
+        Path path = baseline((q, run) -> 1.0, GateConfig.defaults());
+
+        assertThatThrownBy(() -> gate(path, (q, run) -> "q3".equals(q) && run % 2 == 1 ? 0.0 : 1.0))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("item-3");
     }
 
     @Test
@@ -181,7 +192,7 @@ class RegressionGateBaselineRunsTest {
 
         assertThatThrownBy(() -> gate(path, (q, run) -> "q3".equals(q) ? 0.0 : 1.0))
                 .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("item-3 Judge 0.8->0");
+                .hasMessageContaining("item-3 Judge 0.9->0");
     }
 
     @Test
@@ -253,9 +264,9 @@ class RegressionGateBaselineRunsTest {
                 },
                 GateConfig.defaults());
 
-        assertThat(taskCalls).isEqualTo(51);
+        assertThat(taskCalls).isEqualTo(101);
         assertThat(BaselineStore.read(path).items().get(3).evaluators().get(0).scores())
-                .hasSize(5);
+                .hasSize(10);
     }
 
     @Test

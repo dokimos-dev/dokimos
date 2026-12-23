@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://dokimos.dev/overview">Documentation</a> •
-  <a href="https://dokimos.dev/category/getting-started">Getting Started</a> •
+  <a href="https://dokimos.dev/getting-started/quickstart">Quickstart</a> •
   <a href="./dokimos-examples">Examples</a> •
   <a href="https://github.com/dokimos-dev/dokimos/issues">Issues</a>
 </p>

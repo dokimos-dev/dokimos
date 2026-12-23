@@ -55,8 +55,8 @@ const RELEASES: Release[] = [
             body: (
               <>
                 If the task or an evaluator throws, the gate reports <code>ERROR</code> instead of
-                passing or showing a regression. Set <code>onErroredItems(WARN)</code> to decide on the
-                other examples. <code>ItemResult.errors()</code> holds what went wrong.
+                passing or showing a regression. Set <code>onErroredItems(WARN)</code> to decide on
+                the other examples. <code>ItemResult.errors()</code> holds what went wrong.
               </>
             ),
           },
@@ -80,8 +80,8 @@ const RELEASES: Release[] = [
             title: "Tool calls from a Spring AI ChatClient",
             body: (
               <>
-                <code>SpringAiSupport.agentTask(chatClient)</code> runs a <code>ChatClient</code> over
-                a dataset and records its tool calls and answer.{" "}
+                <code>SpringAiSupport.agentTask(chatClient)</code> runs a <code>ChatClient</code>{" "}
+                over a dataset and records its tool calls and answer.{" "}
                 <code>SpringAiTraceCollector</code> does the same for a single request, including
                 streamed ones. The agent and its tools do not change.
               </>
@@ -101,8 +101,8 @@ const RELEASES: Release[] = [
             body: (
               <>
                 <code>SpringAiSupport</code> now has the synchronous <code>simpleTask</code> and{" "}
-                <code>measuredTask</code>, next to the async variants. <code>measuredAgentTask</code>{" "}
-                adds tokens, latency, and cost to an agent run.
+                <code>measuredTask</code>, next to the async variants.{" "}
+                <code>measuredAgentTask</code> adds tokens, latency, and cost to an agent run.
               </>
             ),
           },
@@ -115,8 +115,8 @@ const RELEASES: Release[] = [
             title: "Tested with Spring AI 2.1",
             body: (
               <>
-                CI now runs <code>dokimos-spring-ai</code> against Spring AI 2.1.1, next to 1.1.2 and
-                1.1.6.
+                CI now runs <code>dokimos-spring-ai</code> against Spring AI 2.1.1, next to 1.1.2
+                and 1.1.6.
               </>
             ),
           },
@@ -167,8 +167,8 @@ const RELEASES: Release[] = [
             body: (
               <>
                 <code>measuredTask {"{ }"}</code> and <code>autoCloseReporter</code> are available
-                on the experiment DSL. Setting both <code>task</code> and{" "}
-                <code>measuredTask</code> now fails fast.
+                on the experiment DSL. Setting both <code>task</code> and <code>measuredTask</code>{" "}
+                now fails fast.
               </>
             ),
           },
@@ -211,17 +211,17 @@ const RELEASES: Release[] = [
             title: "ADK 2.0 workflow traces",
             body: (
               <>
-                For a run through an ADK 2.0 <code>Workflow</code>, <code>AgentTrace</code>{" "}
-                metadata now holds <code>visitedNodes</code>, <code>routes</code>,{" "}
-                <code>nodeOutputs</code>, and the structured <code>output</code> of the root
-                workflow. Tool calls carry <code>nodeName</code> and <code>nodePath</code>. Runs
-                that are not workflows keep the same metadata as before.
+                For a run through an ADK 2.0 <code>Workflow</code>, <code>AgentTrace</code> metadata
+                now holds <code>visitedNodes</code>, <code>routes</code>, <code>nodeOutputs</code>,
+                and the structured <code>output</code> of the root workflow. Tool calls carry{" "}
+                <code>nodeName</code> and <code>nodePath</code>. Runs that are not workflows keep
+                the same metadata as before.
               </>
             ),
           },
           {
             title: "Workflow examples",
-            body: "Runnable Java and Kotlin workflow examples, and an \"Evaluate ADK 2.0 Workflows\" section in the ADK guide.",
+            body: 'Runnable Java and Kotlin workflow examples, and an "Evaluate ADK 2.0 Workflows" section in the ADK guide.',
           },
         ],
       },
@@ -233,9 +233,9 @@ const RELEASES: Release[] = [
             body: (
               <>
                 <code>dokimos-adk-java</code> and <code>dokimos-adk-kotlin</code> now build against
-                ADK 2.0.0, and their task, judge, and trace helpers accept any ADK{" "}
-                <code>Node</code>, including a <code>Workflow</code>. This breaks users of ADK 1.x,
-                who should stay on Dokimos 0.31.0.
+                ADK 2.0.0, and their task, judge, and trace helpers accept any ADK <code>Node</code>
+                , including a <code>Workflow</code>. This breaks users of ADK 1.x, who should stay
+                on Dokimos 0.31.0.
               </>
             ),
           },
@@ -270,8 +270,8 @@ const RELEASES: Release[] = [
               <>
                 The new <code>dokimos-adk-java</code> module adds <code>AdkTraceCollector</code>, an
                 ADK plugin that records tool calls, tool definitions, retrieved context,
-                conversations, tokens, and cost. <code>AdkSupport</code> turns an ADK model,
-                runner, or agent into a task or a judge.
+                conversations, tokens, and cost. <code>AdkSupport</code> turns an ADK model, runner,
+                or agent into a task or a judge.
               </>
             ),
           },
@@ -304,8 +304,8 @@ const RELEASES: Release[] = [
                 <code>TypedEvaluator.of(Output.class)</code> selects fields with{" "}
                 <code>extracting(...)</code> and passes them to an existing evaluator through{" "}
                 <code>evaluateWith(...)</code>. The primary extractor also reads a golden with the
-                same shape; <code>expecting(...)</code> supplies a separate type and getter when
-                the golden differs. Inputs and metadata pass through unchanged, and{" "}
+                same shape; <code>expecting(...)</code> supplies a separate type and getter when the
+                golden differs. Inputs and metadata pass through unchanged, and{" "}
                 <code>name(...)</code> gives each field a distinct name in the report.
               </>
             ),
@@ -427,7 +427,7 @@ const RELEASES: Release[] = [
             ),
           },
         ],
-      }
+      },
     ],
   },
   {
@@ -453,7 +453,7 @@ const RELEASES: Release[] = [
             ),
           },
         ],
-      }
+      },
     ],
   },
   {
@@ -487,11 +487,10 @@ const RELEASES: Release[] = [
                 <code>toTestCase()</code>/<code>toTestCase(tools)</code> build a deterministic case
                 (input is the last user message), while <code>toTestCase(tools, tasks)</code> builds
                 the judge case for <code>TaskCompletionEvaluator</code> and{" "}
-                <code>ToolArgumentHallucinationEvaluator</code> over the whole conversation, with tool
-                calls rendered name-only so their arguments stay out of the hallucination grounding.
-                Also{" "}
-                <code>toAgentTrace()</code>/<code>toAgentOutputs()</code> for the standard agent
-                output map.
+                <code>ToolArgumentHallucinationEvaluator</code> over the whole conversation, with
+                tool calls rendered name-only so their arguments stay out of the hallucination
+                grounding. Also <code>toAgentTrace()</code>/<code>toAgentOutputs()</code> for the
+                standard agent output map.
               </>
             ),
           },
@@ -522,13 +521,13 @@ const RELEASES: Release[] = [
             title: "Server-free regression gate",
             body: (
               <>
-                <code>Assertions.assertNoRegression(result, "name")</code> compares a fresh experiment
-                result against a committed baseline at{" "}
-                <code>src/test/resources/dokimos/baselines/&lt;name&gt;.json</code> and throws on a real
-                regression. Two guards fire it: a significance test on the aggregate pass rate and
-                per-evaluator means (quiet on judge noise), and a localized-severity check that catches
-                a single item breaking hard. The first local run writes the baseline and fails once so
-                you review and commit it.
+                <code>Assertions.assertNoRegression(result, "name")</code> compares a fresh
+                experiment result against a committed baseline at{" "}
+                <code>src/test/resources/dokimos/baselines/&lt;name&gt;.json</code> and throws on a
+                real regression. Two guards fire it: a significance test on the aggregate pass rate
+                and per-evaluator means (quiet on judge noise), and a localized-severity check that
+                catches a single item breaking hard. The first local run writes the baseline and
+                fails once so you review and commit it.
               </>
             ),
           },
@@ -536,8 +535,8 @@ const RELEASES: Release[] = [
             title: "Kotlin assertNoRegression",
             body: (
               <>
-                <code>ExperimentResult.assertNoRegression(...)</code> is available as a Kotlin extension
-                so the gate reads naturally from a Kotlin test.
+                <code>ExperimentResult.assertNoRegression(...)</code> is available as a Kotlin
+                extension so the gate reads naturally from a Kotlin test.
               </>
             ),
           },
@@ -546,9 +545,9 @@ const RELEASES: Release[] = [
             body: (
               <>
                 The <code>eval-gate-report</code> composite action renders each per-baseline verdict
-                JSON under <code>target/dokimos</code> into the job summary and a sticky PR comment, and
-                fails the step on a regression. Pair it with <code>if: always()</code> so the comment
-                posts even after a failing build.
+                JSON under <code>target/dokimos</code> into the job summary and a sticky PR comment,
+                and fails the step on a regression. Pair it with <code>if: always()</code> so the
+                comment posts even after a failing build.
               </>
             ),
           },
@@ -570,11 +569,11 @@ const RELEASES: Release[] = [
               <>
                 Capture per-call <code>tokensIn</code>/<code>tokensOut</code>, <code>costUsd</code>,
                 and <code>latencyMs</code> across all five adapters via measured tasks (
-                <code>measuredTask</code>/<code>measuredAsyncTask</code>/<code>measuredTextTask</code>,
-                and <code>EmbabelTraceCollector.callMetrics</code>). Cost is composed at capture time
-                through a pluggable <code>PriceTable</code> seam in <code>dokimos-core</code> —
-                Dokimos ships no price data, you supply the map. The run detail rolls up Total
-                Tokens, Total Cost, and Avg Latency.
+                <code>measuredTask</code>/<code>measuredAsyncTask</code>/
+                <code>measuredTextTask</code>, and <code>EmbabelTraceCollector.callMetrics</code>).
+                Cost is composed at capture time through a pluggable <code>PriceTable</code> seam in{" "}
+                <code>dokimos-core</code> — Dokimos ships no price data, you supply the map. The run
+                detail rolls up Total Tokens, Total Cost, and Avg Latency.
               </>
             ),
           },
@@ -967,34 +966,37 @@ export default function ReleaseTimeline() {
       {RELEASES.map((rel) => {
         const isLatest = rel.version === latestVersion;
         return (
-        <section key={rel.version} className={`${styles.release} ${isLatest ? styles.current : ""}`}>
-          <span className={styles.node} aria-hidden="true" />
-          <div className={styles.head}>
-            <h2 id={slug(rel.version)} className={styles.ver}>
-              v{rel.version}
-            </h2>
-            {isLatest && <span className={styles.tag}>Latest</span>}
-            <span className={styles.date}>{rel.date}</span>
-          </div>
-          {rel.lead && <p className={styles.lead}>{rel.lead}</p>}
-          {rel.groups.map((g) => (
-            <div key={g.label} className={styles.group}>
-              <div className={styles.groupHead}>
-                <span className={`${styles.label} ${styles[g.label.toLowerCase()]}`}>
-                  {g.label}
-                </span>
-                <span className={styles.rule} />
-              </div>
-              <ul className={styles.list}>
-                {g.items.map((it) => (
-                  <li key={it.title}>
-                    <strong>{it.title}.</strong> {it.body}
-                  </li>
-                ))}
-              </ul>
+          <section
+            key={rel.version}
+            className={`${styles.release} ${isLatest ? styles.current : ""}`}
+          >
+            <span className={styles.node} aria-hidden="true" />
+            <div className={styles.head}>
+              <h2 id={slug(rel.version)} className={styles.ver}>
+                v{rel.version}
+              </h2>
+              {isLatest && <span className={styles.tag}>Latest</span>}
+              <span className={styles.date}>{rel.date}</span>
             </div>
-          ))}
-        </section>
+            {rel.lead && <p className={styles.lead}>{rel.lead}</p>}
+            {rel.groups.map((g) => (
+              <div key={g.label} className={styles.group}>
+                <div className={styles.groupHead}>
+                  <span className={`${styles.label} ${styles[g.label.toLowerCase()]}`}>
+                    {g.label}
+                  </span>
+                  <span className={styles.rule} />
+                </div>
+                <ul className={styles.list}>
+                  {g.items.map((it) => (
+                    <li key={it.title}>
+                      <strong>{it.title}.</strong> {it.body}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
         );
       })}
     </div>

@@ -7,7 +7,7 @@ sidebar_position: 1
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-This page shows you how to add Dokimos to a Java or Kotlin project so you can start writing evaluations.
+This page shows you how to add Dokimos to a Java or Kotlin project. To start from an empty folder, follow the [Quickstart](./quickstart) instead.
 
 You only need one dependency to start: `dokimos-core`. Kotlin users add a second one for the DSL. Integrations (JUnit, LangChain4j, Spring AI, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, Embabel) are extra dependencies you add when you want them.
 
@@ -93,6 +93,39 @@ Each integration page lists its exact dependency block. For example, to run eval
 
 ```groovy
 testImplementation 'dev.dokimos:dokimos-junit:${dokimosVersion}'
+```
+
+</TabItem>
+</Tabs>
+
+## Set the version once
+
+If you use several Dokimos modules, import the BOM. Then you set the version in one place and leave it out everywhere else. The BOM is available from version 0.36.0.
+
+<Tabs groupId="build-tool">
+<TabItem value="maven" label="Maven" default>
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>dev.dokimos</groupId>
+            <artifactId>dokimos-bom</artifactId>
+            <version>${dokimos.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+</TabItem>
+<TabItem value="gradle" label="Gradle">
+
+```groovy
+testImplementation platform("dev.dokimos:dokimos-bom:${dokimosVersion}")
+testImplementation 'dev.dokimos:dokimos-junit'
+testImplementation 'dev.dokimos:dokimos-spring-ai'
 ```
 
 </TabItem>

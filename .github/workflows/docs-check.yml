@@ -1,0 +1,65 @@
+name: "Docs: check"
+
+# ci.yml ignores docs/**, so changes to the docs are checked here. The code paths are listed too, because
+# renaming a public class can break a sample.
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'pom.xml'
+      - 'dokimos-core/**'
+      - 'dokimos-junit/**'
+      - 'dokimos-spring-ai/**'
+      - '.github/workflows/docs-check.yml'
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_ARGS: >-
+    -gs .mvn/ci-settings.xml
+    -Daether.connector.http.retryHandler.count=8
+    -Daether.transport.http.retryHandler.count=8
+
+jobs:
+  site:
+    name: Docs site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci
+        working-directory: docs
+      - run: npm run format:check
+        working-directory: docs
+      - run: npm run build
+        working-directory: docs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  samples:
+    name: Docs samples (${{ matrix.tool }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [maven, gradle]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+      - name: Install the modules that the samples use
+        run: mvn -B -q install -pl dokimos-core,dokimos-junit,dokimos-spring-ai -am -DskipTests -Dmaven.javadoc.skip
+      - name: Build and run the samples
+        env:
+          MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml
+        run: |
+          version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -1)
+          python3 docs/scripts/check_samples.py "$version" ${{ matrix.tool }}

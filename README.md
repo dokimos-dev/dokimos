@@ -37,7 +37,9 @@ It integrates with **JUnit**, **LangChain4j**, **Spring AI**, **Spring AI Alibab
 - **Cost & latency tracking**: Capture per-call tokens, cost, and latency across all adapters, with a pluggable `PriceTable` seam (you supply the prices) and per-run roll-ups.
 - **Custom evaluators**: Build your own metrics by extending `BaseEvaluator` or using `LLMJudgeEvaluator`.
 - **Dataset support**: Load test cases from JSON, CSV, or define them programmatically.
-- **CI/CD ready**: Runs locally or in any CI/CD environment. Fail builds when quality drops.
+- **Regression gate**: Commit a baseline and fail the build when quality drops. The gate runs suspicious examples again, so that a noisy judge does not break your build. See the [docs](https://dokimos.dev/evaluation/regression-gate).
+- **Test conversations**: Simulate users who talk to your app over several turns, and generate datasets from those conversations.
+- **CI/CD ready**: Runs locally or in any CI/CD environment.
 - **Kotlin as first-class citizen**: Compose all tests with a convenient Kotlin DSL.
 
 ## Quick Start

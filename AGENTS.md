@@ -4,7 +4,7 @@
 
 Dokimos is an LLM evaluation framework for Java and Kotlin. It provides tools for evaluating LLM application responses, tracking quality over time, catching regressions, and running evaluations as part of test suites and CI/CD pipelines.
 
-Current version: **0.27.0-SNAPSHOT** (latest release: 0.20.0) | License: MIT | Published to Maven Central under `dev.dokimos`.
+The current version is in `pom.xml` | License: MIT | Published to Maven Central under `dev.dokimos`.
 
 ## Project Structure
 
@@ -17,7 +17,9 @@ dokimos/
 ├── dokimos-langchain4j/    # LangChain4j integration (RAG evaluators)
 ├── dokimos-spring-ai/      # Spring AI integration
 ├── dokimos-spring-ai-agent/ # Spring AI Agent integration
+├── dokimos-spring-ai-agent/ # Spring AI Agent integration (experimental)
 ├── dokimos-spring-ai-alibaba/ # Spring AI Alibaba graph-agent integration
+├── dokimos-openai/         # OpenAI Java SDK integration
 ├── dokimos-adk-java/       # Google ADK for Java integration
 ├── dokimos-adk-kotlin/     # Google ADK for Kotlin integration
 ├── dokimos-koog/           # Koog AI agent integration (Kotlin)
@@ -115,7 +117,7 @@ When working on the core framework, understand these central types in `dokimos-c
 - **`ToolCall`** — Record representing a single tool invocation (name, arguments, result, metadata). In `dev.dokimos.core.agents`.
 - **`ToolDefinition`** — Record describing a tool's contract (name, description, JSON schema). In `dev.dokimos.core.agents`.
 - **`AgentTrace`** — Wraps a complete agent execution trace. Use `toOutputMap()` to produce the map format evaluators expect. In `dev.dokimos.core.agents`.
-- **Agent evaluators** — Nine evaluators in `dev.dokimos.core.evaluators.agents`: `ToolCallValidityEvaluator`, `ToolCorrectnessEvaluator`, `ToolTrajectoryEvaluator`, `ToolErrorEvaluator`, `ToolEfficiencyEvaluator`, `TaskCompletionEvaluator`, `ToolArgumentHallucinationEvaluator`, `ToolNameReliabilityEvaluator`, `ToolDescriptionReliabilityEvaluator`. Agent evaluators use custom `EvalTestCase` map keys (`"toolCalls"`, `"tools"`, `"tasks"`) and set `evaluationParams = List.of()` to skip standard key validation.
+- **Agent evaluators** — Evaluators in `dev.dokimos.core.evaluators.agents`: `ToolCallValidityEvaluator`, `ToolCorrectnessEvaluator`, `ToolTrajectoryEvaluator`, `ToolErrorEvaluator`, `ToolEfficiencyEvaluator`, `TaskCompletionEvaluator`, `ToolArgumentHallucinationEvaluator`, `ToolNameReliabilityEvaluator`, `ToolDescriptionReliabilityEvaluator`, `PlanQualityEvaluator`, `PlanAdherenceEvaluator`. Agent evaluators use custom `EvalTestCase` map keys (`"toolCalls"`, `"tools"`, `"tasks"`) and set `evaluationParams = List.of()` to skip standard key validation.
 
 ## Module-Specific Notes
 

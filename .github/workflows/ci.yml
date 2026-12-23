@@ -258,7 +258,7 @@ jobs:
         run: docker build --target builder -f ${{ matrix.module }}/Dockerfile .
 
   dockerfile-modules:
-    name: Dockerfile module list
+    name: Module lists
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -276,5 +276,20 @@ jobs:
                 status=1
               fi
             done
+          done
+          exit $status
+
+      - name: Check the BOM lists every published module
+        run: |
+          status=0
+          for pom in dokimos-*/pom.xml; do
+            module=$(dirname "$pom")
+            if [ "$module" = dokimos-bom ] || grep -q '<maven.deploy.skip>true' "$pom"; then
+              continue
+            fi
+            if ! grep -q "<artifactId>$module</artifactId>" dokimos-bom/pom.xml; then
+              echo "dokimos-bom/pom.xml is missing: $module"
+              status=1
+            fi
           done
           exit $status

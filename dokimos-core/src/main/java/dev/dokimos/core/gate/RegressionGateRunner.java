@@ -380,8 +380,7 @@ public final class RegressionGateRunner {
                 + " item(s) crashed, so the gate cannot tell whether quality changed. "
                 + (verdict.comparedPass() ? "The other items show no regression." : "No item could be compared.")
                 + "\n" + topErrors(verdict)
-                + BaselineStore.firstError(candidate.runResults())
-                + "\nThe log has the full exceptions. Fix the cause and re-run.";
+                + BaselineStore.errorDetails(candidate.runResults());
     }
 
     private static String inconclusiveMessage(GateVerdict verdict) {

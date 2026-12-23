@@ -45,12 +45,16 @@ public final class Replay {
     /** Messages 4 and 9 ask about the order that the tool gets wrong. */
     private static final int[] ORDER_MESSAGES = {4, 9};
 
-    /** The gate settings to compare. The last one is the default since 0.35.0, the first one works like 0.34.0. */
+    /**
+     * The gate settings to compare. The last one is the default since 0.36.0, the one before it was
+     * the default in 0.35.0, and the first one works like 0.34.0.
+     */
     private enum Gate {
         ONE_RUN("one run", 1, 0),
-        MORE_BASELINE_RUNS("5 baseline runs", 5, 0),
+        MORE_BASELINE_RUNS("10 baseline runs", 10, 0),
         RECHECK_ONLY("recheck only", 1, 10),
-        DEFAULT("default", 5, 10);
+        FIVE_BASELINE_RUNS("5 runs, recheck", 5, 10),
+        DEFAULT("default", 10, 10);
 
         private final String label;
         private final GateConfig config;
@@ -102,9 +106,16 @@ public final class Replay {
             }
         }
 
-        System.out.printf("%n%-40s %7s %11s%n", "one order message is wrong in", "fails", "names it");
+        for (Gate gate : List.of(Gate.FIVE_BASELINE_RUNS, Gate.DEFAULT)) {
+            sometimesWrong(gate, builds);
+        }
+    }
+
+    /** One message about an order gets a wrong answer in only some of its runs. */
+    private static void sometimesWrong(Gate gate, int builds) throws IOException {
+        System.out.printf("%n%-40s %7s %11s%n", gate.label + ": one message is wrong in", "fails", "names it");
         for (double share : new double[] {0.1, 0.3, 0.5, 0.7, 0.9, 1.0}) {
-            List<Outcome> outcomes = simulate(Gate.DEFAULT, builds, (unchanged, random, build) -> {
+            List<Outcome> outcomes = simulate(gate, builds, (unchanged, random, build) -> {
                 int message = ORDER_MESSAGES[build % 2];
                 Iterator<JsonNode> right = unchanged.get(message);
                 Iterator<JsonNode> wrong = shuffled(RUNS.get(SupportAgent.Variant.ONE_ORDER_WRONG), random).get(message);
@@ -119,10 +130,10 @@ public final class Replay {
         }
     }
 
-    /** One build uses up to 16 unchanged runs of a message (5 + 1 + 10) and up to 11 changed ones (1 + 10). */
+    /** One build uses up to 21 unchanged runs of a message (10 + 1 + 10) and up to 11 changed ones (1 + 10). */
     private static void checkPoolSizes() {
         RUNS.forEach((variant, messages) -> messages.forEach((message, runs) -> {
-            int needed = variant == SupportAgent.Variant.UNCHANGED ? 16 : 11;
+            int needed = variant == SupportAgent.Variant.UNCHANGED ? 21 : 11;
             if (runs.size() < needed) {
                 throw new IllegalArgumentException(
                         variant + " has only " + runs.size() + " runs of message " + message + ", needs " + needed);

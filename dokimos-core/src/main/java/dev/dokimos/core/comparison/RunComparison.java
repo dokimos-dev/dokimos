@@ -5,13 +5,13 @@ import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -29,9 +29,9 @@ import org.slf4j.LoggerFactory;
  * otherwise a paired sign-flip permutation test with a bootstrap percentile confidence interval. A
  * change is flagged only when {@code |delta| > epsilon} and the test is significant at {@code alpha}.
  * <p>
- * With several evaluators, each one is another chance for a false alarm. Their p-values are therefore
- * adjusted with Holm's method. Evaluators that changed on too few items to ever be significant do not
- * count towards the adjustment.
+ * With several evaluators, each one is another chance for a false alarm. They are therefore tested
+ * together: an evaluator's p-value is the chance that any evaluator moves this much by accident.
+ * Evaluators that move together cost little, because they are not separate chances.
  * <p>
  * Randomized procedures are deterministic for a fixed seed and evaluator set; the shared
  * {@link Random} is consumed in evaluator-name order, so adding or removing evaluators shifts
@@ -97,8 +97,7 @@ public final class RunComparison {
         List<Double> baselinePairedProbs = new ArrayList<>();
         List<Double> candidatePairedProbs = new ArrayList<>();
         // Per-evaluator paired scores across items present on both sides.
-        Map<String, List<Double>> evaluatorBaseline = new LinkedHashMap<>();
-        Map<String, List<Double>> evaluatorCandidate = new LinkedHashMap<>();
+        Map<String, EvaluatorPairs> evaluatorPairs = new TreeMap<>();
         Set<String> evaluatorNames = new TreeSet<>();
 
         int added = 0;
@@ -155,12 +154,9 @@ public final class RunComparison {
                 Double bMean = base.evaluatorMeans.get(ev);
                 Double cMean = cand.evaluatorMeans.get(ev);
                 if (bMean != null && cMean != null) {
-                    evaluatorBaseline
-                            .computeIfAbsent(ev, k -> new ArrayList<>())
-                            .add(bMean);
-                    evaluatorCandidate
-                            .computeIfAbsent(ev, k -> new ArrayList<>())
-                            .add(cMean);
+                    evaluatorPairs
+                            .computeIfAbsent(ev, k -> new EvaluatorPairs())
+                            .add(baselinePairedProbs.size() - 1, bMean, cMean);
                 }
             }
 
@@ -195,22 +191,16 @@ public final class RunComparison {
         List<EvaluatorDelta> overallEvaluatorDeltas = new ArrayList<>();
         // Overall verdict per evaluator; gates per-item classification.
         Map<String, EvaluatorDelta> overallByEvaluator = new LinkedHashMap<>();
-        Map<String, EvaluatorTest> evaluatorTests = new LinkedHashMap<>();
-        for (String ev : evaluatorNames) {
-            if (evaluatorBaseline.containsKey(ev)) {
-                evaluatorTests.put(ev, testEvaluator(evaluatorBaseline.get(ev), evaluatorCandidate.get(ev), random));
-            }
-        }
-        Map<String, Double> adjustedPValues = adjustForSeveralEvaluators(evaluatorTests);
+        Map<String, EvaluatorDelta> tested = testEvaluators(evaluatorPairs, random);
         Set<String> significantRegressedEvaluators = new LinkedHashSet<>();
         Set<String> significantImprovedEvaluators = new LinkedHashSet<>();
         int significantImproved = 0;
         int significantRegressed = 0;
         for (String ev : evaluatorNames) {
-            EvaluatorTest test = evaluatorTests.get(ev);
-            if (test == null) {
+            EvaluatorDelta delta = tested.get(ev);
+            if (delta == null) {
                 // Evaluator never co-occurred on a shared item; report UNCHANGED with no test.
-                EvaluatorDelta delta = new EvaluatorDelta(
+                delta = new EvaluatorDelta(
                         ev,
                         null,
                         null,
@@ -221,7 +211,6 @@ public final class RunComparison {
                 overallByEvaluator.put(ev, delta);
                 continue;
             }
-            EvaluatorDelta delta = evaluatorDelta(ev, test, adjustedPValues.get(ev));
             overallEvaluatorDeltas.add(delta);
             overallByEvaluator.put(ev, delta);
             boolean significant =
@@ -315,45 +304,45 @@ public final class RunComparison {
                 "permutation", round(p), p < alpha, ci != null ? ci[0] : null, ci != null ? ci[1] : null);
     }
 
-    private EvaluatorTest testEvaluator(List<Double> baseline, List<Double> candidate, Random random) {
-        double[] deltas = pairedDeltas(baseline, candidate);
-        double p = Statistics.permutationPValue(deltas, permutationIterations, random);
-        double[] ci = Statistics.bootstrapMeanCi(deltas, bootstrapIterations, random);
-        long changedItems = Arrays.stream(deltas).filter(d -> d != 0.0).count();
-        return new EvaluatorTest(mean(baseline), mean(candidate), p, ci, changedItems);
-    }
-
     /**
-     * Adjusts the p-values with Holm's method, so that the chance of at least one false alarm stays below
-     * alpha however many evaluators there are. Only evaluators that could reach alpha take part: with n
-     * changed items, the sign-flip test cannot go below 2 / 2^n.
+     * Tests all evaluators together. Each iteration flips the sign of whole items, for all evaluators at
+     * once, and records the largest statistic of any evaluator. An evaluator's p-value is the share of
+     * iterations in which that maximum reaches its own statistic (the max-T method of Westfall and Young).
      */
-    private Map<String, Double> adjustForSeveralEvaluators(Map<String, EvaluatorTest> tests) {
-        Map<String, Double> adjusted = new LinkedHashMap<>();
-        tests.forEach((name, test) -> adjusted.put(name, test.pValue()));
-        List<Map.Entry<String, EvaluatorTest>> family = tests.entrySet().stream()
-                .filter(e -> Math.pow(2.0, 1 - e.getValue().changedItems()) < alpha)
-                .sorted(Comparator.comparingDouble(e -> e.getValue().pValue()))
-                .toList();
-        double previous = 0.0;
-        for (int i = 0; i < family.size(); i++) {
-            double p = Math.min(1.0, family.get(i).getValue().pValue() * (family.size() - i));
-            previous = Math.max(previous, p);
-            adjusted.put(family.get(i).getKey(), previous);
+    private Map<String, EvaluatorDelta> testEvaluators(Map<String, EvaluatorPairs> evaluators, Random random) {
+        List<EvaluatorPairs> pairs = List.copyOf(evaluators.values());
+        double[][] deltas = pairs.stream().map(EvaluatorPairs::deltas).toArray(double[][]::new);
+        double[] pValues = Statistics.jointPermutationPValues(
+                deltas,
+                pairs.stream().map(EvaluatorPairs::positions).toArray(int[][]::new),
+                permutationIterations,
+                random);
+        Map<String, EvaluatorDelta> tested = new LinkedHashMap<>();
+        int i = 0;
+        for (Map.Entry<String, EvaluatorPairs> e : evaluators.entrySet()) {
+            double baselineMean = mean(e.getValue().baseline);
+            double candidateMean = mean(e.getValue().candidate);
+            double delta = candidateMean - baselineMean;
+            double[] ci = Statistics.bootstrapMeanCi(deltas[i], bootstrapIterations, random);
+            boolean significant = pValues[i] < alpha;
+            SignificanceResult sig = new SignificanceResult(
+                    "permutation",
+                    round(pValues[i]),
+                    significant,
+                    ci != null ? ci[0] : null,
+                    ci != null ? ci[1] : null);
+            tested.put(
+                    e.getKey(),
+                    new EvaluatorDelta(
+                            e.getKey(),
+                            round(baselineMean),
+                            round(candidateMean),
+                            round(delta),
+                            classify(delta, significant),
+                            sig));
+            i++;
         }
-        return adjusted;
-    }
-
-    private EvaluatorDelta evaluatorDelta(String name, EvaluatorTest test, double p) {
-        double delta = test.candidateMean() - test.baselineMean();
-        double[] ci = test.ci();
-        boolean significant = p < alpha;
-        SignificanceResult sig = new SignificanceResult(
-                "permutation", round(p), significant, ci != null ? ci[0] : null, ci != null ? ci[1] : null);
-
-        ComparisonStatus status = classify(delta, significant);
-        return new EvaluatorDelta(
-                name, round(test.baselineMean()), round(test.candidateMean()), round(delta), status, sig);
+        return tested;
     }
 
     // Classifies a shared item against the overall (significance-gated) verdicts. An item is
@@ -618,9 +607,29 @@ public final class RunComparison {
     /** Per-item aggregate over repetitions. */
     private record ItemAggregate(double passProbability, Map<String, Double> evaluatorMeans) {}
 
-    /** One evaluator's test before the adjustment for several evaluators. */
-    private record EvaluatorTest(
-            double baselineMean, double candidateMean, double pValue, double[] ci, long changedItems) {}
+    /** One evaluator's scores on the items that both sides scored, with the positions of those items. */
+    private static final class EvaluatorPairs {
+        private final List<Integer> items = new ArrayList<>();
+        private final List<Double> baseline = new ArrayList<>();
+        private final List<Double> candidate = new ArrayList<>();
+
+        private void add(int item, double baselineScore, double candidateScore) {
+            items.add(item);
+            baseline.add(baselineScore);
+            candidate.add(candidateScore);
+        }
+
+        private int[] positions() {
+            return items.stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        /** Rounded, so that averages which differ only in the last bits count as equal. */
+        private double[] deltas() {
+            return Arrays.stream(pairedDeltas(baseline, candidate))
+                    .map(RunComparison::round)
+                    .toArray();
+        }
+    }
 
     /** Shared item awaiting significance-gated classification; {@code slot} indexes into the output list. */
     private record PairedItem(
@@ -641,7 +650,7 @@ public final class RunComparison {
             return this;
         }
 
-        /** Significance threshold; a change is significant when its adjusted p-value is below alpha. Default 0.05. */
+        /** Significance threshold; a change is significant when its p-value is below alpha. Default 0.05. */
         public Builder alpha(double alpha) {
             this.alpha = alpha;
             return this;

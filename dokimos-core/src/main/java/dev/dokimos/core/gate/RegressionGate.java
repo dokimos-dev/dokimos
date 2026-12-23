@@ -463,10 +463,9 @@ public final class RegressionGate {
             }
         }
         List<GateVerdict.InconclusiveDrop> drops = new ArrayList<>();
-        // The comparison adjusts for the number of evaluators, so each one needs stronger evidence.
-        double alphaPerEvaluator = alpha / Math.max(1, evaluatorNames(baseline).size());
+        Map<String, List<double[]>> pairsByEvaluator = new LinkedHashMap<>(); // {baseline, candidate}
         for (String name : evaluatorNames(baseline)) {
-            List<double[]> pairs = new ArrayList<>(); // {baseline, candidate}
+            List<double[]> pairs = pairsByEvaluator.computeIfAbsent(name, k -> new ArrayList<>());
             for (BaselineItem item : baseline.items()) {
                 Double candidate =
                         candidateMeans.getOrDefault(item.key(), Map.of()).get(name);
@@ -481,6 +480,13 @@ public final class RegressionGate {
                     }
                 }
             }
+        }
+        // The comparison tests all evaluators together, so each one that varies raises the bar.
+        long varying = pairsByEvaluator.values().stream()
+                .filter(pairs -> pairs.stream().filter(p -> p[0] != p[1]).count() >= minItems(alpha))
+                .count();
+        for (Map.Entry<String, List<double[]>> evaluator : pairsByEvaluator.entrySet()) {
+            List<double[]> pairs = evaluator.getValue();
             double baselineMean =
                     pairs.stream().mapToDouble(p -> p[0]).average().orElse(0.0);
             double candidateMean =
@@ -488,11 +494,11 @@ public final class RegressionGate {
             double drop = round6(baselineMean - candidateMean);
             if (drop >= INCONCLUSIVE_DROP) {
                 drops.add(new GateVerdict.InconclusiveDrop(
-                        name,
+                        evaluator.getKey(),
                         round6(baselineMean),
                         round6(candidateMean),
                         pairs.size(),
-                        itemsNeeded(pairs, drop, alphaPerEvaluator)));
+                        itemsNeeded(pairs, drop, alpha, Math.max(1, varying))));
             }
         }
         return drops;
@@ -501,23 +507,34 @@ public final class RegressionGate {
     /**
      * Estimates how many items it takes to show the drop, assuming that the drop is real and the scores
      * keep varying as much as they did here. Drops look larger than they are when they stand out on a few
-     * items, so this is a minimum. The estimate is for the default significance level of 5%.
+     * items, so this is a rough guide.
      */
-    private static int itemsNeeded(List<double[]> pairs, double drop, double alpha) {
+    private static int itemsNeeded(List<double[]> pairs, double drop, double alpha, long evaluators) {
         double sumOfSquares = 0.0;
         for (double[] p : pairs) {
             double deviation = (p[0] - p[1]) - drop;
             sumOfSquares += deviation * deviation;
         }
         double variance = pairs.size() > 1 ? sumOfSquares / (pairs.size() - 1) : 0.0;
-        // 2.8 standard errors: 1.96 for the 5% level plus 0.84 for the 80%.
-        int forDrop = (int) Math.ceil(2.8 * 2.8 * variance / (drop * drop));
-        // With n items, the smallest p-value the permutation test can reach is 2 / 2^n.
-        int forAlpha = 1;
-        while (Math.pow(2.0, 1 - forAlpha) >= alpha) {
-            forAlpha++;
+        // Standard errors for the significance level, plus 0.84 to find the drop in 80% of the cases.
+        double errors = normalQuantile(alpha / evaluators / 2) + 0.84;
+        int forDrop = (int) Math.ceil(errors * errors * variance / (drop * drop));
+        return Math.max(Math.max(forDrop, minItems(alpha)), pairs.size() + 1);
+    }
+
+    /** The fewest items that can be significant. With n items, the smallest possible p-value is 2 / 2^n. */
+    private static int minItems(double alpha) {
+        int items = 1;
+        while (Math.pow(2.0, 1 - items) >= alpha) {
+            items++;
         }
-        return Math.max(Math.max(forDrop, forAlpha), pairs.size() + 1);
+        return items;
+    }
+
+    /** The value that a standard normal variable exceeds with probability p, for p up to 0.5 (Abramowitz and Stegun 26.2.23). */
+    static double normalQuantile(double p) {
+        double t = Math.sqrt(-2.0 * Math.log(p));
+        return t - (2.515517 + t * (0.802853 + t * 0.010328)) / (1.0 + t * (1.432788 + t * (0.189269 + t * 0.001308)));
     }
 
     private static Map<String, Example> examplesByKey(List<RunResult> runs, Map<ItemResult, String> keys) {

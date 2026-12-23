@@ -579,17 +579,49 @@ class RunComparisonTest {
     }
 
     @Test
-    void evaluatorsThatCannotBeSignificantDoNotCountTowardsTheAdjustment() {
-        // Six dropped items reach p = 0.031, which only passes if the other evaluators are left out.
+    void evaluatorsThatChangeOnFewItemsDoNotHideADrop() {
+        // Six dropped items reach p = 0.031, the lowest possible value for six items.
         RunComparisonResult result = RunComparison.create()
                 .compare(
                         severalEvaluators(6, (item, ev) -> 0.9),
-                        severalEvaluators(6, (item, ev) -> ev == 0 || (ev == 1 && item < 3) ? 0.4 : 0.9));
+                        severalEvaluators(6, (item, ev) -> ev == 0 || (ev == 1 && item < 5) ? 0.4 : 0.9));
 
         assertThat(result.regressions())
                 .extracting(EvaluatorDelta::evaluatorName)
                 .containsExactly("Ev0");
         assertThat(result.regressions().get(0).significance().pValue()).isBetween(0.02, 0.045);
+    }
+
+    @Test
+    void moreEvaluatorsDroppingDoesNotHideTheDrop() {
+        RunComparisonResult result = RunComparison.create()
+                .compare(
+                        severalEvaluators(6, (item, ev) -> 0.9),
+                        severalEvaluators(6, (item, ev) -> 0.9 - 0.1 * (ev + 1)));
+
+        assertThat(result.regressions()).hasSize(8);
+    }
+
+    @Test
+    void differencesInTheLastBitsAreNotChanges() {
+        List<RunResult> baseline = List.of(oneEvaluatorRun(0, 0.1), oneEvaluatorRun(1, 0.2), oneEvaluatorRun(2, 0.3));
+        List<RunResult> candidate = List.of(oneEvaluatorRun(0, 0.3), oneEvaluatorRun(1, 0.2), oneEvaluatorRun(2, 0.1));
+
+        EvaluatorDelta delta = RunComparison.create()
+                .compare(baseline, candidate)
+                .evaluatorDeltas()
+                .get(0);
+
+        assertThat(delta.significance().pValue()).isEqualTo(1.0);
+    }
+
+    private static RunResult oneEvaluatorRun(int run, double score) {
+        List<ItemResult> results = new ArrayList<>();
+        for (int item = 0; item < 8; item++) {
+            results.add(new ItemResult(
+                    Example.of("q" + item, "a"), Map.of(), List.of(EvalResult.of("Ev", score, 0.0, ""))));
+        }
+        return new RunResult(run, results);
     }
 
     /** One run with eight evaluators. No item fails, so only the evaluator scores can differ. */

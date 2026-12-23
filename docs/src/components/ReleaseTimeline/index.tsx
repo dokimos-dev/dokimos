@@ -7,6 +7,68 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.36.0",
+    date: "December 2026",
+    lead: "Fewer false alarms with several evaluators, better detection of answers that are wrong only some of the time, and failure messages that show the example. Write your baselines again to get the better detection.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "The failing example in the message",
+            body: (
+              <>
+                <code>assertEval</code> failures show the input, the expected output and the actual
+                output, and the regression gate shows the input of each regressed example. This text
+                also appears in test reports, so use data without personal details if you publish them.
+              </>
+            ),
+          },
+          {
+            title: "BOM",
+            body: (
+              <>
+                Import <code>dokimos-bom</code> to set the version of all Dokimos modules once.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Several evaluators are tested together",
+            body: "Adding evaluators no longer adds up to more false alarms. In return, a small drop of one evaluator among several is harder to find. The server's run comparison and the MCP server change in the same way.",
+          },
+          {
+            title: "Ten baseline runs",
+            body: (
+              <>
+                A new baseline holds ten runs of every example instead of five, which costs twice as
+                many model calls. Set <code>baselineRuns</code> to change it. Existing baselines still
+                work.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "API key comparison on the server",
+            body: (
+              <>
+                The server compares the key from <code>DOKIMOS_API_KEY</code> in constant time.
+              </>
+            ),
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.35.0",
     date: "December 2026",
     lead: "The regression gate now tells a real drop from judge noise, a crash, and a dataset that is too small. Crashed examples now fail the gate, and Dokimos 0.34 and earlier cannot read new baseline files.",

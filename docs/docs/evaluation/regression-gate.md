@@ -194,7 +194,7 @@ We measured this in a [benchmark](https://github.com/dokimos-dev/dokimos/tree/ma
 
 ### Rechecking a single drop
 
-If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, by default ten times (`recheckRuns`), and compares the new scores with the five in the baseline. It fails if:
+If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, by default ten times (`recheckRuns`), and compares the new scores with the ten in the baseline. It fails if:
 
 - the new mean is again more than `severityMargin` below the baseline, and
 - a permutation test shows that the new scores are lower than the old ones (`alpha`, shared between the examples it rechecks)
@@ -388,7 +388,7 @@ The `if: always()` on the report step is the load-bearing part. The gate writes 
 
 **Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself.
 
-**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. Set `recheckRuns` to change that. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example five times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
+**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. Set `recheckRuns` to change that. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example ten times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
 
 ## Server-based gate
 

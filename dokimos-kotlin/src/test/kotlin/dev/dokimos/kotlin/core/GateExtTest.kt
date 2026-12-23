@@ -103,6 +103,7 @@ class GateExtTest {
             pairing = GateConfig.Pairing.DATASET_ITEM_ID
             onRemovedEvaluator = GateConfig.RemovedEvaluatorPolicy.WARN
             onErroredItems = GateConfig.ErroredItemPolicy.WARN
+            onInconclusive = GateConfig.InconclusivePolicy.FAIL
             bootstrapPasses = false
         }
 
@@ -111,6 +112,7 @@ class GateExtTest {
         assertThat(config.pairing()).isEqualTo(GateConfig.Pairing.DATASET_ITEM_ID)
         assertThat(config.onRemovedEvaluator()).isEqualTo(GateConfig.RemovedEvaluatorPolicy.WARN)
         assertThat(config.onErroredItems()).isEqualTo(GateConfig.ErroredItemPolicy.WARN)
+        assertThat(config.onInconclusive()).isEqualTo(GateConfig.InconclusivePolicy.FAIL)
         assertThat(config.bootstrapPasses()).isFalse()
 
         // untouched knobs keep the core defaults

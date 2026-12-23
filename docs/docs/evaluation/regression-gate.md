@@ -189,6 +189,18 @@ Assertions.assertNoRegression(experiment.run(), "rag");
 
 A [Dokimos server](../server/ci-gate.md) receives only the first measurement, so it can still show a drop that the gate did not confirm.
 
+### When there are too few items
+
+With few items, or with scores that vary a lot, a real drop can look the same as noise. For example, no drop on fewer than six items can be significant, even if every score fell.
+
+If neither guard fires but the mean score of an evaluator dropped by at least 0.05, the status is `INCONCLUSIVE`. The test passes, and the log and the pull request comment show the drop and roughly how many items you need at least:
+
+```
+Judge 0.9→0.76 on 5 item(s). It takes at least about 6 items to show a drop of this size.
+```
+
+Add examples to the dataset to find out. If the scores vary a lot and you have at least six items, averaging several runs with `runs(...)` can help too. To fail the test instead, set `onInconclusive(FAIL)`.
+
 ### When items crash
 
 A crash says nothing about quality. If the task or an evaluator throws for an item, for example because the model provider is down, the gate leaves that item out of the comparison and decides on the others:
@@ -250,10 +262,11 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `bootstrapPasses` | `true` | First local run with no baseline writes the file and passes. Set `false` to write it but fail once until you review and commit it (the strict approval-test stance). |
 | `severityMargin` | `0.15` | Guard 2. Any single item whose worst per-evaluator score drops by more than this fails the gate, even on a dataset too small for the significance test to react. See [Rechecking a single drop](#rechecking-a-single-drop). |
 | `pairing` | `AUTO` | How baseline and candidate items are matched. `AUTO` pairs by `id` when every item carries one, else by position; `POSITIONAL` always pairs by position; `DATASET_ITEM_ID` always pairs by id and fails if any item lacks one. |
-| `failOnRegression` | `true` | Whether a significant regression fails the gate. Set `false` to record the verdict without failing the build. |
+| `failOnRegression` | `true` | Whether a significant regression fails the gate. Set `false` to record a regression without failing the build. Removed evaluators, crashed items and inconclusive drops have their own options below. |
 | `failOnRemovedItems` | `false` | Whether an item present in the baseline but absent from the candidate fails the gate. |
 | `onRemovedEvaluator` | `FAIL` | What happens when an evaluator in the baseline is missing from the candidate. `FAIL`, because a dropped evaluator is indistinguishable from hiding a regression; `WARN` to allow it. |
 | `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
+| `onInconclusive` | `WARN` | What happens when a score dropped but there are too few items to tell. `WARN` passes and says what is missing; `FAIL` fails the test. See [When there are too few items](#when-there-are-too-few-items). |
 | `alpha` | `0.05` | Significance level for the McNemar and permutation tests. Lower is more conservative, so fewer changes are called regressions. |
 | `seed` | `42` | RNG seed for the permutation and bootstrap tests, pinned so a verdict is reproducible run to run. |
 | `permutationIterations` | `10000` | Permutation-test iteration count (guard 1, non-binary scores). |

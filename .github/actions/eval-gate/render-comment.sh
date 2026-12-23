@@ -22,6 +22,7 @@ compared=$(jq -r '.comparedPass' <<<"$json")
 case "$status" in
   PASS) header="✅ Eval gate passed" ;;
   FAIL) header="❌ Eval gate failed" ;;
+  INCONCLUSIVE) header="⚠️ Eval gate inconclusive" ;;
   ERROR) header="⚠️ Eval gate error" ;;
   NO_BASELINE) header="ℹ️ Eval gate: no baseline" ;;
   *) header="Eval gate: $status" ;;
@@ -42,6 +43,13 @@ if [ "$status" = "ERROR" ]; then
     echo "Some items crashed, so the gate cannot tell whether quality changed. No item could be compared."
     candRate="n/a"
   fi
+  echo
+fi
+if [ "$status" = "INCONCLUSIVE" ]; then
+  echo "A score dropped, but there are too few items to tell whether the drop is real."
+  echo
+  jq -r '.inconclusiveDrops[]
+    | "- \(.evaluator) \(.baselineMean)→\(.candidateMean) on \(.comparedItems) item(s). It takes at least about \(.itemsNeeded) items to show a drop of this size."' <<<"$json"
   echo
 fi
 echo "| metric | value |"

@@ -57,11 +57,18 @@ import java.util.stream.Collectors;
  * a crash is not a quality drop. A regression on the other items still gives {@code FAIL}. Otherwise
  * the status is {@code ERROR}, unless {@link GateConfig#onErroredItems()} is {@code WARN} and at least
  * one item could be compared.
+ *
+ * <p>If nothing fails the gate but an evaluator's mean dropped by at least 0.05, the status is {@code
+ * INCONCLUSIVE}. This happens with few items, or with scores that vary a lot, where the significance
+ * test cannot see such a drop. {@link GateConfig#onInconclusive()} decides whether that fails the gate.
  */
 public final class RegressionGate {
 
     /** Cap on regressed cases shown inline, to keep the PR comment bounded. */
     private static final int MAX_CASES = 50;
+
+    /** The smallest drop of a mean score that is reported as inconclusive. Smaller ones are normal noise. */
+    private static final double INCONCLUSIVE_DROP = 0.05;
 
     private static final double PRECISION_SCALE = 1_000_000.0; // 6 decimals, matching the baseline writer
 
@@ -73,7 +80,7 @@ public final class RegressionGate {
      * @param candidate the candidate experiment result
      * @param baseline the committed baseline to compare against
      * @param config the gate configuration
-     * @return the verdict (status {@code PASS}, {@code FAIL} or {@code ERROR}; never {@code NO_BASELINE}, which the
+     * @return the verdict (status {@code PASS}, {@code FAIL}, {@code ERROR} or {@code INCONCLUSIVE}; never {@code NO_BASELINE}, which the
      *     assertion layer produces when no baseline file exists)
      */
     public static GateVerdict evaluate(ExperimentResult candidate, BaselineFile baseline, GateConfig config) {
@@ -173,7 +180,12 @@ public final class RegressionGate {
         boolean regressionFail = config.failOnRegression() && (guard1 || !guard2Cases.isEmpty());
         boolean fail = regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail;
         boolean error = !fail && !errored.isEmpty() && config.onErroredItems() == GateConfig.ErroredItemPolicy.FAIL;
-        String status = fail ? "FAIL" : error ? "ERROR" : "PASS";
+        List<GateVerdict.InconclusiveDrop> inconclusive = fail || error || guard1 || !guard2Cases.isEmpty()
+                ? List.of()
+                : inconclusiveDrops(comparedBaseline, candidateMeans, unconfirmed, config.alpha());
+        String status = fail ? "FAIL" : error ? "ERROR" : inconclusive.isEmpty() ? "PASS" : "INCONCLUSIVE";
+        boolean inconclusiveFail =
+                !inconclusive.isEmpty() && config.onInconclusive() == GateConfig.InconclusivePolicy.FAIL;
         if (!errored.isEmpty()) {
             warnings.add(errored.size() + " item(s) errored; excluded from the comparison.");
         }
@@ -215,7 +227,7 @@ public final class RegressionGate {
 
         return new GateVerdict(
                 status,
-                !fail && !error,
+                !fail && !error && !inconclusiveFail,
                 comparedBaseline.pairing(),
                 result.baselinePassRate(),
                 result.candidatePassRate(),
@@ -234,7 +246,8 @@ public final class RegressionGate {
                 List.copyOf(warnings),
                 errored.size(),
                 errored.values().stream().limit(MAX_CASES).toList(),
-                unconfirmed.stream().limit(MAX_CASES).toList());
+                unconfirmed.stream().limit(MAX_CASES).toList(),
+                inconclusive);
     }
 
     /** The verdict when errors left no item that is on both sides, whatever the errored-item policy is. */
@@ -260,6 +273,7 @@ public final class RegressionGate {
                 List.of(),
                 errored.size(),
                 errored.values().stream().limit(MAX_CASES).toList(),
+                List.of(),
                 List.of());
     }
 
@@ -431,6 +445,75 @@ public final class RegressionGate {
                         isDatasetItemKey(item.key()) ? item.key() : null, item.key(), drops));
             }
         }
+    }
+
+    /**
+     * Finds evaluators whose mean dropped by at least {@link #INCONCLUSIVE_DROP} although no guard fired.
+     * A drop that a second run did not confirm is left out for that evaluator only.
+     */
+    private static List<GateVerdict.InconclusiveDrop> inconclusiveDrops(
+            BaselineFile baseline,
+            Map<String, Map<String, Double>> candidateMeans,
+            List<GateVerdict.RegressedCase> unconfirmed,
+            double alpha) {
+        Map<String, Set<String>> skipped = new HashMap<>(); // evaluator -> item keys
+        for (GateVerdict.RegressedCase c : unconfirmed) {
+            for (GateVerdict.EvaluatorDrop drop : c.evaluatorDrops()) {
+                skipped.computeIfAbsent(drop.evaluator(), k -> new HashSet<>()).add(c.index());
+            }
+        }
+        List<GateVerdict.InconclusiveDrop> drops = new ArrayList<>();
+        for (String name : evaluatorNames(baseline)) {
+            List<double[]> pairs = new ArrayList<>(); // {baseline, candidate}
+            for (BaselineItem item : baseline.items()) {
+                Double candidate =
+                        candidateMeans.getOrDefault(item.key(), Map.of()).get(name);
+                if (candidate == null || skipped.getOrDefault(name, Set.of()).contains(item.key())) {
+                    continue;
+                }
+                for (EvaluatorEntry e : item.evaluators()) {
+                    if (e.name().equals(name)) {
+                        pairs.add(new double[] {e.score(), candidate});
+                    }
+                }
+            }
+            double baselineMean =
+                    pairs.stream().mapToDouble(p -> p[0]).average().orElse(0.0);
+            double candidateMean =
+                    pairs.stream().mapToDouble(p -> p[1]).average().orElse(0.0);
+            double drop = round6(baselineMean - candidateMean);
+            if (drop >= INCONCLUSIVE_DROP) {
+                drops.add(new GateVerdict.InconclusiveDrop(
+                        name,
+                        round6(baselineMean),
+                        round6(candidateMean),
+                        pairs.size(),
+                        itemsNeeded(pairs, drop, alpha)));
+            }
+        }
+        return drops;
+    }
+
+    /**
+     * Estimates how many items it takes to show the drop, assuming that the drop is real and the scores
+     * keep varying as much as they did here. Drops look larger than they are when they stand out on a few
+     * items, so this is a minimum. The estimate is for the default significance level of 5%.
+     */
+    private static int itemsNeeded(List<double[]> pairs, double drop, double alpha) {
+        double sumOfSquares = 0.0;
+        for (double[] p : pairs) {
+            double deviation = (p[0] - p[1]) - drop;
+            sumOfSquares += deviation * deviation;
+        }
+        double variance = pairs.size() > 1 ? sumOfSquares / (pairs.size() - 1) : 0.0;
+        // 2.8 standard errors: 1.96 for the 5% level plus 0.84 for the 80%.
+        int forDrop = (int) Math.ceil(2.8 * 2.8 * variance / (drop * drop));
+        // With n items, the smallest p-value the permutation test can reach is 2 / 2^n.
+        int forAlpha = 1;
+        while (Math.pow(2.0, 1 - forAlpha) >= alpha) {
+            forAlpha++;
+        }
+        return Math.max(Math.max(forDrop, forAlpha), pairs.size() + 1);
     }
 
     private static Map<String, Example> examplesByKey(List<RunResult> runs, Map<ItemResult, String> keys) {

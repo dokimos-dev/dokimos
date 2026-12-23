@@ -39,6 +39,14 @@ public final class GateConfig {
         WARN
     }
 
+    /** What to do when a score dropped but there are too few items to tell whether the drop is real. */
+    public enum InconclusivePolicy {
+        /** Pass, and say what is missing. */
+        WARN,
+        /** Fail the gate. */
+        FAIL
+    }
+
     private final double alpha;
     private final long seed;
     private final int permutationIterations;
@@ -49,6 +57,7 @@ public final class GateConfig {
     private final boolean failOnRemovedItems;
     private final RemovedEvaluatorPolicy onRemovedEvaluator;
     private final ErroredItemPolicy onErroredItems;
+    private final InconclusivePolicy onInconclusive;
     private final boolean bootstrapPasses;
     private final boolean updateBaseline;
 
@@ -63,6 +72,7 @@ public final class GateConfig {
         this.failOnRemovedItems = b.failOnRemovedItems;
         this.onRemovedEvaluator = b.onRemovedEvaluator;
         this.onErroredItems = b.onErroredItems;
+        this.onInconclusive = b.onInconclusive;
         this.bootstrapPasses = b.bootstrapPasses;
         this.updateBaseline = b.updateBaseline;
     }
@@ -130,7 +140,12 @@ public final class GateConfig {
         return pairing;
     }
 
-    /** @return whether a detected regression fails the gate */
+    /**
+     * Whether a detected regression fails the gate. This does not cover the other reasons to fail, which
+     * have their own settings: removed evaluators and items, errored items, and inconclusive drops.
+     *
+     * @return true if a regression fails the gate
+     */
     public boolean failOnRegression() {
         return failOnRegression;
     }
@@ -148,6 +163,11 @@ public final class GateConfig {
     /** @return the policy for candidate items where the task or an evaluator threw */
     public ErroredItemPolicy onErroredItems() {
         return onErroredItems;
+    }
+
+    /** @return the policy for a drop that the compared items cannot confirm or rule out */
+    public InconclusivePolicy onInconclusive() {
+        return onInconclusive;
     }
 
     /**
@@ -179,6 +199,7 @@ public final class GateConfig {
         private boolean failOnRemovedItems = false;
         private RemovedEvaluatorPolicy onRemovedEvaluator = RemovedEvaluatorPolicy.FAIL;
         private ErroredItemPolicy onErroredItems = ErroredItemPolicy.FAIL;
+        private InconclusivePolicy onInconclusive = InconclusivePolicy.WARN;
         // Default: a first local run writes the baseline and passes, so the new file lands in the PR
         // diff for review without a red build on run one. Set false for the strict approval-test
         // stance (write it, fail once until reviewed and committed).
@@ -242,6 +263,12 @@ public final class GateConfig {
         /** @param policy the errored-item policy @return this builder */
         public Builder onErroredItems(ErroredItemPolicy policy) {
             this.onErroredItems = policy;
+            return this;
+        }
+
+        /** @param policy the policy for an inconclusive drop @return this builder */
+        public Builder onInconclusive(InconclusivePolicy policy) {
+            this.onInconclusive = policy;
             return this;
         }
 

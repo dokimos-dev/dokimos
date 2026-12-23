@@ -37,6 +37,9 @@ class GateConfigDsl {
     /** What to do when the task or an evaluator threw for an item, so its scores are missing. */
     var onErroredItems: GateConfig.ErroredItemPolicy = defaults.onErroredItems()
 
+    /** What to do when a score dropped but there are too few items to tell whether the drop is real. */
+    var onInconclusive: GateConfig.InconclusivePolicy = defaults.onInconclusive()
+
     /** Whether the first run, which writes the baseline, passes instead of failing once for review. */
     var bootstrapPasses: Boolean = defaults.bootstrapPasses()
     var updateBaseline: Boolean = defaults.updateBaseline()
@@ -52,6 +55,7 @@ class GateConfigDsl {
         .failOnRemovedItems(failOnRemovedItems)
         .onRemovedEvaluator(onRemovedEvaluator)
         .onErroredItems(onErroredItems)
+        .onInconclusive(onInconclusive)
         .bootstrapPasses(bootstrapPasses)
         .updateBaseline(updateBaseline)
         .build()

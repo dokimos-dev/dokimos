@@ -2,6 +2,7 @@ package dev.dokimos.core.gate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import dev.dokimos.core.AsyncTask;
 import dev.dokimos.core.Dataset;
@@ -316,5 +317,50 @@ class RegressionGateRecheckTest {
         gate(experiment);
 
         assertThat(taskCalls).hasSize(11);
+    }
+
+    @Test
+    void oneUnconfirmedDropDoesNotHideAnInconclusiveOne() throws Exception {
+        // Quality really drops on three of five items. The judge also slips once on one of them.
+        Dataset.Builder small = Dataset.builder().name("d");
+        for (int i = 1; i <= 5; i++) {
+            small.addExample(Example.of("q" + i, "a"));
+        }
+        Function<Boolean, Experiment> app = changed -> Experiment.builder()
+                .name("d")
+                .dataset(small.build())
+                .task(example -> Map.of("output", "a"))
+                .evaluators(List.of(quality(changed), new Judge(n -> changed && n == 1 ? 0.0 : 1.0)))
+                .build();
+        BaselineStore.write(baseline, app.apply(false).run(), GateConfig.defaults());
+
+        GateVerdict verdict = verdictOf(app.apply(true));
+
+        assertThat(verdict.status()).isEqualTo("INCONCLUSIVE");
+        assertThat(verdict.inconclusiveDrops())
+                .extracting(GateVerdict.InconclusiveDrop::evaluator, GateVerdict.InconclusiveDrop::comparedItems)
+                .containsExactly(tuple("Quality", 5));
+        assertThat(verdict.unconfirmedCases()).hasSize(1);
+    }
+
+    /** Scores 1.0, or 0.86 on q1, q2 and q3 when the app changed. */
+    private static Evaluator quality(boolean changed) {
+        return new Evaluator() {
+            @Override
+            public EvalResult evaluate(EvalTestCase testCase) {
+                boolean worse = changed && Set.of("q1", "q2", "q3").contains(testCase.input());
+                return EvalResult.of("Quality", worse ? 0.86 : 1.0, 0.5, "");
+            }
+
+            @Override
+            public String name() {
+                return "Quality";
+            }
+
+            @Override
+            public double threshold() {
+                return 0.5;
+            }
+        };
     }
 }

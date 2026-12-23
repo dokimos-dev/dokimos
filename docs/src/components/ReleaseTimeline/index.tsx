@@ -7,6 +7,68 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.35.0",
+    date: "December 2026",
+    lead: "The regression gate now tells a real drop from judge noise, a crash, and a dataset that is too small. Crashed examples now fail the gate, and Dokimos 0.34 and earlier cannot read new baseline files.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Recheck before failing on a single drop",
+            body: (
+              <>
+                Pass the experiment to <code>assertNoRegression(experiment, "name")</code>. If one
+                example scores much lower, the gate runs it again and compares the new scores with
+                those in the baseline. <code>recheckRuns</code> sets how often, and <code>0</code>{" "}
+                turns it off. If you pass a result, the gate still fails on the first drop.
+              </>
+            ),
+          },
+          {
+            title: "Several runs in the baseline",
+            body: (
+              <>
+                A baseline written from an experiment holds five runs of every example (
+                <code>baselineRuns</code>), and the log names the unstable ones. Existing baselines
+                still work, but write them again to get fewer false alarms.
+              </>
+            ),
+          },
+          {
+            title: "Inconclusive results",
+            body: (
+              <>
+                If a score dropped but there are too few examples to tell whether the drop is real,
+                the gate reports <code>INCONCLUSIVE</code>. The test passes unless you set{" "}
+                <code>onInconclusive(FAIL)</code>.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Crashed examples fail the gate",
+            body: (
+              <>
+                If the task or an evaluator throws, the gate reports <code>ERROR</code> instead of
+                passing or showing a regression. Set <code>onErroredItems(WARN)</code> to decide on the
+                other examples. <code>ItemResult.errors()</code> holds what went wrong.
+              </>
+            ),
+          },
+          {
+            title: "Baseline format version 2",
+            body: "Baselines with several runs use a new format. Dokimos 0.34 and earlier fail to read it, so upgrade everyone who runs the gate before you commit a new baseline.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.34.0",
     date: "December 2026",
     lead: "Dokimos now records the tool calls of a Spring AI agent for you, for a ChatClient and for agents built with the new Spring AI Agent library.",

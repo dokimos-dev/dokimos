@@ -17,8 +17,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 /**
  * Live integration test that runs a real Koog agent against an OpenAI model with a single tool,
  * proving that Koog fires `onToolCallCompleted` and that [collectAgentTrace] records the call into a
- * [KoogTraceCollector]. This is the end-to-end counterpart to the mocked wiring test in
- * `KoogTraceCollectorTest`.
+ * [KoogTraceCollector]. This is the end-to-end counterpart to [KoogTraceWiringTest], which
+ * mocks the model.
  */
 @Tag("integration")
 @EnabledIfEnvironmentVariable(named = "OPENAI_API_KEY", matches = ".+")

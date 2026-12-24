@@ -526,7 +526,7 @@ val response = agent.run(userInput)
 val testCase = collector.toAgentTrace(response).toTestCase(userInput, tools)
 ```
 
-The collector tolerates framework versions: it reads the completion context reflectively, so one build works across Koog 0.6.4 through 1.0.0.
+The collector tolerates framework versions: it reads the completion context reflectively, so one build works across Koog 0.6.4 through 1.5.0.
 
   </TabItem>
   <TabItem value="embabel" label="Embabel">

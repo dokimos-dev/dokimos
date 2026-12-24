@@ -94,7 +94,7 @@ The user needs `dokimos-koog`:
 </dependency>
 ```
 
-Koog itself is a provided-scope dependency — the user must bring their own version. The collector reads the event context reflectively, so one build works across Koog 0.6.4 through 1.0.0.
+Koog itself is a provided-scope dependency — the user must bring their own version. The collector reads the event context reflectively, so one build works across Koog 0.6.4 through 1.5.0.
 
 ## Evaluating tool calls, not just final output
 

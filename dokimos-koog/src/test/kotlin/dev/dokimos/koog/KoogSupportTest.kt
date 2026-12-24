@@ -11,9 +11,11 @@ import dev.dokimos.core.TaskResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.ExecutionException
 
 class KoogSupportTest {
@@ -60,6 +62,21 @@ class KoogSupportTest {
         assertThat(calls.get()).isEqualTo(2)
         assertThat(first).isEqualTo("agent response")
         assertThat(second).isEqualTo("agent response")
+    }
+
+    // Koog 1.0 added its own AIAgent.runBlocking, which wins unless the call passes a coroutine context.
+    @Test
+    fun `runBlocking returns the agent's response`() {
+        assertThat(mockAgent("agent response").runBlocking("a", Dispatchers.Default)).isEqualTo("agent response")
+    }
+
+    @Test
+    fun `runBlocking throws the exception of the agent`() {
+        val agent = mockAgent("agent response", maxIterations = 1)
+
+        assertThatThrownBy { agent.runBlocking("a", Dispatchers.Default) }
+            .isNotInstanceOf(InvocationTargetException::class.java)
+            .hasMessageContaining("maxAgentIterations")
     }
 
     @Test
@@ -138,14 +155,14 @@ class KoogSupportTest {
     companion object {
         fun exampleWith(input: String): Example = Example.builder().input("input", input).build()
 
-        fun mockAgent(modelResponse: String): AIAgent<String, String> = AIAgent(
+        fun mockAgent(modelResponse: String, maxIterations: Int = 10): AIAgent<String, String> = AIAgent(
             promptExecutor = getMockExecutor {
                 mockLLMAnswer(modelResponse).asDefaultResponse
             },
             agentConfig = AIAgentConfig(
                 prompt = prompt("test-agent") {},
                 model = mockk<LLModel>(relaxed = true),
-                maxAgentIterations = 10,
+                maxAgentIterations = maxIterations,
             ),
         ) {
             withTesting()

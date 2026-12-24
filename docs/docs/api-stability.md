@@ -33,8 +33,27 @@ The server, its web UI and its HTTP API, and the MCP server are applications, no
 
 Two file formats are stable as well. New versions read old [baseline files](./evaluation/regression-gate#the-baseline-file), and the fields of the [verdict JSON](./evaluation/regression-gate#in-ci) keep their names and meaning. Both can get new fields.
 
-## Frameworks
+## Supported versions
 
-You bring your own version of Spring AI, LangChain4j or Koog. The signatures of the Dokimos adapters stay the same, but they use types of those frameworks, which follow their own rules. The range of supported framework versions can move in a minor release, and the release notes say so.
+Dokimos needs Java 17 or later, and `dokimos-embabel` needs Java 21 or later. CI tests Java 17, 21 and 25.
+
+You bring your own framework. CI tests each module with the oldest and the newest version in this table, and with some in between:
+
+| Module | Framework | Versions |
+|---|---|---|
+| `dokimos-junit` | JUnit | 5.10.3 to 6.0.1 |
+| `dokimos-spring-ai` | Spring AI | 1.1.2 to 2.1.1 |
+| `dokimos-langchain4j` | LangChain4j | 1.9.1 to 1.25.0 |
+| `dokimos-koog` | Koog | 0.6.4 to 1.5.0 |
+| `dokimos-adk-java` | Google ADK for Java | 2.0.0 to 2.0.1 |
+| `dokimos-adk-kotlin` | Google ADK for Kotlin | 2.0.0 to 2.2.0 |
+| `dokimos-embabel` | Embabel | 0.3.5 to 1.5.6 |
+| `dokimos-spring-ai-alibaba` | Spring AI Alibaba | 1.1.2.3 to 2.1.0.1 |
+| `dokimos-spring-ai-agent` | Spring AI Agent | 0.8.1 |
+| `dokimos-openai` | OpenAI Java SDK | 4.11.0 to 4.119.0, not 5.x |
+
+Newer versions often work too, but we have not tested them.
+
+The signatures of the stable Dokimos adapters stay the same, but they use types of the frameworks, which follow their own rules. The range of supported framework versions can move in a minor release, and the release notes say so.
 
 Use the same version for all Dokimos modules. The [BOM](./getting-started/installation#set-the-version-once) does this for you.

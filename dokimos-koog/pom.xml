@@ -15,7 +15,7 @@
         <!--
           Compiled against the oldest supported koog. Koog is a provided dependency and the
           event-handler glue is reflective, so the artifact runs unchanged against 0.6.4 through
-          1.0.0; the adapter-compat CI matrix exercises that range.
+          1.5.0; the adapter-compat CI matrix exercises that range.
         -->
         <koog.version>0.6.4</koog.version>
         <kotlinx.coroutines.version>1.9.0</kotlinx.coroutines.version>

@@ -21,10 +21,10 @@ This module may change in any minor release. See [API stability](../api-stabilit
 
 ## Step 1: Add the dependency
 
-This module pulls `dokimos-core` and `dokimos-spring-ai`. You bring the Spring AI Alibaba SDK (`spring-ai-alibaba-agent-framework`, the 1.1.x line) yourself.
+This module pulls `dokimos-core` and `dokimos-spring-ai`. You bring the Spring AI Alibaba SDK (`spring-ai-alibaba-agent-framework`, 1.1.2.3 or later) yourself.
 
 :::note Version compatibility
-This adapter targets the current Spring AI Alibaba **1.1.x** line (`spring-ai-alibaba-agent-framework`, which carries `ReactAgent` and the graph runtime). Spring AI Alibaba is not source-compatible across releases: the 1.0.x line kept the agent types in `spring-ai-alibaba-graph-core`, 1.0.0.4 added a checked exception to `CompiledGraph.invoke`, and 1.1.x relocated the agent types and changed the `ReactAgent` builder. Use a 1.1.x version.
+This adapter targets Spring AI Alibaba **1.1.2.3 and later** (`spring-ai-alibaba-agent-framework`, which carries `ReactAgent` and the graph runtime). Spring AI Alibaba is not source-compatible across releases: the 1.0.x line kept the agent types in `spring-ai-alibaba-graph-core`, 1.0.0.4 added a checked exception to `CompiledGraph.invoke`, and 1.1.x relocated the agent types and changed the `ReactAgent` builder. Use 1.1.2.3 or later with Spring AI 1.1, or 2.1.0.1 with Spring AI 2.1 and Spring Boot 4.2.
 :::
 
 ### Maven

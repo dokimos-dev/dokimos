@@ -1539,46 +1539,120 @@ val csv = result.toCsv()
 
 ### JSON format
 
-The JSON export holds the full experiment data.
+The JSON export is made for other tools to read. This is the file of an experiment with one example and three runs. In the first run, one evaluator timed out:
 
 ```json
 {
   "version": 1,
-  "experimentName": "QA Evaluation",
-  "timestamp": "2025-01-02T14:30:00Z",
-  "description": "Testing customer support bot",
-  "metadata": { "model": "gpt-5.4-mini" },
-  "config": { "runs": 3 },
+  "experimentName": "Capitals",
+  "timestamp": "2026-01-02T14:30:00Z",
+  "description": "Geography questions",
+  "metadata": {
+    "model": "gpt-5.4-mini"
+  },
+  "config": {
+    "runs": 3
+  },
   "summary": {
-    "totalExamples": 50,
-    "passCount": 45,
-    "failCount": 5,
-    "passRate": 0.9,
+    "totalExamples": 1,
+    "passCount": 0.666667,
+    "failCount": 0.333333,
+    "passRate": 0.666667,
     "runCount": 3,
     "evaluators": {
-      "Faithfulness": {
-        "averageScore": 0.85,
-        "stdDev": 0.03,
-        "passRate": 0.92
+      "Exact Match": {
+        "averageScore": 1.0,
+        "stdDev": 0.0,
+        "passRate": 1.0
+      },
+      "Hallucination": {
+        "averageScore": 0.2,
+        "stdDev": 0.141421,
+        "passRate": 1.0
       }
     }
   },
-  "items": [...]
+  "items": [
+    {
+      "input": "What is the capital of France?",
+      "expectedOutput": "Paris",
+      "actualOutput": "Paris",
+      "success": false,
+      "errors": [
+        {
+          "source": "Hallucination",
+          "type": "java.net.SocketTimeoutException",
+          "message": "Read timed out"
+        }
+      ],
+      "evaluations": [
+        {
+          "evaluator": "Exact Match",
+          "averageScore": 1.0,
+          "stdDev": 0.0,
+          "scores": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success": true,
+          "reason": "The outputs are equal."
+        },
+        {
+          "evaluator": "Hallucination",
+          "averageScore": 0.2,
+          "stdDev": 0.141421,
+          "scores": [
+            0.1,
+            0.3
+          ],
+          "threshold": 0.5,
+          "lowerIsBetter": true,
+          "success": true,
+          "reason": "Most statements are supported."
+        }
+      ]
+    }
+  ]
 }
 ```
 
-For multi-run experiments, each item's evaluations include aggregated statistics.
+The top level:
 
-```json
-{
-  "evaluator": "Faithfulness",
-  "averageScore": 0.85,
-  "stdDev": 0.03,
-  "scores": [0.82, 0.87, 0.86],
-  "threshold": 0.8,
-  "success": true
-}
-```
+| Field | Meaning |
+|---|---|
+| `version` | Version of this format, now `1`. |
+| `experimentName`, `description`, `metadata` | From the experiment. The metadata keeps its JSON types. |
+| `timestamp` | When the file was written, in UTC. |
+| `config.runs` | How often each example ran. |
+| `summary` | Counts and averages. `passCount` and `failCount` are averages over the runs, so they can be fractions. `evaluators` has the numbers of each evaluator by name. |
+| `items` | One entry per example, in the order of the dataset. |
+
+An entry in `items`:
+
+| Field | Meaning |
+|---|---|
+| `input`, `expectedOutput`, `actualOutput` | Always text, and empty if there is no value. If a map has an `output` entry, only that entry is written. A map with one entry is written as its value. Any other map is written as JSON text. `actualOutput` comes from the first run. |
+| `success` | `true` if the example passed in every run. |
+| `errors` | Only there if the task or an evaluator threw. `source` is the name of the evaluator, or `task`. |
+| `evaluations` | One entry per evaluator, combined over all runs. |
+
+An entry in `evaluations`:
+
+| Field | Meaning |
+|---|---|
+| `evaluator` | The name of the evaluator. |
+| `averageScore` | The mean score. |
+| `score` | The score. Only there if the evaluator scored the example once. |
+| `scores`, `stdDev` | Every score, and how much they vary. Only there if the evaluator scored the example more than once. A run in which the evaluator threw has no score. |
+| `threshold` | Only there if the evaluator reported one. |
+| `lowerIsBetter` | Only there if `true`. See [When a lower score is better](./evaluators#when-a-lower-score-is-better). |
+| `success` | `true` if it passed every time it scored the example. |
+| `reason` | The first reason that is not empty. |
+
+Fields without a value are left out, except `description`, which can be `null`. The file does not hold everything: other outputs next to `output`, such as a RAG context, the evaluators' metadata, tokens and cost are missing.
+
+New versions of Dokimos can add fields, so ignore the ones you do not know. The fields above keep their names and meaning as long as `version` is `1`. If you write a tool that reads these files, test it with our two examples: [one run](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-core/src/test/resources/export/experiment-result-one-run.json) and [several runs](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-core/src/test/resources/export/experiment-result-several-runs.json).
 
 ### Markdown format
 

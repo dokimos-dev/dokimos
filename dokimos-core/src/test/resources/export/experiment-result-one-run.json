@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "experimentName": "Capitals",
+  "timestamp": "2026-01-02T14:30:00Z",
+  "description": "Geography questions",
+  "metadata": {
+    "model": "gpt-5.4-mini"
+  },
+  "config": {
+    "runs": 1
+  },
+  "summary": {
+    "totalExamples": 1,
+    "passCount": 1.0,
+    "failCount": 0.0,
+    "passRate": 1.0,
+    "runCount": 1,
+    "evaluators": {
+      "Exact Match": {
+        "averageScore": 1.0,
+        "stdDev": 0.0,
+        "passRate": 1.0
+      }
+    }
+  },
+  "items": [
+    {
+      "input": "What is the capital of France?",
+      "expectedOutput": "Paris",
+      "actualOutput": "Paris",
+      "success": true,
+      "evaluations": [
+        {
+          "evaluator": "Exact Match",
+          "averageScore": 1.0,
+          "score": 1.0,
+          "threshold": 1.0,
+          "success": true,
+          "reason": "The outputs are equal."
+        }
+      ]
+    }
+  ]
+}

@@ -245,8 +245,8 @@ Build custom evaluators by extending `BaseEvaluator`, or use `LLMJudgeEvaluator`
 | `dokimos-spring-ai`     | Spring AI integration using `ChatClient` and `ChatModel` as judges   |
 | `dokimos-spring-ai-agent` | Spring AI Agent integration: evaluate its agents (experimental)     |
 | `dokimos-spring-ai-alibaba` | Spring AI Alibaba graph-agent integration: capture a run as a trace (experimental) |
-| `dokimos-adk-java`      | Google ADK for Java integration (experimental)                       |
-| `dokimos-adk-kotlin`    | Google ADK for Kotlin integration (experimental)                     |
+| `dokimos-adk-java`      | Google ADK for Java integration (API may still change)               |
+| `dokimos-adk-kotlin`    | Google ADK for Kotlin integration (API may still change)             |
 | `dokimos-koog`          | Koog integration using `AIAgent` as judge.                           |
 | `dokimos-embabel`       | Embabel agent integration (Java 21+, experimental)                   |
 | `dokimos-openai`        | OpenAI Java SDK integration (experimental)                           |

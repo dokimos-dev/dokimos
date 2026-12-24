@@ -17,7 +17,6 @@
     <description>Example applications demonstrating Dokimos features</description>
 
     <properties>
-        <automatic.module.name>dev.dokimos.examples</automatic.module.name>
         <!-- Skip the deployment to Maven Central -->
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
@@ -238,6 +237,12 @@
     <build>
         <!-- Use Maven defaults for Java (src/main/java, src/test/java) and let Kotlin plugin add Kotlin roots -->
         <plugins>
+            <plugin>
+                <!-- An application, so it needs no module name. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration combine.self="override"/>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

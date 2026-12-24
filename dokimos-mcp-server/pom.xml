@@ -15,7 +15,6 @@
     <description>MCP server exposing dokimos evaluation tools for LLM agents</description>
 
     <properties>
-        <automatic.module.name>dev.dokimos.mcp</automatic.module.name>
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
     </properties>
@@ -98,6 +97,12 @@
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <!-- An application, so it needs no module name. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration combine.self="override"/>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>

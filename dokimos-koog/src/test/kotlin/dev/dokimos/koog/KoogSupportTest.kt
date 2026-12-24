@@ -11,6 +11,7 @@ import dev.dokimos.core.TaskResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -63,16 +64,17 @@ class KoogSupportTest {
         assertThat(second).isEqualTo("agent response")
     }
 
+    // Koog 1.0 added its own AIAgent.runBlocking, which wins unless the call passes a coroutine context.
     @Test
     fun `runBlocking returns the agent's response`() {
-        assertThat(mockAgent("agent response").runBlocking("a")).isEqualTo("agent response")
+        assertThat(mockAgent("agent response").runBlocking("a", Dispatchers.Default)).isEqualTo("agent response")
     }
 
     @Test
     fun `runBlocking throws the exception of the agent`() {
         val agent = mockAgent("agent response", maxIterations = 1)
 
-        assertThatThrownBy { agent.runBlocking("a") }
+        assertThatThrownBy { agent.runBlocking("a", Dispatchers.Default) }
             .isNotInstanceOf(InvocationTargetException::class.java)
             .hasMessageContaining("maxAgentIterations")
     }

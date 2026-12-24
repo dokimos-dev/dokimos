@@ -200,6 +200,9 @@ private suspend fun <I, O> AIAgent<I, O>.runOnce(input: I): O = suspendCoroutine
     }
 }
 
-private val AGENT_RUN: Method = AIAgent::class.java.methods.first {
-    it.name == "run" && !Modifier.isStatic(it.modifiers) && it.parameterTypes.last() == Continuation::class.java
+/** Lazy, so that the functions that take no agent do not need Koog's `AIAgent` class. */
+private val AGENT_RUN: Method by lazy {
+    AIAgent::class.java.methods.first {
+        it.name == "run" && !Modifier.isStatic(it.modifiers) && it.parameterTypes.last() == Continuation::class.java
+    }
 }

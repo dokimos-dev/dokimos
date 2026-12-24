@@ -20,7 +20,7 @@ A `typedTask<T> { ... }` can return a Kotlin data class. Compare it with `Struct
 
 ## Setup
 
-Add the Koog integration dependency.
+Add the Koog integration dependency. You bring your own Koog version (`ai.koog:koog-agents-jvm`), from 0.6.4 on. See the [tested versions](../api-stability#supported-versions).
 
 Maven:
 
@@ -57,8 +57,9 @@ It does four things:
 
 ```kotlin
 import ai.koog.agents.core.agent.AIAgent
+import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
 import ai.koog.prompt.executor.clients.openai.OpenAIModels
-import ai.koog.prompt.executor.llms.all.simpleOpenAIExecutor
+import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import dev.dokimos.koog.asJudge
 import dev.dokimos.koog.runBlocking
 import dev.dokimos.kotlin.dsl.experiment
@@ -69,14 +70,14 @@ fun main() {
 
     // Generation agent.
     fun agent() = AIAgent(
-        promptExecutor = simpleOpenAIExecutor(apiKey),
+        promptExecutor = MultiLLMPromptExecutor(OpenAILLMClient(apiKey)),
         llmModel = OpenAIModels.Chat.GPT5Nano,
         maxIterations = 10
     )
 
     // Judge agent, wrapped as a JudgeLM.
     fun judgeAgent() = AIAgent(
-        promptExecutor = simpleOpenAIExecutor(apiKey),
+        promptExecutor = MultiLLMPromptExecutor(OpenAILLMClient(apiKey)),
         llmModel = OpenAIModels.Chat.GPT5Nano,
         maxIterations = 10
     )
@@ -133,13 +134,14 @@ Use `asTextTask` when you only need the answer text:
 
 ```kotlin
 import ai.koog.agents.core.agent.AIAgent
+import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
 import ai.koog.prompt.executor.clients.openai.OpenAIModels
-import ai.koog.prompt.executor.llms.all.simpleOpenAIExecutor
+import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import dev.dokimos.koog.asTextTask
 import dev.dokimos.kotlin.dsl.experiment
 
 fun agent() = AIAgent(
-    promptExecutor = simpleOpenAIExecutor(apiKey),
+    promptExecutor = MultiLLMPromptExecutor(OpenAILLMClient(apiKey)),
     llmModel = OpenAIModels.Chat.GPT5Nano,
     maxIterations = 10
 )
@@ -185,6 +187,10 @@ Both `asTask` and `asTextTask` default the coroutine scope to `GlobalScope`, so 
 :::
 
 ## Evaluate a RAG pipeline
+
+:::note Koog 0.x only
+This sample uses the RAG classes of Koog 0.6 to 0.8. Koog 1.0 changed them. The Dokimos part stays the same.
+:::
 
 For RAG, return both the generated answer and the retrieved context. Put the answer under `"output"` and the context under `"context"`. The faithfulness evaluator reads the context key to ground its checks.
 

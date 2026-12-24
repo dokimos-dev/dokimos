@@ -137,8 +137,20 @@ jobs:
           key: ci-maven-${{ runner.os }}-jdk21-${{ hashFiles('**/pom.xml') }}
           restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
+      # The same three steps as in adapter-compat below, for the same reason.
+      - name: Build dokimos-junit with the default version
+        run: |
+          mvn -B -U install -DskipTests -Dmaven.javadoc.skip -pl dokimos-junit -am
+          mv dokimos-junit/target/classes "$RUNNER_TEMP/released-classes"
+
       - name: Test dokimos-junit with JUnit ${{ matrix.junit.version }}
-        run: mvn -B -U test -pl dokimos-junit -am -Djunit.version=${{ matrix.junit.version }} -Djunit.platform.version=${{ matrix.junit.platform }}
+        run: mvn -B -U test -pl dokimos-core,dokimos-junit -Djunit.version=${{ matrix.junit.version }} -Djunit.platform.version=${{ matrix.junit.platform }}
+
+      - name: Run the same tests with the classes built for the default version
+        run: |
+          rm -r dokimos-junit/target/classes
+          mv "$RUNNER_TEMP/released-classes" dokimos-junit/target/classes
+          mvn -B surefire:test -pl dokimos-junit -Djunit.version=${{ matrix.junit.version }} -Djunit.platform.version=${{ matrix.junit.platform }}
 
   integration-tests:
     name: Integration Tests

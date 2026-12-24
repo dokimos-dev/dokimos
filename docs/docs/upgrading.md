@@ -6,7 +6,7 @@ sidebar_position: 9
 
 This page lists what you may have to change in your project when you upgrade to the current version. Start at the section of the version you use now, and read up from there. If your version is older than 0.35.0, read all of them.
 
-A project that uses only evaluators, datasets, experiments and `assertEval` usually needs nothing but the new version number. We compared the published JARs of 0.14.2 and 0.30.0 with the current ones, and the classes in the [table below](#classes-that-are-not-public-anymore) are the only ones that are gone from the stable modules.
+A project that uses only evaluators, datasets, experiments and `assertEval` usually needs nothing but the new version number. We compared the published JARs of 0.14.2 and 0.30.0 with the current ones, and the classes in the [table below](#internal-classes-you-can-no-longer-use) are the only ones you can no longer use in the stable modules.
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
@@ -23,9 +23,11 @@ Use the same version for all Dokimos modules, because mixed versions can fail at
 - In Kotlin, `EvalTestCase("q", "a", expectedOutputs = ...)` now needs `actualOutputs` as well.
 - `KoogResponse` has no `copy`, destructuring or value equality anymore.
 
-### Classes that are not public anymore
+### Internal classes you can no longer use
 
-| Not public anymore | Use |
+These classes were public only because other Dokimos packages needed them. They are internal now, so that we can change them without breaking your code. Most projects never used them.
+
+| Internal now | Use |
 |---|---|
 | `RegressionGate`, `RegressionGateRunner`, `BaselineStore`, `BaselineFile`, `GateVerdict` | `Assertions.assertNoRegression(...)`, or the JSON files in `target/dokimos` |
 | `ExperimentResultExporter` | The methods of `ExperimentResult`, such as `toJson()` and `exportHtml(path)` |

@@ -14,6 +14,9 @@ import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.ServletRequestPathUtils;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -33,8 +36,12 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     /** Request attribute holding the authenticated {@link Principal}. */
     public static final String PRINCIPAL_ATTRIBUTE = "dokimos.principal";
 
-    /** Path prefix for the API key management endpoints, which require ADMIN. */
-    public static final String API_KEYS_PATH_PREFIX = "/api/v1/api-keys";
+    // Matched like the controller mappings, on the decoded path without the context path and without path
+    // parameters. The raw request URI can spell the same endpoint in other ways.
+    private static final PathPattern API_PATHS = PathPatternParser.defaultInstance.parse("/api/v1/**");
+
+    /** The API key management endpoints, which require ADMIN. */
+    private static final PathPattern API_KEYS_PATHS = PathPatternParser.defaultInstance.parse("/api/v1/api-keys/**");
 
     private static final String AUTHORIZATION_HEADER = "Authorization";
 
@@ -65,7 +72,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         }
 
         Principal principal = resolved.get();
-        Role required = requiredRole(request.getMethod(), request.getRequestURI());
+        Role required = requiredRole(request);
         if (!principal.role().atLeast(required)) {
             sendError(response, HttpStatus.FORBIDDEN, "Insufficient role: " + required + " required");
             return;
@@ -80,11 +87,11 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
      * method, including listing, so key names and roles are not readable by an unauthenticated caller.
      * Other writes require EDITOR, and other reads require only VIEWER.
      */
-    private Role requiredRole(String method, String path) {
-        if (path.startsWith(API_KEYS_PATH_PREFIX)) {
+    private static Role requiredRole(HttpServletRequest request) {
+        if (matches(API_KEYS_PATHS, request)) {
             return Role.ADMIN;
         }
-        if (WRITE_METHODS.contains(method)) {
+        if (WRITE_METHODS.contains(request.getMethod())) {
             return Role.EDITOR;
         }
         return Role.VIEWER;
@@ -92,8 +99,11 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return !path.startsWith("/api/v1/");
+        return !matches(API_PATHS, request);
+    }
+
+    private static boolean matches(PathPattern pattern, HttpServletRequest request) {
+        return pattern.matches(ServletRequestPathUtils.parse(request).pathWithinApplication());
     }
 
     private void sendError(HttpServletResponse response, HttpStatus status, String message) throws IOException {

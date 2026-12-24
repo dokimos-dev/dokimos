@@ -32,7 +32,7 @@ All modules and the server share one version number, and are released together. 
 | Minor | 1.2.4 to 1.3.0 | New features, deprecations, new defaults and judge prompts, changes to experimental parts, and the end of support for old framework versions |
 | Major | 1.3.0 to 2.0.0 | Breaking changes to stable parts, and a higher minimum Java version |
 
-While the version starts with `0.`, a minor release can also contain breaking changes, without a deprecation first. After that, a stable type or method is deprecated in a minor release before a major release removes it. The deprecation names the replacement, if there is one.
+While the version starts with `0.`, a minor release can also contain breaking changes, without a deprecation first. After that, a stable type or method is deprecated in a minor release before a major release removes it. The deprecation names the replacement, if there is one. The [upgrade page](./upgrading) lists what to change.
 
 Bug fixes and security fixes come only in the next release, which can be a minor or a major one. We do not update older versions. A security fix may need a breaking change in any release. The release notes say so.
 

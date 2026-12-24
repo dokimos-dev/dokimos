@@ -76,8 +76,9 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ matrix.image }}
+          # A pre-release gets only its own version as a tag.
           tags: |
-            type=raw,value=latest,enable=${{ github.event_name == 'release' || github.event.inputs.tag == 'latest' || github.event.inputs.latest == 'true' }}
+            type=raw,value=latest,enable=${{ (github.event_name == 'release' && !github.event.release.prerelease) || github.event.inputs.tag == 'latest' || github.event.inputs.latest == 'true' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag != 'latest' && github.event.inputs.tag != '' }}

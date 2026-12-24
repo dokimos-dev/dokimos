@@ -87,18 +87,18 @@ jobs:
           git push origin release-${{ inputs.releaseVersion }}
           git push origin v${{ inputs.releaseVersion }}
 
-      # Move the v0 major tag to the just-cut release so docs can reference actions at @v0 (the
-      # @v4/@v5 moving-tag convention). Guarded to the 0.x line so a future 1.x release never moves it.
-      - name: Update moving v0 tag
+      # Move the tag of the major version, such as v0, to this release so docs can reference actions at @v0
+      # (the @v4/@v5 moving-tag convention). A pre-release never moves it.
+      - name: Update moving major tag
         shell: bash
+        env:
+          VERSION: ${{ inputs.releaseVersion }}
         run: |
           set -euo pipefail
-          case "${{ inputs.releaseVersion }}" in
-            0.*)
-              git tag -f v0 v${{ inputs.releaseVersion }}
-              git push -f origin v0
-              ;;
-            *)
-              echo "Release ${{ inputs.releaseVersion }} is not on the 0.x line; leaving the v0 tag unchanged."
-              ;;
-          esac
+          if [[ ! "$VERSION" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$VERSION is a pre-release; leaving the major tag unchanged."
+            exit 0
+          fi
+          major="v${BASH_REMATCH[1]}"
+          git tag -f "$major" "v$VERSION"
+          git push -f origin "$major"

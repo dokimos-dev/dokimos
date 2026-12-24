@@ -1,0 +1,53 @@
+---
+sidebar_position: 9
+---
+
+# Upgrade from an older version
+
+This page lists what you may have to change in your project when you upgrade to the current version. Start at the section of the version you use now, and read up from there. If your version is older than 0.35.0, read all of them.
+
+A project that uses only evaluators, datasets, experiments and `assertEval` usually needs nothing but the new version number. We compared the published JARs of 0.14.2 and 0.30.0 with the current ones, and the classes in the [table below](#internal-classes-you-can-no-longer-use) are the only ones you can no longer use in the stable modules.
+
+Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
+
+## From 0.37.0, 0.37.1 or 0.37.2
+
+- Since 0.37.2, an evaluator that throws in one of several runs no longer counts as 0 in the average. `averageScore` and `scoreStdDev` can change for such experiments.
+- If you run the server, update it. Version 0.37.3 fixes the check of API keys. It also moves to Spring Boot 4.2, which renamed some Spring Boot properties, such as `server.error.*`. The settings on the [configuration page](./server/configuration) stay the same.
+
+## From 0.36.0
+
+- For `HallucinationEvaluator`, a lower score is better. The regression gate and the server now know that. If the gate missed a regression before, the next run reports it.
+- If a lower score is better in one of your own evaluators, override [`lowerIsBetter()`](./evaluation/evaluators#when-a-lower-score-is-better) and set it on the result.
+- Recompile Kotlin code that calls `actualOutputAs<T>()` or similar functions.
+- In Kotlin, `EvalTestCase("q", "a", expectedOutputs = ...)` now needs `actualOutputs` as well.
+- `KoogResponse` has no `copy`, destructuring or value equality anymore.
+
+### Internal classes you can no longer use
+
+These classes were public only because other Dokimos packages needed them. They are internal now, so that we can change them without breaking your code. Most projects never used them.
+
+| Internal now | Use |
+|---|---|
+| `RegressionGate`, `RegressionGateRunner`, `BaselineStore`, `BaselineFile`, `GateVerdict` | `Assertions.assertNoRegression(...)`, or the JSON files in `target/dokimos` |
+| `ExperimentResultExporter` | The methods of `ExperimentResult`, such as `toJson()` and `exportHtml(path)` |
+| `DatasetParser` | `Dataset.fromJson(...)` and the other `Dataset.from...` methods |
+| `NoOpReporter` | Leave out the reporter |
+| `GateConfig.updateBaselineRequested()` | `DOKIMOS_UPDATE_BASELINE` or `-Ddokimos.updateBaseline` |
+| `RunComparison` and its result types, `LlmResponseUtils`, `ToolCalls`, `DatasetArgumentsProvider`, `ContextScore`, `Experiment.runExamples(...)` | No replacement. If you need one, [open an issue](https://github.com/dokimos-dev/dokimos/issues). |
+
+## From 0.35.0
+
+- The regression gate tests several evaluators together, so it can decide differently on the same data. A suite with one evaluator is not affected.
+- A new baseline holds ten runs of every example instead of five, so writing it costs twice as many model calls. Old baselines still work. To keep the old number, set `baselineRuns(5)`.
+- Failure messages show inputs and answers. If your CI logs are public, use datasets without personal data.
+
+## From 0.34.0 or older
+
+- If a task or an evaluator throws, the regression gate fails with `ERROR`. To decide on the other examples only, set `onErroredItems(WARN)`.
+- Pass the experiment to the gate instead of its result, as in `Assertions.assertNoRegression(experiment, "rag")`, and write the baseline again. The gate can then run an example again before it fails. Passing the result still works.
+- Dokimos 0.34 and older cannot read baselines that hold several runs. Upgrade everyone who runs the gate before you commit a new baseline.
+
+## The server
+
+Make a backup of the database, then start the new version. It upgrades the database by itself. Update the server before the libraries. See [the server](./api-stability#the-server) for what stays the same.

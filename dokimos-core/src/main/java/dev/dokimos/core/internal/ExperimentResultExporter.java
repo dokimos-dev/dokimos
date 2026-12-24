@@ -192,9 +192,11 @@ public final class ExperimentResultExporter {
     }
 
     private static List<Map<String, Object>> buildAggregatedEvaluations(ExperimentResult result, int itemIndex) {
-        // Get all evaluator names from the first item and preserve the order
-        List<String> evaluatorNames = result.runs().get(0).itemResults().get(itemIndex).evalResults().stream()
+        // From all runs, because an evaluator that threw in one run has no result there.
+        List<String> evaluatorNames = result.runs().stream()
+                .flatMap(run -> run.itemResults().get(itemIndex).evalResults().stream())
                 .map(EvalResult::name)
+                .distinct()
                 .toList();
 
         List<Map<String, Object>> evaluations = new ArrayList<>();

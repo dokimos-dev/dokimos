@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "experimentName": "Capitals",
+  "timestamp": "2026-01-02T14:30:00Z",
+  "description": "Geography questions",
+  "metadata": {
+    "model": "gpt-5.4-mini"
+  },
+  "config": {
+    "runs": 3
+  },
+  "summary": {
+    "totalExamples": 1,
+    "passCount": 0.666667,
+    "failCount": 0.333333,
+    "passRate": 0.666667,
+    "runCount": 3,
+    "evaluators": {
+      "Exact Match": {
+        "averageScore": 1.0,
+        "stdDev": 0.0,
+        "passRate": 1.0
+      },
+      "Hallucination": {
+        "averageScore": 0.2,
+        "stdDev": 0.141421,
+        "passRate": 1.0
+      }
+    }
+  },
+  "items": [
+    {
+      "input": "What is the capital of France?",
+      "expectedOutput": "Paris",
+      "actualOutput": "Paris",
+      "success": false,
+      "errors": [
+        {
+          "source": "Hallucination",
+          "type": "java.net.SocketTimeoutException",
+          "message": "Read timed out"
+        }
+      ],
+      "evaluations": [
+        {
+          "evaluator": "Exact Match",
+          "averageScore": 1.0,
+          "stdDev": 0.0,
+          "scores": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success": true,
+          "reason": "The outputs are equal."
+        },
+        {
+          "evaluator": "Hallucination",
+          "averageScore": 0.2,
+          "stdDev": 0.141421,
+          "scores": [
+            0.1,
+            0.3
+          ],
+          "threshold": 0.5,
+          "lowerIsBetter": true,
+          "success": true,
+          "reason": "Most statements are supported."
+        }
+      ]
+    }
+  ]
+}

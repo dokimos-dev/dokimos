@@ -2,6 +2,7 @@ package dev.dokimos.core;
 
 import dev.dokimos.core.internal.ExperimentResultExporter;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -108,16 +109,14 @@ public record ExperimentResult(
      * Returns the average score for the specified evaluator across all runs.
      * <p>
      * This first computes the average score within each run, then averages
-     * those values across all runs.
+     * those values across all runs. A run without a score for this evaluator, for
+     * example because the evaluator threw, does not count.
      *
      * @param evaluatorName the evaluator's name
-     * @return the computed average score
+     * @return the computed average score, or 0.0 if no run has a score
      */
     public double averageScore(String evaluatorName) {
-        return round(runResults.stream()
-                .mapToDouble(run -> run.averageScore(evaluatorName))
-                .average()
-                .orElse(0.0));
+        return round(Arrays.stream(runScores(evaluatorName)).average().orElse(0.0));
     }
 
     /**
@@ -130,19 +129,17 @@ public record ExperimentResult(
      * Uses sample standard deviation (N-1 denominator) since runs represent a
      * sample of potential outcomes, not the complete population.
      * <p>
-     * For single-run experiments, this returns 0.0.
+     * Runs without a score for this evaluator do not count. With fewer than two
+     * runs that have one, this returns 0.0.
      *
      * @param evaluatorName the evaluator's name
-     * @return the standard deviation, or 0.0 for single-run experiments
+     * @return the standard deviation, or 0.0 with fewer than two scored runs
      */
     public double scoreStdDev(String evaluatorName) {
-        if (runResults.size() <= 1) {
+        double[] scores = runScores(evaluatorName);
+        if (scores.length <= 1) {
             return 0.0;
         }
-
-        double[] scores = runResults.stream()
-                .mapToDouble(run -> run.averageScore(evaluatorName))
-                .toArray();
 
         double mean = 0.0;
         for (double score : scores) {
@@ -157,6 +154,16 @@ public record ExperimentResult(
         }
 
         return round(Math.sqrt(sumSquaredDiffs / (scores.length - 1)));
+    }
+
+    /** The average score of each run in which the evaluator scored at least one item. */
+    private double[] runScores(String evaluatorName) {
+        return runResults.stream()
+                .filter(run -> run.itemResults().stream()
+                        .flatMap(item -> item.evalResults().stream())
+                        .anyMatch(result -> result.name().equals(evaluatorName)))
+                .mapToDouble(run -> run.averageScore(evaluatorName))
+                .toArray();
     }
 
     /**

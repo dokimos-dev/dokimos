@@ -31,7 +31,7 @@ The server, its web UI and its HTTP API, and the MCP server are applications, no
 - **Interfaces** that you implement, such as `Evaluator` or `Reporter`, only get new methods with a default implementation.
 - **Defaults and judge prompts** can change, for example how often the regression gate runs an example. The release notes say so.
 
-Two file formats are stable as well. New versions read old [baseline files](./evaluation/regression-gate#the-baseline-file), and the fields of the [verdict JSON](./evaluation/regression-gate#in-ci) keep their names and meaning. Both can get new fields.
+Three file formats are stable as well. New versions read old [baseline files](./evaluation/regression-gate#the-baseline-file). The fields of the [verdict JSON](./evaluation/regression-gate#in-ci) and of the [exported JSON](./evaluation/experiments#json-format) keep their names and meaning. All of them can get new fields.
 
 ## Supported versions
 

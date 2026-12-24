@@ -531,7 +531,7 @@ Run an agent built with [Spring AI Agent](https://github.com/spring-projects-exp
 
 ### Spring AI Alibaba
 
-Capture a Spring AI Alibaba graph-agent run as an `AgentTrace` and score its tool calls. Targets the current 1.1.x line (`spring-ai-alibaba-agent-framework`). See the [Spring AI Alibaba integration guide](https://dokimos.dev/integrations/spring-ai-alibaba).
+Capture a Spring AI Alibaba graph-agent run as an `AgentTrace` and score its tool calls. Works with `spring-ai-alibaba-agent-framework` 1.1.2 to 2.1. See the [Spring AI Alibaba integration guide](https://dokimos.dev/integrations/spring-ai-alibaba).
 
 ### Embabel (Java 21+)
 

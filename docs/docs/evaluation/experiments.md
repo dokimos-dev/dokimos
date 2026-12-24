@@ -1652,7 +1652,7 @@ An entry in `evaluations`:
 
 Fields without a value are left out, except `description`, which can be `null`. The file does not hold everything: other outputs next to `output`, such as a RAG context, the evaluators' metadata, tokens and cost are missing.
 
-New versions of Dokimos can add fields, so ignore the ones you do not know. The fields above keep their names and meaning as long as `version` is `1`. If you write a tool that reads these files, test it with our two examples: [one run](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-core/src/test/resources/export/experiment-result-one-run.json) and [several runs](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-core/src/test/resources/export/experiment-result-several-runs.json).
+New versions of Dokimos can add fields, so ignore the ones you do not know. The fields above keep their names and meaning as long as `version` is `1`, and a new `version` comes only in a major release. If you write a tool that reads these files, test it with our two examples: [one run](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-core/src/test/resources/export/experiment-result-one-run.json) and [several runs](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-core/src/test/resources/export/experiment-result-several-runs.json).
 
 ### Markdown format
 

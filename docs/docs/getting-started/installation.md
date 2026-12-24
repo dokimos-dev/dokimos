@@ -131,6 +131,8 @@ testImplementation 'dev.dokimos:dokimos-spring-ai'
 </TabItem>
 </Tabs>
 
+See [API stability](../api-stability#version-numbers) for what a new version can change.
+
 ## Next steps
 
 You are set up. Now write your first evaluation:

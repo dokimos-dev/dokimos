@@ -135,8 +135,10 @@ class RegressionGateDirectionTest {
     @Test
     void failsWhenATypedEvaluatorCannotConvertAnOutputAnymore() {
         GateConfig config = GateConfig.defaults();
-        BaselineFile baseline =
-                BaselineStore.project(typedExperiment(Map.of("text", "x"), 10).run(), config);
+        BaselineFile baseline = BaselineStore.project(
+                typedExperiment(Map.of("text", "x", "source", "y"), 10).run(), config);
+        assertThat(baseline.items())
+                .allSatisfy(item -> assertThat(item.evaluators().get(0).score()).isEqualTo(0.4));
         Experiment broken = typedExperiment("not an object", 1);
 
         GateVerdict verdict = RegressionGate.evaluate(broken.run(), baseline, config, broken);
@@ -146,7 +148,7 @@ class RegressionGateDirectionTest {
                 .isEqualTo("item-3"));
     }
 
-    private record Answer(String text) {}
+    private record Answer(String text, String source) {}
 
     /** Every example scores 0.4. Only q3 gets the given output. */
     private static Experiment typedExperiment(Object outputOfQ3, int runs) {
@@ -154,12 +156,13 @@ class RegressionGateDirectionTest {
                 TypedEvaluator.of(Answer.class).extracting(Answer::text).evaluateWith(new LowerIsBetter(q -> 0.4));
         Dataset.Builder dataset = Dataset.builder().name("d");
         for (int i = 0; i < ITEMS; i++) {
-            dataset.addExample(Example.of("q" + i, "a"));
+            dataset.addExample(Example.builder().input("input", "q" + i).build());
         }
         return Experiment.builder()
                 .name("e")
                 .dataset(dataset.build())
-                .task(example -> Map.of("output", example.input().equals("q3") ? outputOfQ3 : Map.of("text", "x")))
+                .task(example -> Map.of(
+                        "output", example.input().equals("q3") ? outputOfQ3 : Map.of("text", "x", "source", "y")))
                 .evaluators(List.of(evaluator))
                 .runs(runs)
                 .build();

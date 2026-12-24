@@ -1,7 +1,7 @@
 package dev.dokimos.core;
 
 import dev.dokimos.core.gate.GateConfig;
-import dev.dokimos.core.gate.RegressionGateRunner;
+import dev.dokimos.core.internal.gate.RegressionGateRunner;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;

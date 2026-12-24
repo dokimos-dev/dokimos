@@ -1,9 +1,9 @@
 package dev.dokimos.server.service;
 
-import dev.dokimos.core.comparison.ComparisonStatus;
-import dev.dokimos.core.comparison.EvaluatorDelta;
-import dev.dokimos.core.comparison.ItemComparison;
-import dev.dokimos.core.comparison.RunComparisonResult;
+import dev.dokimos.core.internal.comparison.ComparisonStatus;
+import dev.dokimos.core.internal.comparison.EvaluatorDelta;
+import dev.dokimos.core.internal.comparison.ItemComparison;
+import dev.dokimos.core.internal.comparison.RunComparisonResult;
 import dev.dokimos.server.dto.v1.DiffCase;
 import dev.dokimos.server.dto.v1.DiffSummary;
 import dev.dokimos.server.dto.v1.DiffView;

@@ -1,5 +1,7 @@
 package dev.dokimos.core.conversation;
 
+import dev.dokimos.core.Experimental;
+
 /**
  * Functional interface for simulating user behavior in multi-turn
  * conversations.
@@ -14,6 +16,7 @@ package dev.dokimos.core.conversation;
  * @see UserPersonas for pre-built persona factories
  */
 @FunctionalInterface
+@Experimental
 public interface SimulatedUser {
 
     /**

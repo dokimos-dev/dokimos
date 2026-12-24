@@ -2,8 +2,8 @@ package dev.dokimos.server.service;
 
 import dev.dokimos.core.Example;
 import dev.dokimos.core.RunResult;
-import dev.dokimos.core.comparison.RunComparison;
-import dev.dokimos.core.comparison.RunComparisonResult;
+import dev.dokimos.core.internal.comparison.RunComparison;
+import dev.dokimos.core.internal.comparison.RunComparisonResult;
 import dev.dokimos.server.entity.DatasetVersion;
 import dev.dokimos.server.entity.Experiment;
 import dev.dokimos.server.entity.ExperimentRun;
@@ -134,7 +134,8 @@ public class ComparisonSupport {
                             e.getThreshold(),
                             e.isSuccess(),
                             e.getReason(),
-                            nullToEmpty(e.getMetadata())))
+                            nullToEmpty(e.getMetadata()),
+                            e.isLowerIsBetter()))
                     .toList();
             coreItems.add(new dev.dokimos.core.ItemResult(example, nullToEmpty(item.getActualOutput()), coreEvals));
         }

@@ -1,5 +1,6 @@
 package dev.dokimos.core.conversation;
 
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 
 /**
@@ -21,6 +22,7 @@ import dev.dokimos.core.JudgeLM;
  *                 .build();
  * }</pre>
  */
+@Experimental
 public final class UserPersonas {
 
     private UserPersonas() {

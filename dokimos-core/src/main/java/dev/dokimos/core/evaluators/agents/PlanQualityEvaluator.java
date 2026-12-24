@@ -5,9 +5,10 @@ import dev.dokimos.core.BaseEvaluator;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
-import dev.dokimos.core.LlmResponseUtils;
 import dev.dokimos.core.evaluators.EvaluationException;
+import dev.dokimos.core.internal.LlmResponseUtils;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import java.util.Map;
  * Without a judge LLM, only the rule-based check runs. The score is the fraction of checks that
  * passed. An empty plan short-circuits to a score of 1.0, and a missing key throws.
  */
+@Experimental
 public class PlanQualityEvaluator extends BaseEvaluator {
 
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};

@@ -37,6 +37,7 @@ class HallucinationEvaluatorTest {
         assertThat(result.name()).isEqualTo("hallucination");
         assertThat(result.score()).isEqualTo(0.0);
         assertThat(result.success()).isTrue();
+        assertThat(result.lowerIsBetter()).isTrue();
         assertThat(result.reason()).isEqualTo("All statements are factually aligned with the provided context.");
     }
 

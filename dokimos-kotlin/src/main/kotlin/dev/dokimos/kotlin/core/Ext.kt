@@ -46,7 +46,7 @@ fun EvalTestCase(
 fun EvalTestCase(
     input: String,
     actualOutput: String,
-    actualOutputs: Map<String, Any> = emptyMap(),
+    actualOutputs: Map<String, Any>,
     expectedOutputs: Map<String, Any> = emptyMap(),
     metadata: Map<String, Any> = emptyMap(),
 ): EvalTestCase = EvalTestCase(
@@ -65,8 +65,7 @@ fun EvalTestCase(actualOutputs: Map<String, Any>): EvalTestCase =
 /**
  * Builds an [EvalTestCase] via the Java builder.
  *
- * An unambiguous 2-arg factory for the common case, avoiding the overload
- * ambiguity of calling [EvalTestCase] with two positional [String] arguments.
+ * A short form for the common case with an optional expected output.
  */
 fun evalCase(input: String, actualOutput: String, expectedOutput: String? = null): EvalTestCase {
     val builder = EvalTestCase.builder()

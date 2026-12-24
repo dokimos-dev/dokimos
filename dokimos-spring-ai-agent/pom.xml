@@ -15,6 +15,7 @@
     <description>Spring AI Agent integration for Dokimos</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.springai.agent</automatic.module.name>
         <spring-ai-agent.version>0.8.1</spring-ai-agent.version>
         <!-- Spring AI Agent needs Spring AI 2.1, which needs the dependencies of Spring Boot 4. These
              override the parent's versions for this module only. -->

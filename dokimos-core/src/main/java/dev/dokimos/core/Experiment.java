@@ -1,5 +1,7 @@
 package dev.dokimos.core;
 
+import dev.dokimos.core.internal.ExampleRunner;
+import dev.dokimos.core.internal.NoOpReporter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +24,10 @@ import org.slf4j.LoggerFactory;
 public class Experiment {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Experiment.class);
+
+    static {
+        ExampleRunner.register(Experiment::runExamples);
+    }
 
     private final String name;
     private final String description;
@@ -98,7 +104,7 @@ public class Experiment {
      * @return one result per example, in the same order. A result holds the errors if the task or an
      *     evaluator threw
      */
-    public List<ItemResult> runExamples(List<Example> examples) {
+    private List<ItemResult> runExamples(List<Example> examples) {
         if (asyncTask != null) {
             return executeAsync(examples);
         }

@@ -12,6 +12,7 @@ import com.google.adk.workflow.Node;
 import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentResponseUsageMetadata;
 import dev.dokimos.core.CallMetrics;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.PriceTable;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -63,6 +64,7 @@ import java.util.concurrent.TimeUnit;
  * <p>This collector is stateful and intended for a single evaluation run or multi-turn session.
  * Call {@link #reset()} before reusing the same instance across independent runs.
  */
+@Experimental
 public final class AdkTraceCollector extends BasePlugin {
 
     /** Default ADK plugin name used when none is specified. */

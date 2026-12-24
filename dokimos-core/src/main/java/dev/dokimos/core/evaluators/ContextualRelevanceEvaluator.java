@@ -6,7 +6,7 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.JudgeLM;
-import dev.dokimos.core.LlmResponseUtils;
+import dev.dokimos.core.internal.LlmResponseUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

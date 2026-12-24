@@ -15,6 +15,7 @@
     <description>Embabel agent integration for Dokimos</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.embabel</automatic.module.name>
         <!-- Embabel's published jars are compiled for Java 21, so this module raises the baseline
              above the repo-wide Java 17. The parent only includes it on JDK 21+ (the embabel profile). -->
         <maven.compiler.release>21</maven.compiler.release>

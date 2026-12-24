@@ -8,6 +8,7 @@ import com.alibaba.cloud.ai.graph.exception.GraphStateException;
 import dev.dokimos.core.AsyncTask;
 import dev.dokimos.core.CallMetrics;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.PriceTable;
 import dev.dokimos.core.TaskResult;
 import dev.dokimos.core.agents.AgentTrace;
@@ -92,6 +93,7 @@ import org.springframework.ai.tool.ToolCallback;
  * EvalResult result = ToolCallValidityEvaluator.builder().build().evaluate(testCase);
  * }</pre>
  */
+@Experimental
 public final class SpringAiAlibabaSupport {
 
     /** The Spring AI Alibaba graph-state key under which the message list is stored. */

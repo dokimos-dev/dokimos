@@ -13,7 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class DatasetParser {
+final class DatasetParser {
 
     private static final char BOM = '﻿';
 

@@ -17,6 +17,10 @@
     <name>Dokimos :: Integration :: ADK Java</name>
     <description>Google Agent Development Kit (ADK) for Java integration and adapters for Dokimos</description>
 
+    <properties>
+        <automatic.module.name>dev.dokimos.adk</automatic.module.name>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>dev.dokimos</groupId>

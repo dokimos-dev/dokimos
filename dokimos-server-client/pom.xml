@@ -14,6 +14,10 @@
     <name>Dokimos :: Server Client</name>
     <description>HTTP client for reporting experiment results to Dokimos Server</description>
 
+    <properties>
+        <automatic.module.name>dev.dokimos.server.client</automatic.module.name>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>dev.dokimos</groupId>

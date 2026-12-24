@@ -6,6 +6,7 @@ import dev.dokimos.core.Dataset;
 import dev.dokimos.core.DatasetResolutionException;
 import dev.dokimos.core.DatasetResolver;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.internal.Json;
 import java.io.IOException;
 import java.net.URI;
@@ -41,6 +42,7 @@ import org.slf4j.LoggerFactory;
  * {@link #supports(String)} time, so a JVM that never sets the variable keeps the resolver inert
  * and lets the next resolver in the chain handle the URI.
  */
+@Experimental
 public class ServerDatasetResolver implements DatasetResolver {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ServerDatasetResolver.class);

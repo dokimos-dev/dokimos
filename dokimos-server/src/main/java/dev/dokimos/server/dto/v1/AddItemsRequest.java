@@ -69,5 +69,17 @@ public record AddItemsRequest(@NotEmpty List<ItemData> items) {
             Double threshold,
             boolean success,
             String reason,
-            Map<String, Object> metadata) {}
+            Map<String, Object> metadata,
+            boolean lowerIsBetter) {
+        /** Backwards-compatible 6-arg constructor: a higher score is better. */
+        public EvalData(
+                String name,
+                double score,
+                Double threshold,
+                boolean success,
+                String reason,
+                Map<String, Object> metadata) {
+            this(name, score, threshold, success, reason, metadata, false);
+        }
+    }
 }

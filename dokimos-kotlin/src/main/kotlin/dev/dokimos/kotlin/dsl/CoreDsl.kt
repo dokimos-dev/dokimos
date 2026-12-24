@@ -1,8 +1,10 @@
 package dev.dokimos.kotlin.dsl
 
 import dev.dokimos.core.*
+import dev.dokimos.core.Experimental
 import dev.dokimos.core.evaluators.*
 import dev.dokimos.core.evaluators.agents.*
+import dev.dokimos.core.internal.NoOpReporter
 import dev.dokimos.kotlin.dsl.evaluators.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +76,11 @@ fun toolDescriptionReliability(
     },
 ): ToolDescriptionReliabilityEvaluator = ToolDescriptionReliabilityEvaluatorDsl().apply(block).build()
 
+@Experimental
 fun planQuality(block: PlanQualityEvaluatorDsl.() -> Unit = {}): PlanQualityEvaluator =
     PlanQualityEvaluatorDsl().apply(block).build()
 
+@Experimental
 fun planAdherence(block: PlanAdherenceEvaluatorDsl.() -> Unit = {}): PlanAdherenceEvaluator =
     PlanAdherenceEvaluatorDsl().apply(block).build()
 

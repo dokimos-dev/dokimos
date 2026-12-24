@@ -9,6 +9,10 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to evaluate a [Spring AI Alibaba](https://github.com/alibaba/spring-ai-alibaba) graph or agent run with Dokimos. Spring AI Alibaba's graph runtime carries its whole conversation as standard Spring AI message types, so Dokimos folds a run's `OverAllState` straight into an `AgentTrace` and reuses the same message extraction as the [Spring AI integration](./spring-ai).
 
+:::caution Experimental
+This module may change in any minor release. See [API stability](../api-stability).
+:::
+
 ## What you get
 
 - **Graph state to trace**: fold a graph run's `OverAllState` `"messages"` list into a single `AgentTrace` with `SpringAiAlibabaSupport.toAgentTrace(...)`.

@@ -3,6 +3,7 @@ package dev.dokimos.junit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.dokimos.core.*;
+import dev.dokimos.core.internal.NoOpReporter;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 

@@ -1,5 +1,7 @@
 package dev.dokimos.core;
 
+import dev.dokimos.core.internal.LlmResponseUtils;
+
 /**
  * A matching strategy that uses an LLM to determine semantic equivalence.
  * <p>

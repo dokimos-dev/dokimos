@@ -1,8 +1,8 @@
 package dev.dokimos.kotlin.core.internal
 
-import com.fasterxml.jackson.databind.JavaType
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import java.lang.reflect.Type
 
 /**
  * Framework-internal, Kotlin-aware JSON utilities for the reified typed-read extensions.
@@ -17,42 +17,31 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
  * parallel experiment runs Dokimos performs. Only the thread-safe [convertValue] and reader views are
  * exercised here.
  */
-@PublishedApi
 internal object KotlinJson {
 
     private val MAPPER: ObjectMapper = jacksonObjectMapper()
 
     /**
      * Converts an already-deserialized [value] (typically a `Map` or `List` read from a test case) into
-     * an instance described by the Jackson [type], without an intermediate textual round-trip.
+     * an instance described by [type], without an intermediate textual round-trip.
      *
      * @param value the source value, or `null`
-     * @param type the target Jackson type
+     * @param type the target type
      * @return the converted value, or `null` if [value] is `null`
      */
-    fun <T> convert(value: Any?, type: JavaType): T? {
+    fun <T> convert(value: Any?, type: Type): T? {
         if (value == null) {
             return null
         }
-        return MAPPER.convertValue(value, type)
+        return MAPPER.convertValue(value, MAPPER.typeFactory.constructType(type))
     }
 
     /**
-     * Parses a JSON [json] string into an instance described by the Jackson [type].
+     * Parses a JSON [json] string into an instance described by [type].
      *
      * @param json the JSON text to parse
-     * @param type the target Jackson type
+     * @param type the target type
      * @return the parsed value (the JSON literal `null` parses to `null`)
      */
-    fun <T> read(json: String, type: JavaType): T? = MAPPER.readValue(json, type)
-
-    /**
-     * Resolves a reflective [type] (the generic [java.lang.reflect.Type] captured by an `OutputType`
-     * token) into a Jackson [JavaType], so generic targets such as `List<Foo>` survive erasure.
-     *
-     * @param type the generic type to resolve
-     * @return the corresponding Jackson type
-     */
-    @PublishedApi
-    internal fun resolveType(type: java.lang.reflect.Type): JavaType = MAPPER.typeFactory.constructType(type)
+    fun <T> read(json: String, type: Type): T? = MAPPER.readValue(json, MAPPER.typeFactory.constructType(type))
 }

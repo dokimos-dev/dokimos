@@ -32,7 +32,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Service-level coverage for {@link GateService} backed by H2 with the real {@link
- * dev.dokimos.core.comparison.RunComparison} engine (not mocked), so the significance gate is
+ * dev.dokimos.core.internal.comparison.RunComparison} engine (not mocked), so the significance gate is
  * exercised end to end.
  */
 @DataJpaTest
@@ -92,6 +92,33 @@ class GateServiceTest {
         assertThat(result.cases().get(0).datasetItemId()).isNotNull();
         assertThat(result.regressedEvaluators()).isNotEmpty();
         assertThat(result.baselineRunId()).isEqualTo(baseline.getId());
+    }
+
+    @Test
+    void higherScores_failGate_whenLowerIsBetter() {
+        Fixture fixture = new Fixture();
+        DatasetVersion version = fixture.datasetVersion(8);
+        ExperimentRun good = fixture.run(version, RunStatus.SUCCESS, "main");
+        ExperimentRun bad = fixture.run(version, RunStatus.SUCCESS, "main");
+        for (int i = 0; i < version.getItemCount(); i++) {
+            DatasetItem item = fixture.item(version, i);
+            fixture.itemResult(good, item, 0.0, true, true);
+            fixture.itemResult(bad, item, 0.4, true, true);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        GateResult worse = gateService.evaluateGate(
+                fixture.experimentId(),
+                new GateRequest(bad.getId(), good.getId(), null),
+                dev.dokimos.server.tenant.TenantScope.unrestricted());
+        GateResult better = gateService.evaluateGate(
+                fixture.experimentId(),
+                new GateRequest(good.getId(), bad.getId(), null),
+                dev.dokimos.server.tenant.TenantScope.unrestricted());
+
+        assertThat(worse.status()).isEqualTo("FAIL");
+        assertThat(better.status()).isEqualTo("PASS");
     }
 
     @Test
@@ -438,12 +465,18 @@ class GateServiceTest {
         }
 
         void itemResult(ExperimentRun run, DatasetItem datasetItem, double score, boolean success) {
+            itemResult(run, datasetItem, score, success, false);
+        }
+
+        void itemResult(
+                ExperimentRun run, DatasetItem datasetItem, double score, boolean success, boolean lowerIsBetter) {
             ItemResult item =
                     new ItemResult(run, Map.of("q", "q"), Map.of("a", "a"), Map.of("a", success ? "a" : "wrong"), null);
             if (datasetItem != null) {
                 item.setDatasetItem(datasetItem);
             }
             EvalResult eval = new EvalResult("accuracy", score, 0.5, success, "reason");
+            eval.setLowerIsBetter(lowerIsBetter);
             item.addEvalResult(eval);
             entityManager.persist(item);
         }

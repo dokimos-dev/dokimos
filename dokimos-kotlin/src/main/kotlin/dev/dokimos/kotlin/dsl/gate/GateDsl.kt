@@ -37,7 +37,7 @@ class GateConfigDsl {
     /** What to do when the task or an evaluator threw for an item, so its scores are missing. */
     var onErroredItems: GateConfig.ErroredItemPolicy = defaults.onErroredItems()
 
-    /** What to do when a score dropped but there are too few items to tell whether the drop is real. */
+    /** What to do when a score got worse but there are too few items to tell whether the change is real. */
     var onInconclusive: GateConfig.InconclusivePolicy = defaults.onInconclusive()
 
     /** How often each example runs when the gate writes a baseline from an experiment. */

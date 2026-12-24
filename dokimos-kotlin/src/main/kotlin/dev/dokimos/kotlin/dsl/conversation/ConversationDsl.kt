@@ -1,5 +1,6 @@
 package dev.dokimos.kotlin.dsl.conversation
 
+import dev.dokimos.core.Experimental
 import dev.dokimos.core.JudgeLM
 import dev.dokimos.core.agents.ToolCall
 import dev.dokimos.core.conversation.AggregationStrategy
@@ -23,17 +24,21 @@ import java.util.function.Predicate
 fun trajectory(block: ConversationTrajectoryDsl.() -> Unit): ConversationTrajectory =
     ConversationTrajectoryDsl().apply(block).build()
 
+@Experimental
 fun simulator(block: ConversationSimulatorDsl.() -> Unit): ConversationSimulator =
     ConversationSimulatorDsl().apply(block).build()
 
+@Experimental
 fun llmUser(judge: JudgeLM, block: LlmsimulatedUserDsl.() -> Unit = {}): LLMSimulatedUser =
     LlmsimulatedUserDsl(judge).apply(block).build()
 
 fun trajectoryEvaluator(judge: JudgeLM, block: TrajectoryEvaluatorDsl.() -> Unit): TrajectoryEvaluator =
     TrajectoryEvaluatorDsl(judge).apply(block).build()
 
+@Experimental
 fun scenarioSeed(block: ScenarioSeedDsl.() -> Unit): ScenarioSeed = ScenarioSeedDsl().apply(block).build()
 
+@Experimental
 fun goldenGenerator(block: GoldenGeneratorDsl.() -> Unit): GoldenGenerator = GoldenGeneratorDsl().apply(block).build()
 
 /** Builds an [EvaluationCriterion]; [weight] defaults to the same 1.0 as [EvaluationCriterion.of]. */
@@ -115,6 +120,7 @@ class ConversationTrajectoryDsl {
 }
 
 @DokimosDsl
+@Experimental
 class ConversationSimulatorDsl {
     var simulatedUser: SimulatedUser? = null
     var application: ConversationalApplication? = null
@@ -143,6 +149,7 @@ class ConversationSimulatorDsl {
 }
 
 @DokimosDsl
+@Experimental
 class LlmsimulatedUserDsl(private val judge: JudgeLM) {
     var systemPrompt: String? = null
     var persona: String? = null
@@ -207,6 +214,7 @@ class TrajectoryEvaluatorDsl(private val judge: JudgeLM) {
 }
 
 @DokimosDsl
+@Experimental
 class ScenarioSeedDsl {
     var scenario: String = ""
     var initialMessage: String = ""
@@ -264,6 +272,7 @@ class ScenarioSeedDsl {
 }
 
 @DokimosDsl
+@Experimental
 class GoldenGeneratorDsl {
     var application: ConversationalApplication? = null
     var judge: JudgeLM? = null

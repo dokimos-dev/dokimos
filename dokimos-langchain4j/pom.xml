@@ -15,6 +15,7 @@
     <description>LangChain4j integration for Dokimos</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.langchain4j</automatic.module.name>
         <langchain4j.version>1.9.1</langchain4j.version>
         <!-- The embeddings models version independently of langchain4j core, so this is pinned separately. -->
         <langchain4j.embeddings.version>1.9.1-beta17</langchain4j.embeddings.version>

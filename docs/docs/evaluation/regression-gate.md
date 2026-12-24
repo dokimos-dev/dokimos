@@ -178,7 +178,7 @@ The gate reports one of five results:
 | `PASS` | No regression found. | passes |
 | `FAIL` | Something got worse, or an evaluator from the baseline is missing. | fails |
 | `ERROR` | [Items crashed](#when-items-crash), so the gate cannot tell. | fails |
-| `INCONCLUSIVE` | A score dropped, but there are [too few items](#when-there-are-too-few-items) to tell whether the drop is real. | passes |
+| `INCONCLUSIVE` | A score got worse, but there are [too few items](#when-there-are-too-few-items) to tell whether the change is real. | passes |
 | `NO_BASELINE` | There is no baseline to compare with yet. | passes |
 
 You can change what `ERROR` and `INCONCLUSIVE` do to the test in the [configuration](#configuration).
@@ -198,6 +198,8 @@ If a single example scores much lower, the gate does not fail yet. A judge can s
 
 - the new mean is again more than `severityMargin` below the baseline, and
 - a permutation test shows that the new scores are lower than the old ones (`alpha`, shared between the examples it rechecks)
+
+For an evaluator where [a lower score is better](./evaluators#when-a-lower-score-is-better), such as `HallucinationEvaluator`, it works the other way round: a higher score counts as worse.
 
 An example that always passed in the baseline and now always fails is reported. An example that already failed now and then has to get clearly worse. Drops that do not hold up are listed as not confirmed.
 
@@ -302,7 +304,7 @@ experiment.assertNoRegression("rag") {
   </TabItem>
 </Tabs>
 
-The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.gate.gateConfig` DSL, starting from `GateConfig.defaults()` so unset properties keep their core defaults. Use `dev.dokimos.kotlin.dsl.gate.gateConfig { ... }` directly when you want a standalone `GateConfig` — for example to reuse across several `assertNoRegression` calls, or to pass to `RegressionGate.evaluate(...)`.
+The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.gate.gateConfig` DSL, starting from `GateConfig.defaults()` so unset properties keep their core defaults. Use `dev.dokimos.kotlin.dsl.gate.gateConfig { ... }` directly when you want a standalone `GateConfig`, for example to reuse it across several `assertNoRegression` calls.
 
 | Option | Default | What it controls |
 | --- | --- | --- |
@@ -313,7 +315,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `failOnRemovedItems` | `false` | Whether an item present in the baseline but absent from the candidate fails the gate. |
 | `onRemovedEvaluator` | `FAIL` | What happens when an evaluator in the baseline is missing from the candidate. `FAIL`, because a dropped evaluator is indistinguishable from hiding a regression; `WARN` to allow it. |
 | `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
-| `onInconclusive` | `WARN` | What happens when a score dropped but there are too few items to tell. `WARN` passes and says what is missing; `FAIL` fails the test. See [When there are too few items](#when-there-are-too-few-items). |
+| `onInconclusive` | `WARN` | What happens when a score got worse but there are too few items to tell. `WARN` passes and says what is missing; `FAIL` fails the test. See [When there are too few items](#when-there-are-too-few-items). |
 | `baselineRuns` | `10` | How often each example runs when the gate writes a baseline from an `Experiment`. Five runs cost half as much and gave similar false alarm rates in our tests, but noticed far fewer answers that are only sometimes wrong. `1` writes the old format with one run. |
 | `recheckRuns` | `10` | How often the gate runs an example again before it fails on a single drop. `0` turns the recheck off. Fewer runs cost less, but miss more breaks on unstable examples: in our test, five runs caught 57% to 75% of them and ten runs 86% to 92%. The gate runs an example more often if it needs to for a clear answer. |
 | `alpha` | `0.05` | Significance level for the McNemar and permutation tests. Lower is more conservative, so fewer changes are called regressions. |
@@ -386,7 +388,7 @@ The `if: always()` on the report step is the load-bearing part. The gate writes 
   />
 </div>
 
-**Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself.
+**Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself. Its fields keep their names and meaning, see [API stability](../api-stability).
 
 **Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. Set `recheckRuns` to change that. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example ten times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
 

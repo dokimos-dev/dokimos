@@ -167,6 +167,7 @@ public class RunService {
                             evalData.success(),
                             evalData.reason());
                     eval.setMetadata(evalData.metadata());
+                    eval.setLowerIsBetter(evalData.lowerIsBetter());
                     eval.setTenantId(run.getTenantId());
                     item.addEvalResult(eval);
                 }

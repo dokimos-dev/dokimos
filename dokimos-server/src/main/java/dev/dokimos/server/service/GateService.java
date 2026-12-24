@@ -1,9 +1,9 @@
 package dev.dokimos.server.service;
 
-import dev.dokimos.core.comparison.ComparisonStatus;
-import dev.dokimos.core.comparison.ItemComparison;
-import dev.dokimos.core.comparison.RunComparison;
-import dev.dokimos.core.comparison.RunComparisonResult;
+import dev.dokimos.core.internal.comparison.ComparisonStatus;
+import dev.dokimos.core.internal.comparison.ItemComparison;
+import dev.dokimos.core.internal.comparison.RunComparison;
+import dev.dokimos.core.internal.comparison.RunComparisonResult;
 import dev.dokimos.server.dto.v1.GateRequest;
 import dev.dokimos.server.dto.v1.GateResult;
 import dev.dokimos.server.entity.Experiment;

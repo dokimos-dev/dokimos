@@ -11,6 +11,7 @@
     </parent>
 
     <properties>
+        <automatic.module.name>dev.dokimos.adk.kt</automatic.module.name>
         <kotlin.version>2.3.10</kotlin.version>
         <kotlinx.coroutines.version>1.11.0</kotlinx.coroutines.version>
         <kotlinx.serialization.version>1.9.0</kotlinx.serialization.version>

@@ -1,6 +1,6 @@
 package dev.dokimos.server.service;
 
-import dev.dokimos.core.comparison.RunComparisonResult;
+import dev.dokimos.core.internal.comparison.RunComparisonResult;
 import dev.dokimos.server.dto.v1.RegressionAlertPayload;
 import dev.dokimos.server.entity.Experiment;
 import dev.dokimos.server.entity.ExperimentRun;

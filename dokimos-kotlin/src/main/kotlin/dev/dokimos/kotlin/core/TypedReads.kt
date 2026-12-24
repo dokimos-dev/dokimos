@@ -1,19 +1,19 @@
 package dev.dokimos.kotlin.core
 
-import com.fasterxml.jackson.databind.JavaType
 import dev.dokimos.core.EvalTestCase
 import dev.dokimos.core.Example
 import dev.dokimos.core.OutputType
 import dev.dokimos.core.agents.ToolCall
 import dev.dokimos.core.exceptions.DokimosTypeConversionException
 import dev.dokimos.kotlin.core.internal.KotlinJson
+import java.lang.reflect.Type
 
 /**
  * Captures a full generic type [T] (including its type arguments) into an [OutputType] super-type
  * token so it survives Kotlin's reified erasure.
  *
  * The reified read extensions below use the [Type][OutputType.getType] this token records to resolve a
- * Jackson `JavaType`, so generic targets such as `List<Whisky>` or `Map<String, Int>` round-trip
+ * target type, so generic targets such as `List<Whisky>` or `Map<String, Int>` round-trip
  * correctly. The anonymous subclass `object : OutputType<T>() {}` records [T] in its generic supertype
  * exactly as the Java idiom `new OutputType<List<Whisky>>() {}` does.
  *
@@ -23,25 +23,16 @@ import dev.dokimos.kotlin.core.internal.KotlinJson
 inline fun <reified T> outputType(): OutputType<T> = object : OutputType<T>() {}
 
 /**
- * Resolves the Jackson [JavaType] for a reified target [T] via an [outputType] token, so generic
- * targets survive erasure. Published so the inline extensions below can reference it; not part of the
- * supported API surface.
- *
- * @param T the captured target type
- * @return the resolved Jackson type
- */
-@PublishedApi
-internal inline fun <reified T> javaTypeOf(): JavaType = KotlinJson.resolveType(outputType<T>().type)
-
-/**
  * Converts an already-deserialized [value] into [type] through the Kotlin-aware mapper, wrapping any
  * conversion failure in [DokimosTypeConversionException]. An absent or `null` [value] yields `null`.
  *
  * dokimos-core stays Java-only, so this routes through [KotlinJson] (which registers the Kotlin
  * module) rather than the core accessor, letting a plain unannotated Kotlin data class read back.
+ *
+ * The inline functions below compile a call to this into user code, so its signature must stay as it is.
  */
 @PublishedApi
-internal fun <T> convertValue(value: Any?, type: JavaType): T? {
+internal fun <T> convertValue(value: Any?, type: Type): T? {
     if (value == null) {
         return null
     }
@@ -57,7 +48,7 @@ internal fun <T> convertValue(value: Any?, type: JavaType): T? {
  * [DokimosTypeConversionException]. A `null` or blank [json] yields `null`.
  */
 @PublishedApi
-internal fun <T> readJson(json: String?, type: JavaType): T? {
+internal fun <T> readJson(json: String?, type: Type): T? {
     if (json.isNullOrBlank()) {
         return null
     }
@@ -87,7 +78,7 @@ inline fun <reified T> EvalTestCase.actualOutputAs(): T? = actualOutputAs("outpu
  * @return the converted value, or `null` if [key] is absent
  */
 inline fun <reified T> EvalTestCase.actualOutputAs(key: String): T? =
-    convertValue(actualOutputs()[key], javaTypeOf<T>())
+    convertValue(actualOutputs()[key], outputType<T>().type)
 
 /**
  * Reads the primary expected output (`"output"`) converted to the reified type [T].
@@ -105,7 +96,7 @@ inline fun <reified T> EvalTestCase.expectedOutputAs(): T? = expectedOutputAs("o
  * @return the converted value, or `null` if [key] is absent
  */
 inline fun <reified T> EvalTestCase.expectedOutputAs(key: String): T? =
-    convertValue(expectedOutputs()[key], javaTypeOf<T>())
+    convertValue(expectedOutputs()[key], outputType<T>().type)
 
 /**
  * Reads the primary input (`"input"`) converted to the reified type [T].
@@ -122,7 +113,7 @@ inline fun <reified T> EvalTestCase.inputAs(): T? = inputAs("input")
  * @param T the target type
  * @return the converted value, or `null` if [key] is absent
  */
-inline fun <reified T> EvalTestCase.inputAs(key: String): T? = convertValue(inputs()[key], javaTypeOf<T>())
+inline fun <reified T> EvalTestCase.inputAs(key: String): T? = convertValue(inputs()[key], outputType<T>().type)
 
 /**
  * Reads the metadata under [key] converted to the reified type [T].
@@ -131,7 +122,7 @@ inline fun <reified T> EvalTestCase.inputAs(key: String): T? = convertValue(inpu
  * @param T the target type
  * @return the converted value, or `null` if [key] is absent
  */
-inline fun <reified T> EvalTestCase.metadataAs(key: String): T? = convertValue(metadata()[key], javaTypeOf<T>())
+inline fun <reified T> EvalTestCase.metadataAs(key: String): T? = convertValue(metadata()[key], outputType<T>().type)
 
 /**
  * Reads the primary expected output (`"output"`) converted to the reified type [T].
@@ -148,7 +139,8 @@ inline fun <reified T> Example.expectedOutputAs(): T? = expectedOutputAs("output
  * @param T the target type
  * @return the converted value, or `null` if [key] is absent
  */
-inline fun <reified T> Example.expectedOutputAs(key: String): T? = convertValue(expectedOutputs()[key], javaTypeOf<T>())
+inline fun <reified T> Example.expectedOutputAs(key: String): T? =
+    convertValue(expectedOutputs()[key], outputType<T>().type)
 
 /**
  * Reads the primary input (`"input"`) converted to the reified type [T].
@@ -165,7 +157,7 @@ inline fun <reified T> Example.inputAs(): T? = inputAs("input")
  * @param T the target type
  * @return the converted value, or `null` if [key] is absent
  */
-inline fun <reified T> Example.inputAs(key: String): T? = convertValue(inputs()[key], javaTypeOf<T>())
+inline fun <reified T> Example.inputAs(key: String): T? = convertValue(inputs()[key], outputType<T>().type)
 
 /**
  * Reads the metadata under [key] converted to the reified type [T].
@@ -174,7 +166,7 @@ inline fun <reified T> Example.inputAs(key: String): T? = convertValue(inputs()[
  * @param T the target type
  * @return the converted value, or `null` if [key] is absent
  */
-inline fun <reified T> Example.metadataAs(key: String): T? = convertValue(metadata()[key], javaTypeOf<T>())
+inline fun <reified T> Example.metadataAs(key: String): T? = convertValue(metadata()[key], outputType<T>().type)
 
 /**
  * Deserializes this tool call's `result` string into the reified type [T].
@@ -186,7 +178,7 @@ inline fun <reified T> Example.metadataAs(key: String): T? = convertValue(metada
  * @param T the target type
  * @return the deserialized result, or `null` if the result is `null`/blank/JSON null
  */
-inline fun <reified T> ToolCall.resultAs(): T? = readJson(result(), javaTypeOf<T>())
+inline fun <reified T> ToolCall.resultAs(): T? = readJson(result(), outputType<T>().type)
 
 /**
  * Converts this tool call's `arguments` map into the reified type [T].
@@ -194,7 +186,7 @@ inline fun <reified T> ToolCall.resultAs(): T? = readJson(result(), javaTypeOf<T
  * @param T the target type
  * @return the converted arguments
  */
-inline fun <reified T> ToolCall.argumentsAs(): T = convertValue<T>(arguments(), javaTypeOf<T>()) as T
+inline fun <reified T> ToolCall.argumentsAs(): T = convertValue<T>(arguments(), outputType<T>().type) as T
 
 /**
  * Reads the metadata under [key] converted to the reified type [T].
@@ -203,4 +195,4 @@ inline fun <reified T> ToolCall.argumentsAs(): T = convertValue<T>(arguments(), 
  * @param T the target type
  * @return the converted value, or `null` if [key] is absent
  */
-inline fun <reified T> ToolCall.metadataAs(key: String): T? = convertValue(metadata()[key], javaTypeOf<T>())
+inline fun <reified T> ToolCall.metadataAs(key: String): T? = convertValue(metadata()[key], outputType<T>().type)

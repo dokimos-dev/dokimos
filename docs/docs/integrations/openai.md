@@ -6,6 +6,10 @@ sidebar_position: 7
 
 Evaluate an agent built directly on the [OpenAI Java SDK](https://github.com/openai/openai-java) (`com.openai:openai-java`) with Dokimos. This integration captures the tool calls the model makes into a Dokimos `AgentTrace` so the agent evaluators can score them, and turns an `OpenAIClient` into an LLM judge.
 
+:::caution Experimental
+This module may change in any minor release. See [API stability](../api-stability).
+:::
+
 Reach for this when you call OpenAI's SDK directly, without LangChain4j or Spring AI.
 
 ## What this integration gives you

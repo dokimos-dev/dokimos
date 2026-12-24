@@ -17,6 +17,7 @@
     <description>Example applications demonstrating Dokimos features</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.examples</automatic.module.name>
         <!-- Skip the deployment to Maven Central -->
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>

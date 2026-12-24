@@ -9,6 +9,10 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to send experiment results to a Dokimos server from your code, so your evaluation runs land in the web UI instead of staying in the console.
 
+:::caution Experimental
+This module may change in any minor release. See [API stability](../api-stability).
+:::
+
 The `dokimos-server-client` module gives you `DokimosServerReporter`. It is a `Reporter` that batches results and POSTs them to a running server. You attach it to an experiment, run, and the results appear in the UI.
 
 ## Install

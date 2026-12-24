@@ -165,7 +165,13 @@ public final class TypedEvaluator implements Evaluator {
 
         EvalResult result = delegate.evaluate(projected.build());
         return new EvalResult(
-                name(), result.score(), result.threshold(), result.success(), result.reason(), result.metadata());
+                name(),
+                result.score(),
+                result.threshold(),
+                result.success(),
+                result.reason(),
+                result.metadata(),
+                result.lowerIsBetter());
     }
 
     private EvalResult fillExpectedSlot(

@@ -15,6 +15,7 @@
     <description>MCP server exposing dokimos evaluation tools for LLM agents</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.mcp</automatic.module.name>
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
     </properties>

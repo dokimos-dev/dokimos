@@ -15,6 +15,7 @@
     <description>Server for storing and serving experiment results</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.server</automatic.module.name>
         <!-- Skip the deployment to Maven Central -->
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>

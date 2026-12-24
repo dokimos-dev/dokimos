@@ -146,6 +146,31 @@ class RunServiceTest {
     }
 
     @Test
+    void repeatsTheAlertCheckOnlyWhenThePassRateChanges() {
+        UUID runId = UUID.randomUUID();
+        ExperimentRun run =
+                createRun(createExperiment(createProject("my-project"), "my-experiment"), RunStatus.RUNNING);
+        setField(run, "id", runId);
+        when(runRepository.findByIdForUpdate(eq(runId), any())).thenReturn(Optional.of(run));
+        when(itemResultRepository.countByRun(run)).thenReturn(10L);
+        when(itemResultRepository.countItemsWithAllEvalsPassed(run)).thenReturn(7L);
+
+        runService.updateRun(
+                runId, new UpdateRunRequest(RunStatus.SUCCESS), dev.dokimos.server.tenant.TenantScope.unrestricted());
+        verify(regressionAlertService, times(1)).evaluateOnCompletion(run);
+
+        // A judge job that passes every item leaves the pass rate as it was.
+        run.setStatus(RunStatus.EVALUATING);
+        runService.finalizeEvaluatedRun(runId);
+        verify(regressionAlertService, times(1)).evaluateOnCompletion(run);
+
+        when(itemResultRepository.countItemsWithAllEvalsPassed(run)).thenReturn(4L);
+        run.setStatus(RunStatus.EVALUATING);
+        runService.finalizeEvaluatedRun(runId);
+        verify(regressionAlertService, times(2)).evaluateOnCompletion(run);
+    }
+
+    @Test
     void updateRun_shouldMaterializeNullPassRateForZeroItems() {
         UUID runId = UUID.randomUUID();
         Project project = createProject("my-project");

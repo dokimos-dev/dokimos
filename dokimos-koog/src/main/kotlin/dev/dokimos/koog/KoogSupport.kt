@@ -13,7 +13,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.runBlocking
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 
 /**
  * Utilities for integrating Dokimos with Koog agents.
@@ -59,7 +64,7 @@ fun asJudge(agentCall: suspend (String) -> String): JudgeLM = JudgeLM { prompt -
  *
  * @see asJudge for creating a judge from a direct suspend function
  */
-fun asJudge(agent: () -> AIAgent<String, String>): JudgeLM = asJudge { input -> agent().run(input) }
+fun asJudge(agent: () -> AIAgent<String, String>): JudgeLM = asJudge { input -> agent().runOnce(input) }
 
 /**
  * Adapts a `suspend` agent call into a Dokimos [AsyncTask], so a Koog agent can drive an experiment
@@ -176,5 +181,25 @@ fun measuredTextTask(
  */
 fun <I, O> AIAgent<I, O>.runBlocking(input: I, context: CoroutineContext = Dispatchers.Default): O =
     runBlocking(context) {
-        run(input)
+        runOnce(input)
     }
+
+/**
+ * Calls the suspending `AIAgent.run` by reflection. Koog 0.7 turned `AIAgent` from an interface into a class
+ * and added a session ID to `run`, so a compiled call works only with the Koog version it was built with.
+ */
+private suspend fun <I, O> AIAgent<I, O>.runOnce(input: I): O = suspendCoroutineUninterceptedOrReturn { continuation ->
+    try {
+        if (AGENT_RUN.parameterCount == 2) {
+            AGENT_RUN.invoke(this, input, continuation)
+        } else {
+            AGENT_RUN.invoke(this, input, null, continuation)
+        }
+    } catch (e: InvocationTargetException) {
+        throw e.targetException
+    }
+}
+
+private val AGENT_RUN: Method = AIAgent::class.java.methods.first {
+    it.name == "run" && !Modifier.isStatic(it.modifiers) && it.parameterTypes.last() == Continuation::class.java
+}

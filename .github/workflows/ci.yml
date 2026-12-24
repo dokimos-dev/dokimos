@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The koog rows disable the koog-live-it profile: that test builds an agent with koog's
+        # The koog rows after the floor version disable the koog-live-it profile: that test builds an agent with koog's
         # construction API, which only resolves on the floor version, while the adapter itself
         # supports the whole range.
         include:
@@ -191,12 +191,15 @@ jobs:
           - module: dokimos-langchain4j
             property: langchain4j.version
             version: '1.11.0'
+          - module: dokimos-langchain4j
+            property: langchain4j.version
+            version: '1.25.0'
           - module: dokimos-spring-ai
             property: spring-ai.version
             version: '1.1.2'
           - module: dokimos-spring-ai
             property: spring-ai.version
-            version: '1.1.6'
+            version: '1.1.8'
           # Spring AI 2.x needs Spring Framework 7 and a newer Jackson, so this row also swaps the
           # managed Spring Boot version.
           - module: dokimos-spring-ai
@@ -206,7 +209,6 @@ jobs:
           - module: dokimos-koog
             property: koog.version
             version: '0.6.4'
-            profiles: '-P!koog-live-it'
           - module: dokimos-koog
             property: koog.version
             version: '0.7.3'
@@ -221,14 +223,18 @@ jobs:
             profiles: '-P!koog-live-it'
           - module: dokimos-koog
             property: koog.version
-            version: '1.1.1'
+            version: '1.5.0'
             profiles: '-P!koog-live-it'
           # spring-ai-alibaba is not source-compatible across releases (1.0.0.4 added a checked
           # exception on CompiledGraph.invoke; 1.1.x relocated the agent types and changed the
-          # ReactAgent builder), so we track the one supported version on the current 1.1.x line.
+          # ReactAgent builder), so we track the newest version of the 1.1.x and 2.1.x lines.
           - module: dokimos-spring-ai-alibaba
             property: spring-ai-alibaba.version
-            version: '1.1.2.3'
+            version: '1.1.2.4-security-fix'
+          - module: dokimos-spring-ai-alibaba
+            property: spring-ai-alibaba.version
+            version: '2.1.0.1'
+            args: '-Dspring-ai.version=2.1.1 -Dspring-boot.version=4.2.1'
           # Embabel ships Java 21 bytecode, so the module builds only on JDK 21+ (the embabel
           # profile). This job already runs on JDK 21, so the profile is active and -pl resolves it.
           - module: dokimos-embabel
@@ -240,14 +246,27 @@ jobs:
           - module: dokimos-embabel
             property: embabel.version
             version: '0.4.0'
+          - module: dokimos-embabel
+            property: embabel.version
+            version: '1.5.6'
           # ADK 2.0 introduced the Node/Workflow API (breaking compatibility with 1.x),
           # so we track the 2.x line here; ADK 1.x users stay on Dokimos 0.31.0.
           - module: dokimos-adk-java
             property: google-adk.version
             version: '2.0.0'
+          - module: dokimos-adk-java
+            property: google-adk.version
+            version: '2.0.1'
           - module: dokimos-adk-kotlin
             property: google-adk-kotlin.version
             version: '2.0.0'
+          - module: dokimos-adk-kotlin
+            property: google-adk-kotlin.version
+            version: '2.2.0'
+          # openai-java 5 changed most of the types that the module uses, so only 4.x works.
+          - module: dokimos-openai
+            property: openai-java.version
+            version: '4.119.0'
 
     steps:
       - uses: actions/checkout@v4
@@ -265,8 +284,21 @@ jobs:
           key: ci-maven-${{ runner.os }}-jdk21-${{ hashFiles('**/pom.xml') }}
           restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
+      # Users run the JAR that we compiled against the default version, so keep those classes.
+      - name: Build ${{ matrix.module }} with the default version
+        run: |
+          mvn -B -U install -DskipTests -Dmaven.javadoc.skip -pl ${{ matrix.module }} -am
+          mv ${{ matrix.module }}/target/classes "$RUNNER_TEMP/released-classes"
+
       - name: Test ${{ matrix.module }} against ${{ matrix.property }}=${{ matrix.version }}
-        run: mvn -B -U test -pl ${{ matrix.module }} -am -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }} ${{ matrix.args }}
+        run: mvn -B -U test -pl ${{ matrix.module }} -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }} ${{ matrix.args }}
+
+      # Recompiling hides changes that break a compiled adapter, such as an interface that became a class.
+      - name: Run the same tests with the classes built for the default version
+        run: |
+          rm -r ${{ matrix.module }}/target/classes
+          mv "$RUNNER_TEMP/released-classes" ${{ matrix.module }}/target/classes
+          mvn -B surefire:test -pl ${{ matrix.module }} -D${{ matrix.property }}=${{ matrix.version }} ${{ matrix.profiles }} ${{ matrix.args }}
 
   docker-images:
     name: Docker Image (${{ matrix.module }})

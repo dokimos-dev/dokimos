@@ -75,6 +75,7 @@
         <embabel.version>0.4.0</embabel.version>
         <google-adk.version>2.0.0</google-adk.version>
         <google-adk-kotlin.version>2.0.0</google-adk-kotlin.version>
+        <openai-java.version>4.11.0</openai-java.version>
         <!-- openai-java used only by test-scope integration tests in dokimos-core and dokimos-junit. Shipped modules stay on the managed 4.11.0 so users can bring their own SDK. -->
         <openai-java.test.version>5.10.0</openai-java.test.version>
     </properties>
@@ -137,7 +138,7 @@
             <dependency>
                 <groupId>com.openai</groupId>
                 <artifactId>openai-java</artifactId>
-                <version>4.11.0</version>
+                <version>${openai-java.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.mockito</groupId>

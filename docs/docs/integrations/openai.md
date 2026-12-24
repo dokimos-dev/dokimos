@@ -18,7 +18,7 @@ Reach for this when you call OpenAI's SDK directly, without LangChain4j or Sprin
 
 **One-line judge.** Turn an `OpenAIClient` into a Dokimos `JudgeLM` with `asJudge` for the LLM-based evaluators.
 
-**Bring your own SDK version.** `openai-java` is a `provided` dependency, so Dokimos uses whatever version you already ship.
+**Bring your own SDK version.** `openai-java` is a `provided` dependency, so Dokimos uses the version you already ship. It works with 4.x from 4.11.0 on. Version 5 of the SDK changed the types that this module reads, and is not supported yet.
 
 ## Setup
 

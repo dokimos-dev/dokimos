@@ -7,6 +7,39 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.37.3",
+    date: "December 2026",
+    lead: "Fixes the API key check of the server and moves the server to Spring Boot 4.2. If you run the server, please update.",
+    groups: [
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "API key check",
+            body: "The check now covers every spelling of an API path, and also works under a context path. Before, some requests could get past it.",
+          },
+          {
+            title: "Error codes",
+            body: "An unknown path returns 404 and an invalid ID returns 400. Both returned 500 before.",
+          },
+          {
+            title: "Repeated alerts",
+            body: "A judge job no longer repeats a regression alert when the pass rate of the run stays the same.",
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Spring Boot 4.2",
+            body: "The server moved from Spring Boot 3.5 to 4.2. Your database and the settings in our docs keep working.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.37.2",
     date: "December 2026",
     lead: "Fixes averages over several runs, and documents the exported JSON.",

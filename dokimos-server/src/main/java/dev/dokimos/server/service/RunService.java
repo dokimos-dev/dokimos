@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -204,12 +205,9 @@ public class RunService {
         }
         run.setStatus(request.status());
         if (request.status() != RunStatus.RUNNING) {
-            run.setCompletedAt(Instant.now());
-            materializeCounts(run);
-        }
-        runRepository.save(run);
-        if (request.status() != RunStatus.RUNNING) {
-            regressionAlertService.evaluateOnCompletion(run);
+            complete(run);
+        } else {
+            runRepository.save(run);
         }
     }
 
@@ -227,11 +225,8 @@ public class RunService {
         if (run.getStatus() != RunStatus.EVALUATING) {
             return;
         }
-        materializeCounts(run);
         run.setStatus(RunStatus.SUCCESS);
-        run.setCompletedAt(Instant.now());
-        runRepository.save(run);
-        regressionAlertService.evaluateOnCompletion(run);
+        complete(run);
     }
 
     /**
@@ -247,11 +242,23 @@ public class RunService {
         if (run.getStatus() != RunStatus.EVALUATING) {
             return;
         }
-        materializeCounts(run);
         run.setStatus(RunStatus.FAILED);
+        complete(run);
+    }
+
+    /**
+     * Stores the results of a run that reached a terminal status. A run can get here more than once, for
+     * example when a judge job adds scores to it. The alert check runs again only if that changed the pass
+     * rate, so that the same regression is not reported twice.
+     */
+    private void complete(ExperimentRun run) {
+        Double previousPassRate = run.getPassRate();
+        materializeCounts(run);
         run.setCompletedAt(Instant.now());
         runRepository.save(run);
-        regressionAlertService.evaluateOnCompletion(run);
+        if (!Objects.equals(previousPassRate, run.getPassRate())) {
+            regressionAlertService.evaluateOnCompletion(run);
+        }
     }
 
     private void materializeCounts(ExperimentRun run) {

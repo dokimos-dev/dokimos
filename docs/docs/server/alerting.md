@@ -8,6 +8,8 @@ Get a webhook POST the moment a run regresses, so a quality drop reaches your ch
 
 Alerting reuses the same comparison the [CI gate](./ci-gate) uses. An alert fires on the same regression the gate would fail on.
 
+Each run is checked when it completes. If a judge job later changes its pass rate, the run is checked again.
+
 ## Register a webhook
 
 Webhooks are scoped to a project. Register one with a single POST.

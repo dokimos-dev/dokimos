@@ -6,10 +6,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
@@ -111,8 +113,32 @@ public class GlobalExceptionHandler {
                         "timestamp", Instant.now().toString()));
     }
 
+    /** Maps a path or query parameter of the wrong type, such as a malformed UUID, to a 400. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest()
+                .body(Map.of(
+                        "error",
+                        "Bad Request",
+                        "message",
+                        "Invalid value for " + ex.getName() + ": " + ex.getValue(),
+                        "timestamp",
+                        Instant.now().toString()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception ex) {
+        // Spring's own web exceptions, such as an unknown path or a wrong method, carry their status.
+        if (ex instanceof ErrorResponse response) {
+            HttpStatus status = HttpStatus.valueOf(response.getStatusCode().value());
+            String detail = response.getBody().getDetail();
+            return ResponseEntity.status(status)
+                    .headers(response.getHeaders())
+                    .body(Map.of(
+                            "error", status.getReasonPhrase(),
+                            "message", detail != null ? detail : "Request failed",
+                            "timestamp", Instant.now().toString()));
+        }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of(
                         "error", "Internal Server Error",

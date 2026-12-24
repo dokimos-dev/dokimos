@@ -83,6 +83,10 @@ services:
     image: ghcr.io/dokimos-dev/dokimos-server:0.20.0  # Pin version
 ```
 
+### Upgrade the server
+
+A new version upgrades the database when it starts, and you can skip versions. Going back to an older version is not supported, so make a backup of the database first. See [API stability](../api-stability#the-server) for what stays the same between versions.
+
 ## Run it in production
 
 For production, swap in a managed database and put a load balancer in front for TLS.

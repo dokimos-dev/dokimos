@@ -4,13 +4,13 @@ sidebar_position: 8
 
 # API stability
 
-This page shows which parts of Dokimos you can rely on, and which may still change.
+This page shows which parts of Dokimos you can rely on, which may still change, and what to expect from a new version.
 
 ## Three levels
 
 | Level | What it covers | What to expect |
 |---|---|---|
-| Stable | Every public type that is not listed below | We avoid breaking changes. If one is needed, the release notes say how to migrate. CI compares the public API of these modules with the last release. |
+| Stable | Every public type that is not listed below | Breaking changes come only in a [major release](#version-numbers), and the release notes say how to migrate. CI compares the public API of these modules with the last release. |
 | Experimental | Types and methods marked `@Experimental` | They are supported, but may change or be removed in any minor release. The release notes say so. |
 | Internal | Packages with `internal` in their name | They may change at any time. Do not use them. |
 
@@ -22,7 +22,21 @@ This page shows which parts of Dokimos you can rely on, and which may still chan
 
 The Kotlin functions for these types, such as `simulator` and `planQuality`, are experimental too. Scoring a conversation with `TrajectoryEvaluator` is stable.
 
-The server, its web UI and its HTTP API, and the MCP server are applications, not libraries. This page does not cover them.
+## Version numbers
+
+All modules and the server share one version number, and are released together. The number tells you what a release can contain:
+
+| Release | Example | What it can contain |
+|---|---|---|
+| Patch | 1.2.3 to 1.2.4 | Bug fixes. A fix can change a score or a result that was wrong before. |
+| Minor | 1.2.4 to 1.3.0 | New features, deprecations, changes to experimental parts, and a new range of framework versions |
+| Major | 1.3.0 to 2.0.0 | Breaking changes to stable parts, and a higher minimum Java version |
+
+While the version starts with `0.`, a minor release can also contain breaking changes. The release notes say how to migrate.
+
+A stable type or method is deprecated before it is removed. The deprecation comes in a minor release and names the replacement, and the removal comes in a major release at the earliest.
+
+Bug fixes and security fixes go into the newest release. We do not update older ones.
 
 ## What a stable type may still do
 
@@ -32,6 +46,17 @@ The server, its web UI and its HTTP API, and the MCP server are applications, no
 - **Defaults and judge prompts** can change, for example how often the regression gate runs an example. The release notes say so.
 
 Three file formats are stable as well. New versions read old [baseline files](./evaluation/regression-gate#the-baseline-file). The fields of the [verdict JSON](./evaluation/regression-gate#in-ci) and of the [exported JSON](./evaluation/experiments#json-format) keep their names and meaning. All of them can get new fields.
+
+## The server
+
+The same rules apply to these parts of the [server](./server/overview):
+
+- **Database**: a new server upgrades the database of an older one when it starts. Going back to an older server is not supported, so make a backup first.
+- **HTTP API**: the endpoints under `/api/v1` and the fields in their responses keep their names and meaning. They can get new fields, so ignore the ones you do not know.
+- **Reporter**: a new server accepts results from older versions of `dokimos-server-client`. Update the server before the libraries.
+- **Settings**: the settings on the [configuration page](./server/configuration) keep working. Spring Boot properties follow the rules of Spring Boot.
+
+The web UI can change in any release. The MCP server is not covered by this page.
 
 ## Supported versions
 

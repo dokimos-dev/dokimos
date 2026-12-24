@@ -23,7 +23,7 @@ class GateConfigDsl {
     var permutationIterations: Int = defaults.permutationIterations()
     var bootstrapIterations: Int = defaults.bootstrapIterations()
 
-    /** How large a drop must be, beyond significance, to count as a regression. */
+    /** How much worse the score of a single item can get before it fails the gate. */
     var severityMargin: Double = defaults.severityMargin()
 
     /** How baseline and candidate items are paired. */

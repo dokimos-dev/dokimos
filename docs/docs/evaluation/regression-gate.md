@@ -306,6 +306,10 @@ experiment.assertNoRegression("rag") {
 
 The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.gate.gateConfig` DSL, starting from `GateConfig.defaults()` so unset properties keep their core defaults. Use `dev.dokimos.kotlin.dsl.gate.gateConfig { ... }` directly when you want a standalone `GateConfig`, for example to reuse it across several `assertNoRegression` calls.
 
+:::note One-line Kotlin tests
+`Experiment.assertNoRegression` returns the result, and JUnit does not run test methods that return a value. Write the test with a body, `fun gate() { ... }`, and not as `fun gate() = ...`.
+:::
+
 | Option | Default | What it controls |
 | --- | --- | --- |
 | `bootstrapPasses` | `true` | First local run with no baseline writes the file and passes. Set `false` to write it but fail once until you review and commit it (the strict approval-test stance). |

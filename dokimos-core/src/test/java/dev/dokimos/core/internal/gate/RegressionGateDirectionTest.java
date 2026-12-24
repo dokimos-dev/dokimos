@@ -8,6 +8,7 @@ import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.Evaluator;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.Experiment;
+import dev.dokimos.core.evaluators.TypedEvaluator;
 import dev.dokimos.core.gate.GateConfig;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ class RegressionGateDirectionTest {
                     .score(score.applyAsDouble(testCase.input()))
                     .threshold(threshold())
                     .reason("")
-                    .lowerIsBetter(true)
+                    .lowerIsBetter(lowerIsBetter())
                     .build();
         }
 
@@ -40,6 +41,11 @@ class RegressionGateDirectionTest {
         @Override
         public double threshold() {
             return 0.5;
+        }
+
+        @Override
+        public boolean lowerIsBetter() {
+            return true;
         }
     }
 
@@ -124,5 +130,38 @@ class RegressionGateDirectionTest {
         assertThat(gate(q -> q.compareTo("q4") < 0 ? 0.14 : 0.0, q -> 0.0, 1, false)
                         .status())
                 .isEqualTo("PASS");
+    }
+
+    @Test
+    void failsWhenATypedEvaluatorCannotConvertAnOutputAnymore() {
+        GateConfig config = GateConfig.defaults();
+        BaselineFile baseline =
+                BaselineStore.project(typedExperiment(Map.of("text", "x"), 10).run(), config);
+        Experiment broken = typedExperiment("not an object", 1);
+
+        GateVerdict verdict = RegressionGate.evaluate(broken.run(), baseline, config, broken);
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.cases()).singleElement().satisfies(c -> assertThat(c.index())
+                .isEqualTo("item-3"));
+    }
+
+    private record Answer(String text) {}
+
+    /** Every example scores 0.4. Only q3 gets the given output. */
+    private static Experiment typedExperiment(Object outputOfQ3, int runs) {
+        Evaluator evaluator =
+                TypedEvaluator.of(Answer.class).extracting(Answer::text).evaluateWith(new LowerIsBetter(q -> 0.4));
+        Dataset.Builder dataset = Dataset.builder().name("d");
+        for (int i = 0; i < ITEMS; i++) {
+            dataset.addExample(Example.of("q" + i, "a"));
+        }
+        return Experiment.builder()
+                .name("e")
+                .dataset(dataset.build())
+                .task(example -> Map.of("output", example.input().equals("q3") ? outputOfQ3 : Map.of("text", "x")))
+                .evaluators(List.of(evaluator))
+                .runs(runs)
+                .build();
     }
 }

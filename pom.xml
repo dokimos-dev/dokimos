@@ -63,6 +63,8 @@
         <junit.platform.version>6.0.1</junit.platform.version>
         <!-- The release that the api-check profile compares with. Update it after each release. -->
         <api.baseline.version>0.37.0</api.baseline.version>
+        <!-- True only while the version above is not on Maven Central yet. Otherwise a failed download would pass. -->
+        <api.baseline.missing>true</api.baseline.missing>
         <spotless.version>3.2.1</spotless.version>
         <palantir.version>2.86.0</palantir.version>
         <ktlint.version>1.5.0</ktlint.version>
@@ -426,8 +428,7 @@
                                 <onlyModified>true</onlyModified>
                                 <breakBuildOnBinaryIncompatibleModifications>true</breakBuildOnBinaryIncompatibleModifications>
                                 <breakBuildOnSourceIncompatibleModifications>true</breakBuildOnSourceIncompatibleModifications>
-                                <!-- Only until the baseline version is on Maven Central. -->
-                                <ignoreMissingOldVersion>true</ignoreMissingOldVersion>
+                                <ignoreMissingOldVersion>${api.baseline.missing}</ignoreMissingOldVersion>
                                 <excludes>
                                     <exclude>dev.dokimos.core.internal</exclude>
                                     <exclude>dev.dokimos.core.internal.*</exclude>

@@ -76,7 +76,7 @@ mvn verify -Dgroups=integration
 - Use `List.copyOf()` / `Map.copyOf()` for defensive copying.
 - Public types are a promise to users (see `docs/docs/api-stability.md`). Put helpers in a package with `internal` in its name, or make them package-private. Mark new public types that may still change with `@Experimental`.
 - When you add a field to a public record, keep the old constructor. New methods on interfaces that users implement need a default implementation.
-- After a release, set `api.baseline.version` in the parent POM to that release. CI compares the public API with it.
+- After a release, set `api.baseline.version` in the parent POM to that release, and `api.baseline.missing` to `false`. CI compares the public API with it.
 - Package structure: `dev.dokimos.<module>.<feature>` (e.g., `dev.dokimos.core.evaluators`).
 
 ### Kotlin

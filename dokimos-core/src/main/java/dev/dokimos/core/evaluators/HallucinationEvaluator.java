@@ -55,7 +55,12 @@ public class HallucinationEvaluator extends BaseEvaluator {
         // So success is when score <= threshold
         boolean success = score <= threshold;
 
-        return new EvalResult(name, score, null, success, reason, java.util.Map.of(), true);
+        return new EvalResult(name, score, null, success, reason, java.util.Map.of(), lowerIsBetter());
+    }
+
+    @Override
+    public boolean lowerIsBetter() {
+        return true;
     }
 
     private List<HallucinationVerdict> generateVerdicts(String actualOutput, String context) {

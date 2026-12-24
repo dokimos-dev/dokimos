@@ -190,7 +190,9 @@ public final class TypedEvaluator implements Evaluator {
     }
 
     private EvalResult failure(String reason) {
-        return new EvalResult(name(), 0.0, delegate.threshold(), false, reason, Map.of());
+        // A failure needs a bad score, so that the regression gate does not take it for an improvement.
+        double score = lowerIsBetter() ? Math.max(1.0, delegate.threshold()) : 0.0;
+        return new EvalResult(name(), score, delegate.threshold(), false, reason, Map.of(), lowerIsBetter());
     }
 
     private static String causeMessage(DokimosTypeConversionException e) {
@@ -206,6 +208,11 @@ public final class TypedEvaluator implements Evaluator {
     @Override
     public double threshold() {
         return delegate.threshold();
+    }
+
+    @Override
+    public boolean lowerIsBetter() {
+        return delegate.lowerIsBetter();
     }
 
     private record ExpectedProjection(

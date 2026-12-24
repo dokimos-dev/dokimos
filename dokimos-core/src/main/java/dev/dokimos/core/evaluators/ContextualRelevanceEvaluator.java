@@ -255,7 +255,7 @@ public class ContextualRelevanceEvaluator extends BaseEvaluator {
      * @param score   the relevance score (0.0 to 1.0)
      * @param reason  the explanation for the score
      */
-    public record ContextScore(String context, double score, String reason) {}
+    private record ContextScore(String context, double score, String reason) {}
 
     /**
      * Builder for constructing ContextualRelevanceEvaluator instances.

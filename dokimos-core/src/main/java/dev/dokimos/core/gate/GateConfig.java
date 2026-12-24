@@ -119,7 +119,7 @@ public final class GateConfig {
         return bootstrapIterations;
     }
 
-    /** @return the per-item worst-evaluator score-drop threshold that fails the gate (guard 2) */
+    /** @return how much worse the score of a single item can get before it fails the gate (guard 2) */
     public double severityMargin() {
         return severityMargin;
     }

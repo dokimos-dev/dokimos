@@ -17,7 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Verifies the Flyway migrations against a real PostgreSQL instance. Self-skips when
@@ -27,14 +27,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 class FlywayMigrationTest {
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
 
     @BeforeAll
     static void startContainer() throws Exception {
         assumeTrue(
                 DockerClientFactory.instance().isDockerAvailable(),
                 "Docker is not available, skipping migration verification");
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres = new PostgreSQLContainer("postgres:16-alpine");
         postgres.start();
         awaitConnectable();
     }

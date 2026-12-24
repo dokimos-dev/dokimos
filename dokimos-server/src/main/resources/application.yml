@@ -20,6 +20,10 @@ spring:
   application:
     name: dokimos-server
 
+  # Keeps the JSON of the API the same as with Spring Boot 3, which used Jackson 2.
+  jackson:
+    use-jackson2-defaults: true
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:dokimos}
     username: ${DB_USERNAME:dokimos}

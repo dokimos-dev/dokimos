@@ -45,7 +45,7 @@ public class ProjectRepositoryFragmentImpl extends AbstractScopedRepository<Proj
         countSub.select(cb.count(experiment))
                 .where(cb.equal(experiment.get("project").get("id"), project.get("id")));
 
-        query.multiselect(project, countSub.getSelection())
+        query.multiselect(project, countSub)
                 .where(TenantPredicate.forScope(cb, project.get("tenantId"), scope))
                 .orderBy(cb.desc(project.get("createdAt")));
 

@@ -3,7 +3,6 @@ package dev.dokimos.server.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import dev.dokimos.server.dto.v1.RegressionAlertPayload;
 import dev.dokimos.server.entity.AlertWebhook;
@@ -20,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class AlertWebhookDispatcherTest {
@@ -55,7 +55,7 @@ class AlertWebhookDispatcherTest {
             AlertWebhook webhook = new AlertWebhook(project(projectId), url, "topsecret", true);
             when(webhookRepository.findByProjectIdAndEnabledTrue(projectId)).thenReturn(List.of(webhook));
 
-            ObjectMapper mapper = new ObjectMapper();
+            JsonMapper mapper = JsonMapper.shared();
             AlertWebhookDispatcher dispatcher =
                     new AlertWebhookDispatcher(webhookRepository, mapper, HttpClient.newHttpClient());
 
@@ -90,7 +90,7 @@ class AlertWebhookDispatcherTest {
             when(webhookRepository.findByProjectIdAndEnabledTrue(projectId)).thenReturn(List.of(webhook));
 
             AlertWebhookDispatcher dispatcher =
-                    new AlertWebhookDispatcher(webhookRepository, new ObjectMapper(), HttpClient.newHttpClient());
+                    new AlertWebhookDispatcher(webhookRepository, JsonMapper.shared(), HttpClient.newHttpClient());
 
             dispatcher.onRegressionAlert(new RegressionAlertEvent(projectId, payload()));
 
@@ -108,7 +108,7 @@ class AlertWebhookDispatcherTest {
         when(webhookRepository.findByProjectIdAndEnabledTrue(projectId)).thenReturn(List.of(webhook));
 
         AlertWebhookDispatcher dispatcher =
-                new AlertWebhookDispatcher(webhookRepository, new ObjectMapper(), HttpClient.newHttpClient());
+                new AlertWebhookDispatcher(webhookRepository, JsonMapper.shared(), HttpClient.newHttpClient());
 
         dispatcher.onRegressionAlert(new RegressionAlertEvent(projectId, payload()));
     }

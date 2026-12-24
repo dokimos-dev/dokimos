@@ -1,7 +1,5 @@
 package dev.dokimos.server.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.server.entity.AlertWebhook;
 import dev.dokimos.server.repository.AlertWebhookRepository;
 import java.net.URI;
@@ -23,6 +21,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Delivers regression alerts to a project's enabled webhooks. Dispatch runs only after the
@@ -48,20 +48,20 @@ public class AlertWebhookDispatcher {
     private static final Logger log = LoggerFactory.getLogger(AlertWebhookDispatcher.class);
 
     private final AlertWebhookRepository webhookRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final HttpClient httpClient;
 
     @Autowired
-    public AlertWebhookDispatcher(AlertWebhookRepository webhookRepository, ObjectMapper objectMapper) {
+    public AlertWebhookDispatcher(AlertWebhookRepository webhookRepository, JsonMapper jsonMapper) {
         this(
                 webhookRepository,
-                objectMapper,
+                jsonMapper,
                 HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
     }
 
-    AlertWebhookDispatcher(AlertWebhookRepository webhookRepository, ObjectMapper objectMapper, HttpClient httpClient) {
+    AlertWebhookDispatcher(AlertWebhookRepository webhookRepository, JsonMapper jsonMapper, HttpClient httpClient) {
         this.webhookRepository = webhookRepository;
-        this.objectMapper = objectMapper;
+        this.jsonMapper = jsonMapper;
         this.httpClient = httpClient;
     }
 
@@ -78,8 +78,8 @@ public class AlertWebhookDispatcher {
     public void onRegressionAlert(RegressionAlertEvent event) {
         String body;
         try {
-            body = objectMapper.writeValueAsString(event.payload());
-        } catch (JsonProcessingException e) {
+            body = jsonMapper.writeValueAsString(event.payload());
+        } catch (JacksonException e) {
             log.error("Failed to serialize regression alert payload for project {}", event.projectId(), e);
             return;
         }

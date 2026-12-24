@@ -173,8 +173,10 @@ jobs:
           key: ci-maven-${{ runner.os }}-jdk21-${{ hashFiles('**/pom.xml') }}
           restore-keys: ci-maven-${{ runner.os }}-jdk21-
 
+      # These tests ask real models, and a model gives a wrong answer now and then. Only a test that fails
+      # three times in a row fails the build. The log lists the others as flakes.
       - name: Run integration tests
-        run: mvn -B -U verify -Dgroups=integration
+        run: mvn -B -U verify -Dgroups=integration -Dfailsafe.rerunFailingTestsCount=2
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

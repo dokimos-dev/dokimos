@@ -7,6 +7,36 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.37.1",
+    date: "December 2026",
+    lead: "Fixes the Koog module on Koog 0.7 and later.",
+    groups: [
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Koog 0.7 and later",
+            body: (
+              <>
+                <code>asJudge(::agent)</code> crashed because Koog changed its <code>AIAgent</code>{" "}
+                type. It now works on Koog 0.6.4 to 1.5.0.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Supported versions",
+            body: "The API stability page lists the framework versions that we test, including the newest ones.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.37.0",
     date: "December 2026",
     lead: "Fixes a regression gate bug for scores where lower is better, and separates the stable API from experimental and internal parts. Read the release notes before you upgrade, because some classes are not public anymore.",

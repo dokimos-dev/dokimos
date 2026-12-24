@@ -50,7 +50,7 @@ Add the dependency to your `pom.xml` (check [Maven Central](https://central.sona
 <dependency>
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-core</artifactId>
-    <version>0.37.3</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 
@@ -264,7 +264,7 @@ Add the modules you need (check [Maven Central](https://central.sonatype.com/art
 
 ```xml
 <properties>
-    <dokimos.version>0.37.3</dokimos.version>
+    <dokimos.version>1.0.0</dokimos.version>
 </properties>
 
 <dependencies>
@@ -339,7 +339,7 @@ Add the modules you need (check [Maven Central](https://central.sonatype.com/art
 <summary>Gradle</summary>
 
 ```groovy
-def dokimosVersion = '0.37.3' // check Maven Central for the latest version
+def dokimosVersion = '1.0.0' // check Maven Central for the latest version
 
 dependencies {
     implementation "dev.dokimos:dokimos-core:$dokimosVersion"

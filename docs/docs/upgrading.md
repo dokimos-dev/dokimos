@@ -10,6 +10,10 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 0.37.3
+
+The code of 1.0.0 is the same, so you only need the new version number. If you use our GitHub Actions, change `@v0` to `@v1`. The `v0` tag stays on 0.37.3 and gets no more updates.
+
 ## From 0.37.0, 0.37.1 or 0.37.2
 
 - Since 0.37.2, an evaluator that throws in one of several runs no longer counts as 0 in the average. `averageScore` and `scoreStdDev` can change for such experiments.

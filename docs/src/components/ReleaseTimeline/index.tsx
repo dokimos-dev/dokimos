@@ -7,6 +7,26 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.0.0",
+    date: "January 2027",
+    lead: "The first stable release. The code is the same as in 0.37.3, so you only need the new version number.",
+    groups: [
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Stable parts",
+            body: "Breaking changes to stable parts now come only in a major release. The API stability page lists what is stable and what may still change.",
+          },
+          {
+            title: "GitHub Actions",
+            body: "Our actions are now referenced by the tag v1. The tag v0 stays on 0.37.3.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.37.3",
     date: "December 2026",
     lead: "Fixes the API key check of the server and moves the server to Spring Boot 4.2. If you run the server, please update.",

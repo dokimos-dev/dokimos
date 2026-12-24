@@ -1,9 +1,9 @@
 package dev.dokimos.core.evaluators.agents;
 
 import dev.dokimos.core.agents.ToolCall;
-import dev.dokimos.core.agents.ToolCalls;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.EvaluationException;
+import dev.dokimos.core.internal.ToolCalls;
 import java.util.List;
 import java.util.Map;
 

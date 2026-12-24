@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 
 import dev.dokimos.core.evaluators.ExactMatchEvaluator;
 import dev.dokimos.core.evaluators.RegexEvaluator;
-import dev.dokimos.core.gate.BaselineStore;
 import dev.dokimos.core.gate.GateConfig;
+import dev.dokimos.core.internal.gate.BaselineStore;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;

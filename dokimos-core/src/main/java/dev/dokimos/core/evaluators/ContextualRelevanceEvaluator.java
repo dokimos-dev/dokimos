@@ -6,7 +6,7 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.JudgeLM;
-import dev.dokimos.core.LlmResponseUtils;
+import dev.dokimos.core.internal.LlmResponseUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -255,7 +255,7 @@ public class ContextualRelevanceEvaluator extends BaseEvaluator {
      * @param score   the relevance score (0.0 to 1.0)
      * @param reason  the explanation for the score
      */
-    public record ContextScore(String context, double score, String reason) {}
+    private record ContextScore(String context, double score, String reason) {}
 
     /**
      * Builder for constructing ContextualRelevanceEvaluator instances.

@@ -1,5 +1,6 @@
 package dev.dokimos.core.conversation;
 
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,6 +47,7 @@ import java.util.function.Function;
  * @param expectedOutputs expected outputs merged into the example, overriding generated defaults
  * @param metadata        extra metadata merged into the example
  */
+@Experimental
 public record ScenarioSeed(
         String scenario,
         String initialMessage,

@@ -2,6 +2,7 @@ package dev.dokimos.kotlin.dsl.evaluators
 
 import dev.dokimos.core.EvalTestCaseParam
 import dev.dokimos.core.Evaluator
+import dev.dokimos.core.Experimental
 import dev.dokimos.core.JudgeLM
 import dev.dokimos.core.MatchingStrategy
 import dev.dokimos.core.evaluators.ContextualRelevanceEvaluator
@@ -105,10 +106,12 @@ class EvaluatorsDsl {
         evaluators += ToolEfficiencyEvaluatorDsl().apply(block).build()
     }
 
+    @Experimental
     fun planQuality(block: PlanQualityEvaluatorDsl.() -> Unit = {}) {
         evaluators += PlanQualityEvaluatorDsl().apply(block).build()
     }
 
+    @Experimental
     fun planAdherence(block: PlanAdherenceEvaluatorDsl.() -> Unit = {}) {
         evaluators += PlanAdherenceEvaluatorDsl().apply(block).build()
     }
@@ -548,6 +551,7 @@ class ToolEfficiencyEvaluatorDsl {
 }
 
 @DokimosDsl
+@Experimental
 class PlanQualityEvaluatorDsl {
     var name: String = "Plan Quality"
     var threshold: Double = 0.5
@@ -571,6 +575,7 @@ class PlanQualityEvaluatorDsl {
 }
 
 @DokimosDsl
+@Experimental
 class PlanAdherenceEvaluatorDsl {
     var name: String = "Plan Adherence"
     var threshold: Double = 0.5

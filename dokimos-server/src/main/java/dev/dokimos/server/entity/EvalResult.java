@@ -44,6 +44,9 @@ public class EvalResult {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> metadata;
 
+    @Column(nullable = false)
+    private boolean lowerIsBetter;
+
     @Column(name = "tenant_id")
     private String tenantId;
 
@@ -55,6 +58,14 @@ public class EvalResult {
         this.threshold = threshold;
         this.success = success;
         this.reason = reason;
+    }
+
+    public boolean isLowerIsBetter() {
+        return lowerIsBetter;
+    }
+
+    public void setLowerIsBetter(boolean lowerIsBetter) {
+        this.lowerIsBetter = lowerIsBetter;
     }
 
     public UUID getId() {

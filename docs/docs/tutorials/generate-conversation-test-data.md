@@ -18,6 +18,10 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to synthesize a set of multi-turn conversations against your own chat application, commit them as a dataset, and replay them on every pull request.
 
+:::caution Experimental
+The classes that simulate conversations and generate datasets may change in any minor release. See [API stability](../api-stability).
+:::
+
 Single-prompt tests miss the failures that only show up on turn three. The agent forgets the order number it just asked for, contradicts a policy it stated two turns ago, or answers a question nobody asked. To catch those you need conversations, and typing conversations by hand is slow work that goes stale the moment your prompt changes. `GoldenGenerator` records them for you. You describe each conversation once as a seed, run it against your application, and keep the resulting transcript as a fixture.
 
 By the end you will have:

@@ -125,7 +125,7 @@ fun asTextTask(scope: CoroutineScope = GlobalScope, agentCall: suspend (String) 
  * @property tokensIn prompt tokens, or null if not available
  * @property tokensOut completion tokens, or null if not available
  */
-data class KoogResponse(val text: String, val tokensIn: Int? = null, val tokensOut: Int? = null)
+class KoogResponse @JvmOverloads constructor(val text: String, val tokensIn: Int? = null, val tokensOut: Int? = null)
 
 /**
  * Adapts a `suspend` Koog agent call into a measured [AsyncTask] that captures latency automatically

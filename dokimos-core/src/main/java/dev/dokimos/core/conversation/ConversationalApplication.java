@@ -1,5 +1,7 @@
 package dev.dokimos.core.conversation;
 
+import dev.dokimos.core.Experimental;
+
 /**
  * Functional interface representing an application that can engage in
  * multi-turn conversations.
@@ -23,6 +25,7 @@ package dev.dokimos.core.conversation;
  * }</pre>
  */
 @FunctionalInterface
+@Experimental
 public interface ConversationalApplication {
 
     /**

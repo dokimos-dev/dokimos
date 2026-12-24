@@ -7,8 +7,8 @@ import dev.dokimos.core.Example
 import dev.dokimos.core.ExperimentResult
 import dev.dokimos.core.ItemResult
 import dev.dokimos.core.RunResult
-import dev.dokimos.core.gate.BaselineStore
 import dev.dokimos.core.gate.GateConfig
+import dev.dokimos.core.internal.gate.BaselineStore
 import dev.dokimos.kotlin.dsl.dataset
 import dev.dokimos.kotlin.dsl.evaluators
 import dev.dokimos.kotlin.dsl.experiment

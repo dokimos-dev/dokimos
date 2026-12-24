@@ -9,6 +9,10 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to test a chat assistant across a full back-and-forth conversation, not just one prompt and reply.
 
+:::caution Experimental
+Simulated users, the conversation simulator and the generation of datasets may change in any minor release. Scoring a conversation with `TrajectoryEvaluator` is stable. See [API stability](../api-stability).
+:::
+
 Single-turn tests check one answer. Real users keep talking. They follow up, change their mind, and get frustrated. To test that, you need to drive a whole conversation and then judge how it went. Dokimos gives you four pieces to do that:
 
 - **Simulated users**: an LLM that plays a role and types like a real person (an angry customer, a confused user, a technical expert).

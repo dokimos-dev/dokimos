@@ -9,6 +9,10 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to capture an [Embabel](https://github.com/embabel/embabel-agent) agent run as a Dokimos `AgentTrace` and score it with the agent evaluators. You register a listener, run the agent as you normally would, then read the trace out.
 
+:::caution Experimental
+This module may change in any minor release. See [API stability](../api-stability).
+:::
+
 :::note Java 21+
 Embabel's published artifacts are built for Java 21, so `dokimos-embabel` requires Java 21 or later. The rest of Dokimos keeps the Java 17 baseline.
 :::

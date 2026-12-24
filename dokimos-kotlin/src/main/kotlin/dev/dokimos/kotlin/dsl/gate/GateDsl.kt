@@ -23,7 +23,7 @@ class GateConfigDsl {
     var permutationIterations: Int = defaults.permutationIterations()
     var bootstrapIterations: Int = defaults.bootstrapIterations()
 
-    /** How large a drop must be, beyond significance, to count as a regression. */
+    /** How much worse the score of a single item can get before it fails the gate. */
     var severityMargin: Double = defaults.severityMargin()
 
     /** How baseline and candidate items are paired. */
@@ -37,7 +37,7 @@ class GateConfigDsl {
     /** What to do when the task or an evaluator threw for an item, so its scores are missing. */
     var onErroredItems: GateConfig.ErroredItemPolicy = defaults.onErroredItems()
 
-    /** What to do when a score dropped but there are too few items to tell whether the drop is real. */
+    /** What to do when a score got worse but there are too few items to tell whether the change is real. */
     var onInconclusive: GateConfig.InconclusivePolicy = defaults.onInconclusive()
 
     /** How often each example runs when the gate writes a baseline from an experiment. */

@@ -1,5 +1,6 @@
 package dev.dokimos.core.conversation;
 
+import dev.dokimos.core.Experimental;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Predicate;
@@ -26,6 +27,7 @@ import java.util.function.Predicate;
  * ConversationTrajectory trajectory = simulator.simulate();
  * }</pre>
  */
+@Experimental
 public class ConversationSimulator {
 
     private final SimulatedUser simulatedUser;

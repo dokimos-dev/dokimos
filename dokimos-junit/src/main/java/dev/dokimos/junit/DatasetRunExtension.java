@@ -4,7 +4,6 @@ import dev.dokimos.core.Dataset;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.Example;
 import dev.dokimos.core.ItemResult;
-import dev.dokimos.core.NoOpReporter;
 import dev.dokimos.core.Reporter;
 import dev.dokimos.core.RunHandle;
 import dev.dokimos.core.RunStatus;
@@ -33,7 +32,7 @@ import org.junit.jupiter.api.extension.TestExecutionExceptionHandler;
  *
  * <p>
  * Reporting is opt-in. The extension looks for a static field of type {@link Reporter} annotated
- * with {@link DatasetReporter} on the test class. When none is found, {@link NoOpReporter} is used
+ * with {@link DatasetReporter} on the test class. When none is found, a reporter that does nothing is used
  * and the test runs exactly as a plain parameterized test would.
  *
  * <p>

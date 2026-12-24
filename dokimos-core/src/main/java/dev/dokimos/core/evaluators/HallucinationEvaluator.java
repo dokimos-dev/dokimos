@@ -6,7 +6,7 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.JudgeLM;
-import dev.dokimos.core.LlmResponseUtils;
+import dev.dokimos.core.internal.LlmResponseUtils;
 import java.util.List;
 
 /**
@@ -55,7 +55,12 @@ public class HallucinationEvaluator extends BaseEvaluator {
         // So success is when score <= threshold
         boolean success = score <= threshold;
 
-        return new EvalResult(name, score, success, reason, java.util.Map.of());
+        return new EvalResult(name, score, null, success, reason, java.util.Map.of(), lowerIsBetter());
+    }
+
+    @Override
+    public boolean lowerIsBetter() {
+        return true;
     }
 
     private List<HallucinationVerdict> generateVerdicts(String actualOutput, String context) {

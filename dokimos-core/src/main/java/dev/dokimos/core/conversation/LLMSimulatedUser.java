@@ -1,5 +1,6 @@
 package dev.dokimos.core.conversation;
 
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +25,7 @@ import java.util.List;
  *
  * @see UserPersonas for pre-built persona configurations
  */
+@Experimental
 public class LLMSimulatedUser implements SimulatedUser {
 
     private final JudgeLM judge;

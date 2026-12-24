@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.dokimos.core.agents.ToolCall;
-import dev.dokimos.core.agents.ToolCalls;
 import dev.dokimos.core.evaluators.EvaluationException;
+import dev.dokimos.core.internal.ToolCalls;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

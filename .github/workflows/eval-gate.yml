@@ -11,7 +11,7 @@ on:
     paths:
       - 'dokimos-examples/**'
       - 'dokimos-core/src/main/java/dev/dokimos/core/gate/**'
-      - 'dokimos-core/src/main/java/dev/dokimos/core/comparison/**'
+      - 'dokimos-core/src/main/java/dev/dokimos/core/internal/**'
       - '.github/actions/eval-gate-report/**'
       - '.github/actions/eval-gate/**'
       - '.github/workflows/eval-gate.yml'

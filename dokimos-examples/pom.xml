@@ -238,6 +238,12 @@
         <!-- Use Maven defaults for Java (src/main/java, src/test/java) and let Kotlin plugin add Kotlin roots -->
         <plugins>
             <plugin>
+                <!-- An application, so it needs no module name. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration combine.self="override"/>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>

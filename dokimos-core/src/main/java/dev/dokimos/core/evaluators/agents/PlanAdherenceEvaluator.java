@@ -6,10 +6,11 @@ import dev.dokimos.core.BaseEvaluator;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
-import dev.dokimos.core.LlmResponseUtils;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import dev.dokimos.core.internal.LlmResponseUtils;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.Map;
  * Without a judge LLM, only the rule-based check runs. The score is the fraction of checks that
  * passed. No tool calls short-circuits to a score of 1.0, and a missing tool calls key throws.
  */
+@Experimental
 public class PlanAdherenceEvaluator extends BaseEvaluator {
 
     private static final ObjectMapper OBJECT_MAPPER = LlmResponseUtils.lenientMapper();

@@ -46,10 +46,10 @@ if [ "$status" = "ERROR" ]; then
   echo
 fi
 if [ "$status" = "INCONCLUSIVE" ]; then
-  echo "A score dropped, but there are too few items to tell whether the drop is real."
+  echo "A score got worse, but there are too few items to tell whether the change is real."
   echo
   jq -r '.inconclusiveDrops[]
-    | "- \(.evaluator) \(.baselineMean)→\(.candidateMean) on \(.comparedItems) item(s). It takes at least about \(.itemsNeeded) items to show a drop of this size."' <<<"$json"
+    | "- \(.evaluator) \(.baselineMean)→\(.candidateMean) on \(.comparedItems) item(s). It takes at least about \(.itemsNeeded) items to show a change of this size."' <<<"$json"
   echo
 fi
 echo "| metric | value |"
@@ -91,11 +91,11 @@ if [ "$(jq -r '.regressedEvaluators | length' <<<"$json")" -gt 0 ]; then
   echo
 fi
 
-# Items that dropped once but not when the gate ran them again.
+# Items that scored worse once but not when the gate ran them again.
 if [ "$(jq -r '.unconfirmedCases // [] | length' <<<"$json")" -gt 0 ]; then
   echo "### Not confirmed"
   echo
-  echo "These items scored lower, but not when the gate ran them again."
+  echo "These items scored worse, but not when the gate ran them again."
   echo
   jq -r '.unconfirmedCases[]
     | "- " + (if .datasetItemId != null then "item " + .datasetItemId else "row " + (.index // "?") end)

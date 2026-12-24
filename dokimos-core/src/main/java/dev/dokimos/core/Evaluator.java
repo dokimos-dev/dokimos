@@ -20,9 +20,20 @@ public interface Evaluator {
     String name();
 
     /**
-     * Returns the minimum score threshold for success.
+     * Returns the score threshold for success: the minimum score, or the maximum one if {@link
+     * #lowerIsBetter()} is true.
      *
      * @return the threshold value
      */
     double threshold();
+
+    /**
+     * Whether a lower score is better. An evaluator that returns true must also set {@link
+     * EvalResult#lowerIsBetter()} on its results.
+     *
+     * @return true if a lower score is better, false by default
+     */
+    default boolean lowerIsBetter() {
+        return false;
+    }
 }

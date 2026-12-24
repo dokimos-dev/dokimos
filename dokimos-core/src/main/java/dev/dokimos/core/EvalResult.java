@@ -11,11 +11,34 @@ import java.util.Map;
  * @param success   whether the evaluation succeeded or not
  * @param reason    explanation for the returned score
  * @param metadata  additional result metadata
+ * @param lowerIsBetter whether a lower score is better, as for {@code HallucinationEvaluator}. The regression
+ *                  gate and the run comparisons need this to tell a regression from an improvement
  */
 public record EvalResult(
-        String name, double score, Double threshold, boolean success, String reason, Map<String, Object> metadata) {
+        String name,
+        double score,
+        Double threshold,
+        boolean success,
+        String reason,
+        Map<String, Object> metadata,
+        boolean lowerIsBetter) {
     public EvalResult {
         metadata = metadata != null ? Map.copyOf(metadata) : Map.of();
+    }
+
+    /**
+     * Creates a result for which a higher score is better.
+     *
+     * @param name      the evaluator name
+     * @param score     the numeric score
+     * @param threshold the threshold used to determine success, or null
+     * @param success   whether the evaluation succeeded
+     * @param reason    explanation for the score
+     * @param metadata  additional result metadata
+     */
+    public EvalResult(
+            String name, double score, Double threshold, boolean success, String reason, Map<String, Object> metadata) {
+        this(name, score, threshold, success, reason, metadata, false);
     }
 
     /**
@@ -81,6 +104,7 @@ public record EvalResult(
         private Double threshold;
         private String reason;
         private Map<String, Object> metadata;
+        private boolean lowerIsBetter;
 
         /**
          * Sets the evaluator name.
@@ -138,13 +162,26 @@ public record EvalResult(
         }
 
         /**
-         * Builds the result.
+         * Sets whether a lower score is better. If so, the result is a success when the score is at most
+         * the threshold.
+         *
+         * @param lowerIsBetter true if a lower score is better, false (the default) if a higher one is
+         * @return this builder
+         */
+        public Builder lowerIsBetter(boolean lowerIsBetter) {
+            this.lowerIsBetter = lowerIsBetter;
+            return this;
+        }
+
+        /**
+         * Builds the result. Without a threshold, it uses 0.5 to decide on success.
          *
          * @return a new evaluation result
          */
         public EvalResult build() {
-            boolean success = threshold != null ? score >= threshold : score >= 0.5;
-            return new EvalResult(name, score, threshold, success, reason, metadata);
+            double limit = threshold != null ? threshold : 0.5;
+            boolean success = lowerIsBetter ? score <= limit : score >= limit;
+            return new EvalResult(name, score, threshold, success, reason, metadata, lowerIsBetter);
         }
     }
 }

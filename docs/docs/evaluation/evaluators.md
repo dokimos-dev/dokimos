@@ -437,7 +437,7 @@ The evaluator:
 2. Checks if the context supports each statement.
 3. Calculates score = (unsupported statements) / (total statements).
 
-**Important:** for this evaluator, **lower scores are better** (0.0 means no hallucinations). Success is `score <= threshold`.
+**Important:** for this evaluator, **lower scores are better** (0.0 means no hallucinations). Success is `score <= threshold`. The regression gate reports a rising score as a regression. The server does too, if at least one of the compared runs was sent by Dokimos 0.37.0 or later.
 
 **When to use:** when you need to measure and cap the hallucination rate, especially in high-stakes applications where any fabricated information is a problem.
 
@@ -859,6 +859,30 @@ val lengthCheck: Evaluator = ResponseLengthEvaluator(50, 200)
 </Tabs>
 
 For very simple checks, implement the `Evaluator` interface directly.
+
+### When a lower score is better
+
+Most evaluators give a better answer a higher score. If yours counts something bad, such as errors, override `lowerIsBetter()` and pass it on to the result. The result is then a success when the score is at most the threshold, and the [regression gate](./regression-gate) treats a rising score as a regression:
+
+```java
+@Override
+public boolean lowerIsBetter() {
+    return true;
+}
+
+@Override
+protected EvalResult runEvaluation(EvalTestCase testCase) {
+    double errorRate = countErrors(testCase);
+    return EvalResult.builder()
+        .name(name())
+        .score(errorRate)
+        .threshold(threshold())
+        .lowerIsBetter(lowerIsBetter())
+        .build();
+}
+```
+
+If such an evaluator cannot score an answer, return a high score or throw an exception. A score of `0.0` would count as perfect.
 
 ## Combining multiple evaluators
 

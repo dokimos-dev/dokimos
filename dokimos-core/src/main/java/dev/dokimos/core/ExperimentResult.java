@@ -1,6 +1,6 @@
 package dev.dokimos.core;
 
-import dev.dokimos.core.export.ExperimentResultExporter;
+import dev.dokimos.core.internal.ExperimentResultExporter;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;

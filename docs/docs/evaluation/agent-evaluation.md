@@ -127,7 +127,7 @@ The agent builders live in `dev.dokimos.kotlin.dsl.agents`:
 | `agentTestCase { }`                          | an `EvalTestCase` wired for the agent evaluators                                              |
 
 `agentTestCase` delegates the shared slots to `AgentEvalCase` and adds the ones it does not cover:
-the final response, the `reasoningSteps` that `planQuality` and `planAdherence` read, and the
+the final response, the `reasoningSteps` that `planQuality` and `planAdherence` (both [experimental](../api-stability)) read, and the
 `constraints` entry `taskCompletion` reads.
 
 > See [`AgentEvaluationKotlinExample.kt`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/kotlin/dev/dokimos/examples/agents/AgentEvaluationKotlinExample.kt) for a runnable example.

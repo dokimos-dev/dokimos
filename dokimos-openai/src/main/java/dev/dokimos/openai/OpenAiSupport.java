@@ -9,6 +9,7 @@ import com.openai.models.chat.completions.ChatCompletionMessage;
 import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
 import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 import com.openai.models.chat.completions.ChatCompletionTool;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -34,6 +35,7 @@ import java.util.function.Function;
  * EvalTestCase testCase = trace.toTestCase(userMessage, OpenAiSupport.toToolDefinitions(tools));
  * }</pre>
  */
+@Experimental
 public final class OpenAiSupport {
 
     private OpenAiSupport() {}

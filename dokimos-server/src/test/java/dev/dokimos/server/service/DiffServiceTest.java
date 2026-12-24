@@ -34,7 +34,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Service-level coverage for {@link DiffService} backed by H2 with the real {@link
- * dev.dokimos.core.comparison.RunComparison} engine, exercising case classification, sorting,
+ * dev.dokimos.core.internal.comparison.RunComparison} engine, exercising case classification, sorting,
  * filtering, pagination, and input mapping end to end.
  */
 @DataJpaTest

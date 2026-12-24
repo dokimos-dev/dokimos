@@ -15,6 +15,7 @@
     <description>Spring AI Alibaba (graph/agent) integration for Dokimos</description>
 
     <properties>
+        <automatic.module.name>dev.dokimos.springai.alibaba</automatic.module.name>
         <!-- Module-local, mirroring how dokimos-spring-ai keeps spring-ai.version local
              (house exception: provided SDK versions are not promoted to parent depMgmt). -->
         <spring-ai.version>1.1.6</spring-ai.version>

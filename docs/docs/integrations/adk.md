@@ -9,6 +9,10 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to evaluate agents built with the [Google Agent Development Kit (ADK) for Java](https://github.com/google/adk-java) (`com.google.adk:google-adk`) and [Google ADK for Kotlin](https://github.com/google/adk-kotlin) (`com.google.adk:google-adk-kotlin-core-jvm`) using Dokimos.
 
+:::note The API may still change
+Both modules are fully supported. Their API may still change in a minor release while ADK 2 is young. See [API stability](../api-stability).
+:::
+
 Dokimos ships two dedicated modules:
 - **`dokimos-adk-java`** (`dev.dokimos.adk`): for `com.google.adk:google-adk` (RxJava3 `Flowable<Event>` streams, `BaseLlm`, `BasePlugin`).
 - **`dokimos-adk-kotlin`** (`dev.dokimos.adk.kt`): for `com.google.adk:google-adk-kotlin-core-jvm` (Kotlin Coroutines `Flow<Event>`, `Model`, `Plugin`, suspend functions, and idiomatic Kotlin extension functions).

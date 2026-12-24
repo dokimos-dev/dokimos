@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.CallMetrics;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.MeasuredTask;
 import dev.dokimos.core.PriceTable;
 import dev.dokimos.core.Task;
@@ -51,6 +52,7 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
  *
  * <p>Every run starts a new session and asks the model for complete responses instead of streamed ones.
  */
+@Experimental
 public final class SpringAiAgentSupport {
 
     private static final String INPUT_KEY = "input";

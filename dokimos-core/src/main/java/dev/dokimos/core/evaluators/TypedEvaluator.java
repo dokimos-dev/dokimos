@@ -165,7 +165,13 @@ public final class TypedEvaluator implements Evaluator {
 
         EvalResult result = delegate.evaluate(projected.build());
         return new EvalResult(
-                name(), result.score(), result.threshold(), result.success(), result.reason(), result.metadata());
+                name(),
+                result.score(),
+                result.threshold(),
+                result.success(),
+                result.reason(),
+                result.metadata(),
+                result.lowerIsBetter());
     }
 
     private EvalResult fillExpectedSlot(
@@ -184,7 +190,12 @@ public final class TypedEvaluator implements Evaluator {
     }
 
     private EvalResult failure(String reason) {
-        return new EvalResult(name(), 0.0, delegate.threshold(), false, reason, Map.of());
+        // A failure needs a bad score, so that the regression gate does not take it for an improvement.
+        double score = 0.0;
+        if (lowerIsBetter()) {
+            score = delegate.threshold() < 1.0 ? 1.0 : delegate.threshold() + 1.0;
+        }
+        return new EvalResult(name(), score, delegate.threshold(), false, reason, Map.of(), lowerIsBetter());
     }
 
     private static String causeMessage(DokimosTypeConversionException e) {
@@ -200,6 +211,11 @@ public final class TypedEvaluator implements Evaluator {
     @Override
     public double threshold() {
         return delegate.threshold();
+    }
+
+    @Override
+    public boolean lowerIsBetter() {
+        return delegate.lowerIsBetter();
     }
 
     private record ExpectedProjection(

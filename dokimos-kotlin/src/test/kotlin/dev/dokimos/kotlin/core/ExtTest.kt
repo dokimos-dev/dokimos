@@ -105,6 +105,14 @@ class ExtTest {
     }
 
     @Test
+    fun `EvalTestCase accepts just input and actualOutput`() {
+        val testCase = EvalTestCase("q", "a")
+
+        assertThat(testCase.input()).isEqualTo("q")
+        assertThat(testCase.actualOutputs()).containsExactlyEntriesOf(mapOf("output" to "a"))
+    }
+
+    @Test
     fun `evalCase builds with input and actualOutput`() {
         val testCase = evalCase("q", "a")
 

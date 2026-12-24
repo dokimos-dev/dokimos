@@ -294,7 +294,15 @@ class DokimosServerReporterTest {
 
             Example example = Example.of("What is 2+2?", "4");
             ItemResult result = new ItemResult(
-                    example, Map.of("output", "4"), List.of(EvalResult.success("exact-match", 1.0, "Correct")));
+                    example,
+                    Map.of("output", "4"),
+                    List.of(
+                            EvalResult.success("exact-match", 1.0, "Correct"),
+                            EvalResult.builder()
+                                    .name("hallucination")
+                                    .score(0.1)
+                                    .lowerIsBetter(true)
+                                    .build()));
 
             reporter.reportItem(handle, result);
             reporter.flush();
@@ -310,8 +318,11 @@ class DokimosServerReporterTest {
 
             JsonNode item = items.get(0);
             assertThat(item.get("success").asBoolean()).isTrue();
-            assertThat(item.get("evalResults")).hasSize(1);
+            assertThat(item.get("evalResults")).hasSize(2);
             assertThat(item.get("evalResults").get(0).get("name").asText()).isEqualTo("exact-match");
+            assertThat(item.get("evalResults").get(0).has("lowerIsBetter")).isFalse();
+            assertThat(item.get("evalResults").get(1).get("lowerIsBetter").asBoolean())
+                    .isTrue();
         }
     }
 

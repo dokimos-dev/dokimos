@@ -16,6 +16,7 @@ import com.google.adk.kt.types.UsageMetadata
 import com.google.adk.kt.workflow.Node
 import com.google.adk.kt.workflow.Workflow
 import dev.dokimos.core.CallMetrics
+import dev.dokimos.core.Experimental
 import dev.dokimos.core.PriceTable
 import dev.dokimos.core.agents.AgentTrace
 import dev.dokimos.core.agents.ToolCall
@@ -51,6 +52,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * Call [reset] between runs if you reuse the same collector across multiple invocations.
  */
+@Experimental
 class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
 
     private val events = CopyOnWriteArrayList<Event>()

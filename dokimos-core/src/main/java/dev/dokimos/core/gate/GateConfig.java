@@ -39,7 +39,7 @@ public final class GateConfig {
         WARN
     }
 
-    /** What to do when a score dropped but there are too few items to tell whether the drop is real. */
+    /** What to do when a score got worse but there are too few items to tell whether the change is real. */
     public enum InconclusivePolicy {
         /** Pass, and say what is missing. */
         WARN,
@@ -99,21 +99,6 @@ public final class GateConfig {
         return new Builder();
     }
 
-    /**
-     * Whether an explicit baseline update was requested via {@code DOKIMOS_UPDATE_BASELINE} (env, the
-     * primary control because {@code -D} does not reach the test JVM under default Gradle or the
-     * IntelliJ runner) or the {@code dokimos.updateBaseline} system property.
-     *
-     * @return true if a baseline overwrite was requested out of band
-     */
-    public static boolean updateBaselineRequested() {
-        return truthy(System.getenv("DOKIMOS_UPDATE_BASELINE")) || truthy(System.getProperty("dokimos.updateBaseline"));
-    }
-
-    private static boolean truthy(String v) {
-        return v != null && (v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("yes"));
-    }
-
     /** @return the significance level for the statistical tests */
     public double alpha() {
         return alpha;
@@ -134,7 +119,7 @@ public final class GateConfig {
         return bootstrapIterations;
     }
 
-    /** @return the per-item worst-evaluator score-drop threshold that fails the gate (guard 2) */
+    /** @return how much worse the score of a single item can get before it fails the gate (guard 2) */
     public double severityMargin() {
         return severityMargin;
     }

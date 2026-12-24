@@ -11,6 +11,7 @@
     </parent>
 
     <properties>
+        <automatic.module.name>dev.dokimos.koog</automatic.module.name>
         <!--
           Compiled against the oldest supported koog. Koog is a provided dependency and the
           event-handler glue is reflective, so the artifact runs unchanged against 0.6.4 through

@@ -29,6 +29,7 @@ import com.google.adk.kt.workflow.Workflow
 import dev.dokimos.core.AsyncTask
 import dev.dokimos.core.CallMetrics
 import dev.dokimos.core.Example
+import dev.dokimos.core.Experimental
 import dev.dokimos.core.JudgeLM
 import dev.dokimos.core.MeasuredTask
 import dev.dokimos.core.PriceTable
@@ -62,6 +63,7 @@ import java.util.concurrent.atomic.AtomicReference
  * [MeasuredTask], [CallMetrics], [AgentTrace], [ToolCall], [ToolDefinition],
  * [ConversationTrajectory], and [ConversationalApplication]).
  */
+@Experimental
 object AdkSupport {
 
     /** Default key used to read the user prompt from an [Example]'s inputs. */
@@ -1595,24 +1597,31 @@ object AdkSupport {
 // ==================== Idiomatic Kotlin Extension Functions ====================
 
 /** Adapts this ADK [Model] into a Dokimos [JudgeLM]. */
+@Experimental
 fun Model.asJudge(): JudgeLM = AdkSupport.asJudge(this)
 
 /** Adapts this ADK [Runner] into a Dokimos [JudgeLM]. */
+@Experimental
 fun Runner.asJudge(): JudgeLM = AdkSupport.asJudge(this)
 
 /** Adapts this ADK [Node] (such as a [BaseAgent] or [Workflow]) into a Dokimos [JudgeLM]. */
+@Experimental
 fun Node.asJudge(): JudgeLM = AdkSupport.asJudge(this)
 
 /** Runs this ADK [Node] on [input] and returns the captured [AgentTrace]. */
+@Experimental
 fun Node.toAgentTrace(input: String): AgentTrace = AdkSupport.toAgentTrace(this, input)
 
 /** Suspending variant that runs this [Node] on [input] and returns the [AgentTrace]. */
+@Experimental
 suspend fun Node.runTrace(input: String): AgentTrace = AdkSupport.runnerFor(this).runTrace(input)
 
 /** Runs this ADK [Runner] on [input] and returns the captured [AgentTrace]. */
+@Experimental
 fun Runner.toAgentTrace(input: String): AgentTrace = AdkSupport.toAgentTrace(this, input)
 
 /** Suspending variant that runs this [Runner] on [input] and returns the [AgentTrace]. */
+@Experimental
 suspend fun Runner.runTrace(input: String): AgentTrace {
     val start = System.nanoTime()
     val events = AdkSupport.runRunnerSuspend(this, input)
@@ -1621,33 +1630,43 @@ suspend fun Runner.runTrace(input: String): AgentTrace {
 }
 
 /** Converts this ADK [Session]'s event history into a Dokimos [AgentTrace]. */
+@Experimental
 fun Session.toAgentTrace(): AgentTrace = AdkSupport.toAgentTrace(this)
 
 /** Converts this list of ADK [Event]s into a Dokimos [AgentTrace]. */
+@Experimental
 fun List<Event>.toAgentTrace(): AgentTrace = AdkSupport.toAgentTrace(this)
 
 /** Extracts [ToolDefinition]s from this [Node], its sub-agents, and any [Workflow] edges. */
+@Experimental
 fun Node.toToolDefinitions(): List<ToolDefinition> = AdkSupport.toToolDefinitions(this)
 
 /** Converts this ADK [BaseTool] into a Dokimos [ToolDefinition]. */
+@Experimental
 fun BaseTool.toToolDefinition(): ToolDefinition = AdkSupport.toToolDefinition(this)
 
 /** Converts this ADK [FunctionDeclaration] into a Dokimos [ToolDefinition]. */
+@Experimental
 fun FunctionDeclaration.toToolDefinition(): ToolDefinition = AdkSupport.toToolDefinition(this)
 
 /** Converts this ADK [Schema] into a JSON Schema `Map<String, Any>`. */
+@Experimental
 fun Schema.toSchemaMap(): Map<String, Any> = AdkSupport.toSchemaMap(this)
 
 /** Converts this ADK [Session] into a Dokimos [ConversationTrajectory]. */
+@Experimental
 fun Session.toConversationTrajectory(scenario: String = ""): ConversationTrajectory =
     AdkSupport.toConversationTrajectory(this, scenario)
 
 /** Converts this list of ADK [Event]s into a Dokimos [ConversationTrajectory]. */
+@Experimental
 fun List<Event>.toConversationTrajectory(scenario: String = ""): ConversationTrajectory =
     AdkSupport.toConversationTrajectory(this, scenario)
 
 /** Wraps this ADK [Node] as a stateful Dokimos [ConversationalApplication]. */
+@Experimental
 fun Node.asConversationalApp(): ConversationalApplication = AdkSupport.asConversationalApp(this)
 
 /** Wraps this ADK [Runner] as a stateful Dokimos [ConversationalApplication]. */
+@Experimental
 fun Runner.asConversationalApp(): ConversationalApplication = AdkSupport.asConversationalApp(this)

@@ -181,13 +181,14 @@ class RunServiceTest {
                 Map.of("input", "q"),
                 Map.of("output", "a"),
                 Map.of("output", "a"),
-                List.of(new AddItemsRequest.EvalData("exact-match", 1.0, 0.9, true, "Correct", evalMetadata)),
+                List.of(new AddItemsRequest.EvalData("hallucination", 0.1, 0.5, true, "Correct", evalMetadata, true)),
                 true)));
 
         runService.addItems(runId, request, null, dev.dokimos.server.tenant.TenantScope.unrestricted());
 
         List<ItemResult> saved = captureSavedItems();
         assertThat(saved.get(0).getEvalResults().get(0).getMetadata()).isEqualTo(evalMetadata);
+        assertThat(saved.get(0).getEvalResults().get(0).isLowerIsBetter()).isTrue();
     }
 
     @Test

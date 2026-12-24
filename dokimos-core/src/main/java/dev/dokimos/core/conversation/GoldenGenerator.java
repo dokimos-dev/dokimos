@@ -2,6 +2,7 @@ package dev.dokimos.core.conversation;
 
 import dev.dokimos.core.Dataset;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.internal.Json;
 import java.io.IOException;
@@ -39,6 +40,7 @@ import java.util.stream.Collectors;
  * generator.write(Path.of("src/test/resources/datasets/support-goldens.json"));
  * }</pre>
  */
+@Experimental
 public class GoldenGenerator {
 
     private final ConversationalApplication application;

@@ -13,7 +13,7 @@ import org.junit.jupiter.params.support.AnnotationConsumer;
 /**
  * JUnit ArgumentsProvider that loads {@code Example}s from a {@code Dataset}.
  */
-public class DatasetArgumentsProvider implements ArgumentsProvider, AnnotationConsumer<DatasetSource> {
+class DatasetArgumentsProvider implements ArgumentsProvider, AnnotationConsumer<DatasetSource> {
 
     /**
      * Namespace under which the resolved dataset is stashed for {@link DatasetRunExtension}.

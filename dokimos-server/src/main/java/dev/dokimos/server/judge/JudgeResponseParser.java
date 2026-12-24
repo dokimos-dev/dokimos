@@ -2,7 +2,7 @@ package dev.dokimos.server.judge;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.dokimos.core.LlmResponseUtils;
+import dev.dokimos.core.internal.LlmResponseUtils;
 
 /**
  * Parses a judge response into a score and reason using the same markdown-stripping and JSON pipeline

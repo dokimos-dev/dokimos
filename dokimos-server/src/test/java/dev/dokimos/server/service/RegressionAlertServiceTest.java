@@ -6,8 +6,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import dev.dokimos.core.comparison.RunComparisonResult;
-import dev.dokimos.core.comparison.SignificanceResult;
+import dev.dokimos.core.internal.comparison.RunComparisonResult;
+import dev.dokimos.core.internal.comparison.SignificanceResult;
 import dev.dokimos.server.entity.Experiment;
 import dev.dokimos.server.entity.ExperimentRun;
 import dev.dokimos.server.entity.Project;

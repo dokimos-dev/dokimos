@@ -249,6 +249,7 @@ export interface EvalData {
   success?: boolean;
   reason?: string;
   metadata?: EvalDataMetadata;
+  lowerIsBetter?: boolean;
 }
 
 export type ItemDataInputs = {[key: string]: { [key: string]: unknown }};

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.node.NullNode;
 import dev.dokimos.core.evaluators.ExactMatchEvaluator;
+import dev.dokimos.core.evaluators.HallucinationEvaluator;
 import dev.dokimos.core.evaluators.RegexEvaluator;
 import dev.dokimos.core.evaluators.StructuralMatchEvaluator;
 import dev.dokimos.core.evaluators.TypedEvaluator;
@@ -395,6 +396,34 @@ class TypedEvaluatorTest {
 
         assertThat(result.success()).isFalse();
         assertThat(result.reason()).contains("actual output could not be converted");
+    }
+
+    @Test
+    void shouldReturnABadScoreWhenConversionFailsAndLowerIsBetter() {
+        var delegate = HallucinationEvaluator.builder().judge(prompt -> "").build();
+        var evaluator =
+                TypedEvaluator.of(Output.class).extracting(Output::title).evaluateWith(delegate);
+
+        var result = evaluator.evaluate(
+                EvalTestCase.builder().actualOutput("not an object").build());
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.score()).isEqualTo(1.0);
+        assertThat(result.lowerIsBetter()).isTrue();
+        assertThat(evaluator.lowerIsBetter()).isTrue();
+
+        var upToFive = HallucinationEvaluator.builder()
+                .judge(prompt -> "")
+                .threshold(5)
+                .build();
+        assertThat(TypedEvaluator.of(Output.class)
+                        .extracting(Output::title)
+                        .evaluateWith(upToFive)
+                        .evaluate(EvalTestCase.builder()
+                                .actualOutput("not an object")
+                                .build())
+                        .score())
+                .isEqualTo(6.0);
     }
 
     @Test

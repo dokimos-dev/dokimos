@@ -37,6 +37,7 @@ import com.google.genai.types.Type;
 import dev.dokimos.core.AsyncTask;
 import dev.dokimos.core.CallMetrics;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.MeasuredTask;
 import dev.dokimos.core.PriceTable;
@@ -78,6 +79,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@link ToolCall}, {@link ToolDefinition}, {@link ConversationTrajectory},
  * {@link ConversationalApplication}, and {@link CallMetrics}).
  */
+@Experimental
 public final class AdkSupport {
 
     /** Default dataset input key read by tasks constructed in this class. */

@@ -17,13 +17,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Proves {@link RunService#addItems} dedup behavior against a real PostgreSQL instance (Testcontainers)
@@ -94,11 +94,11 @@ class RunServiceDedupPostgresTest {
     // Spring context is built: @DynamicPropertySource is evaluated during context creation, which the
     // test framework performs before @BeforeAll. Only created when Docker is available so the class
     // self-skips cleanly otherwise.
-    private static final PostgreSQLContainer<?> postgres;
+    private static final PostgreSQLContainer postgres;
 
     static {
         if (DOCKER_AVAILABLE) {
-            postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+            postgres = new PostgreSQLContainer("postgres:16-alpine");
             postgres.start();
             awaitConnectable(postgres);
         } else {
@@ -112,7 +112,7 @@ class RunServiceDedupPostgresTest {
      * lag by a moment, so we wait until the host can actually open a JDBC connection before the Spring
      * context tries to reach it.
      */
-    private static void awaitConnectable(PostgreSQLContainer<?> container) {
+    private static void awaitConnectable(PostgreSQLContainer container) {
         org.postgresql.ds.PGSimpleDataSource ds = new org.postgresql.ds.PGSimpleDataSource();
         ds.setUrl(container.getJdbcUrl());
         ds.setUser(container.getUsername());

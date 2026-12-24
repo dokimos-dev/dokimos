@@ -13,12 +13,12 @@ import dev.dokimos.server.repository.ApiKeyRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Proves the scoped API key path end to end against a real PostgreSQL instance (Testcontainers) with the
@@ -35,11 +35,11 @@ class ApiKeyAuthPostgresTest {
     private static final boolean DOCKER_AVAILABLE =
             DockerClientFactory.instance().isDockerAvailable();
 
-    private static final PostgreSQLContainer<?> postgres;
+    private static final PostgreSQLContainer postgres;
 
     static {
         if (DOCKER_AVAILABLE) {
-            postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+            postgres = new PostgreSQLContainer("postgres:16-alpine");
             postgres.start();
             awaitConnectable(postgres);
         } else {
@@ -47,7 +47,7 @@ class ApiKeyAuthPostgresTest {
         }
     }
 
-    private static void awaitConnectable(PostgreSQLContainer<?> container) {
+    private static void awaitConnectable(PostgreSQLContainer container) {
         org.postgresql.ds.PGSimpleDataSource ds = new org.postgresql.ds.PGSimpleDataSource();
         ds.setUrl(container.getJdbcUrl());
         ds.setUser(container.getUsername());

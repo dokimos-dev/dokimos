@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.server.config.ApiKeyProperties;
 import dev.dokimos.server.entity.ApiKey;
 import dev.dokimos.server.repository.ApiKeyRepository;
@@ -16,11 +15,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.json.JsonMapper;
 
 class ApiKeyAuthFilterTest {
 
     private static final String TEST_API_KEY = "test-secret-key-12345";
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper jsonMapper = JsonMapper.shared();
     private ApiKeyProperties apiKeyProperties;
     private ApiKeyRepository apiKeyRepository;
     private ApiKeyAuthFilter filter;
@@ -31,7 +31,7 @@ class ApiKeyAuthFilterTest {
         apiKeyRepository = mock(ApiKeyRepository.class);
         when(apiKeyRepository.existsByEnabledTrue()).thenReturn(false);
         when(apiKeyRepository.findByKeyHashAndEnabledTrue(anyString())).thenReturn(Optional.empty());
-        filter = new ApiKeyAuthFilter(new ApiKeyAuthenticator(apiKeyProperties, apiKeyRepository), objectMapper);
+        filter = new ApiKeyAuthFilter(new ApiKeyAuthenticator(apiKeyProperties, apiKeyRepository), jsonMapper);
     }
 
     @Nested

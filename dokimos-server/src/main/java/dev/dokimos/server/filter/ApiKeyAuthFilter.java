@@ -1,6 +1,5 @@
 package dev.dokimos.server.filter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Servlet filter that authenticates {@code /api/v1/**} by delegating credential resolution to an
@@ -42,11 +42,11 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             Set.of(HttpMethod.POST.name(), HttpMethod.PUT.name(), HttpMethod.PATCH.name(), HttpMethod.DELETE.name());
 
     private final Authenticator authenticator;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
-    public ApiKeyAuthFilter(Authenticator authenticator, ObjectMapper objectMapper) {
+    public ApiKeyAuthFilter(Authenticator authenticator, JsonMapper jsonMapper) {
         this.authenticator = authenticator;
-        this.objectMapper = objectMapper;
+        this.jsonMapper = jsonMapper;
     }
 
     @Override
@@ -100,6 +100,6 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         Map<String, String> errorBody = Map.of("error", message);
-        objectMapper.writeValue(response.getWriter(), errorBody);
+        jsonMapper.writeValue(response.getWriter(), errorBody);
     }
 }

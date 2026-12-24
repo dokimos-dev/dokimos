@@ -23,6 +23,14 @@ spring:
   # Keeps the JSON of the API the same as with Spring Boot 3, which used Jackson 2.
   jackson:
     use-jackson2-defaults: true
+    # The limits of Jackson 2. The database can hold JSON that an older version stored with them.
+    factory:
+      constraints:
+        read:
+          max-nesting-depth: 1000
+          max-string-length: 20000000
+        write:
+          max-nesting-depth: 1000
 
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:dokimos}

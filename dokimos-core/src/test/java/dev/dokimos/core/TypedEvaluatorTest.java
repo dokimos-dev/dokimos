@@ -411,6 +411,19 @@ class TypedEvaluatorTest {
         assertThat(result.score()).isEqualTo(1.0);
         assertThat(result.lowerIsBetter()).isTrue();
         assertThat(evaluator.lowerIsBetter()).isTrue();
+
+        var upToFive = HallucinationEvaluator.builder()
+                .judge(prompt -> "")
+                .threshold(5)
+                .build();
+        assertThat(TypedEvaluator.of(Output.class)
+                        .extracting(Output::title)
+                        .evaluateWith(upToFive)
+                        .evaluate(EvalTestCase.builder()
+                                .actualOutput("not an object")
+                                .build())
+                        .score())
+                .isEqualTo(6.0);
     }
 
     @Test

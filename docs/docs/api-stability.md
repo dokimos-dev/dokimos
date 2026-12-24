@@ -11,7 +11,7 @@ This page shows which parts of Dokimos you can rely on, and which may still chan
 | Level | What it covers | What to expect |
 |---|---|---|
 | Stable | Every public type that is not listed below | We avoid breaking changes. If one is needed, the release notes say how to migrate. CI compares the public API of these modules with the last release. |
-| Experimental | Types and methods marked `@Experimental` | They may change or disappear in any minor release. The release notes say so. |
+| Experimental | Types and methods marked `@Experimental` | They are supported, but may change or be removed in any minor release. The release notes say so. |
 | Internal | Packages with `internal` in their name | They may change at any time. Do not use them. |
 
 ## Experimental parts

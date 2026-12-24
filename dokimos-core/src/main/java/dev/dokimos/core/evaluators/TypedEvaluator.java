@@ -191,7 +191,10 @@ public final class TypedEvaluator implements Evaluator {
 
     private EvalResult failure(String reason) {
         // A failure needs a bad score, so that the regression gate does not take it for an improvement.
-        double score = lowerIsBetter() ? Math.max(1.0, delegate.threshold()) : 0.0;
+        double score = 0.0;
+        if (lowerIsBetter()) {
+            score = delegate.threshold() < 1.0 ? 1.0 : delegate.threshold() + 1.0;
+        }
         return new EvalResult(name(), score, delegate.threshold(), false, reason, Map.of(), lowerIsBetter());
     }
 

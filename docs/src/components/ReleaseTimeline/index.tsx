@@ -7,6 +7,42 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.37.2",
+    date: "December 2026",
+    lead: "Fixes averages over several runs, and documents the exported JSON.",
+    groups: [
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Averages skip runs without a score",
+            body: (
+              <>
+                When an evaluator threw in one of several runs, that run counted as 0. It is now
+                left out of <code>averageScore</code> and <code>scoreStdDev</code>.
+              </>
+            ),
+          },
+          {
+            title: "Missing results in the export",
+            body: (
+              <>The export now includes the results of an evaluator that threw in the first run.</>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Added",
+        items: [
+          {
+            title: "JSON format",
+            body: <>The docs describe every field of the exported JSON, with two example files.</>,
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.37.1",
     date: "December 2026",
     lead: "Fixes the Koog module on Koog 0.7 and later.",

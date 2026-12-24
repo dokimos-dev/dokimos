@@ -80,12 +80,12 @@ The `latest` tag moves. Pin a release so upgrades never surprise you:
 ```yaml
 services:
   server:
-    image: ghcr.io/dokimos-dev/dokimos-server:0.20.0  # Pin version
+    image: ghcr.io/dokimos-dev/dokimos-server:${dokimos.version}  # Pin version
 ```
 
 ### Upgrade the server
 
-A new version upgrades the database when it starts, and you can skip versions. Going back to an older version is not supported, so make a backup of the database first. See [API stability](../api-stability#the-server) for what stays the same between versions.
+A new version upgrades the database when it starts, and you can skip versions. Going back to an older version is not supported, so make a backup of the database first. Stop all old servers before you start the new version, also when you run several replicas. See [API stability](../api-stability#the-server) for what stays the same between versions.
 
 ## Run it in production
 
@@ -99,7 +99,7 @@ Replace the bundled PostgreSQL with a managed service (for example AWS RDS). Set
 # docker-compose.yml (production)
 services:
   server:
-    image: ghcr.io/dokimos-dev/dokimos-server:0.20.0
+    image: ghcr.io/dokimos-dev/dokimos-server:${dokimos.version}
     ports:
       - "8080:8080"
     environment:
@@ -127,7 +127,7 @@ docker run -d \
   -e DB_USERNAME=your-user \
   -e DB_PASSWORD=your-password \
   -e DOKIMOS_API_KEY=your-api-key \
-  ghcr.io/dokimos-dev/dokimos-server:0.20.0
+  ghcr.io/dokimos-dev/dokimos-server:${dokimos.version}
 ```
 
 ## Run it on Kubernetes
@@ -151,7 +151,7 @@ spec:
     spec:
       containers:
       - name: server
-        image: ghcr.io/dokimos-dev/dokimos-server:0.20.0
+        image: ghcr.io/dokimos-dev/dokimos-server:${dokimos.version}
         ports:
         - containerPort: 8080
         env:

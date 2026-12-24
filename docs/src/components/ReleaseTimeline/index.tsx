@@ -7,6 +7,63 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "0.37.0",
+    date: "December 2026",
+    lead: "Fixes a regression gate bug for scores where lower is better, and separates the stable API from experimental and internal parts. Read the release notes before you upgrade, because some classes are not public anymore.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Scores where lower is better",
+            body: (
+              <>
+                An evaluator can say so with <code>lowerIsBetter()</code>, and the regression gate
+                and the server then treat a rising score as a regression.
+              </>
+            ),
+          },
+          {
+            title: "API stability",
+            body: (
+              <>
+                Types and methods that may still change are marked with <code>@Experimental</code>.
+                CI compares the stable modules with the last release.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Internal classes",
+            body: "The inner parts of the regression gate and the run comparison, and some helpers, are not public anymore. The release notes list what to use instead.",
+          },
+          {
+            title: "Kotlin",
+            body: (
+              <>
+                Recompile code that uses <code>actualOutputAs</code> or similar functions.{" "}
+                <code>KoogResponse</code> is not a data class anymore.
+              </>
+            ),
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "HallucinationEvaluator in the regression gate",
+            body: "The gate failed builds in which the score got better, and could pass builds in which it got worse.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.36.0",
     date: "December 2026",
     lead: "Fewer false alarms with several evaluators, better detection of answers that are wrong only some of the time, and failure messages that show the example. Write your baselines again to get the better detection.",

@@ -26,13 +26,15 @@
     "docusaurus-plugin-llms": {
       "minimatch": ">=11.0.8"
     },
-    "parse5": ">=8.1.1"
+    "parse5": ">=8.1.1",
+    "domutils": "$domutils"
   },
   "dependencies": {
     "@docusaurus/core": "3.9.2",
     "@docusaurus/preset-classic": "3.9.2",
     "@mdx-js/react": "^3.0.0",
     "clsx": "^2.0.0",
+    "domutils": "file:./vendor/domutils-compat",
     "prism-react-renderer": "^2.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

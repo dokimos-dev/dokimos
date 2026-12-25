@@ -279,6 +279,24 @@ Beyond `trace()`, the collector exposes the raw observations. Use these to debug
 
 When a tool fails, its call is recorded with the result `{"error": "<message>"}`, and `ToolErrorEvaluator` counts it as failed. This needs Embabel 1.5.3 or later. Before that version, Embabel turns an exception in an `@LlmTool` method or an MCP tool into a normal text result, so the call counts as successful.
 
+If you use an older version, catch the exception in your tool and return it in an `error` field. This works with every version:
+
+```java
+import com.embabel.agent.api.annotation.LlmTool;
+import java.util.Map;
+
+@LlmTool(description = "Get the weather for a city")
+public Map<String, Object> getWeather(String city) {
+    try {
+        return Map.of("weather", weatherService.forecast(city));
+    } catch (RuntimeException e) {
+        return Map.of("error", String.valueOf(e.getMessage()));
+    }
+}
+```
+
+You cannot change an MCP tool like this. To find its failures, update Embabel.
+
 A tool that asks the agent to plan again or to stop did not fail. A tool that waits for a person is left out of the score. A call to a tool that does not exist, or that runs into the timeout of parallel tools, is not in the trace, because Embabel sends no event for it in time.
 
 ## Cost, tokens, and latency

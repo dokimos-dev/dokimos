@@ -8,7 +8,7 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 const RELEASES: Release[] = [
   {
     version: "1.0.0",
-    date: "January 2027",
+    date: "December 2026",
     lead: "The first stable release. The code is the same as in 0.37.3, so you only need the new version number.",
     groups: [
       {

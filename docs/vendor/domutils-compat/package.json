@@ -1,0 +1,11 @@
+{
+  "name": "domutils-compat",
+  "version": "4.1.2",
+  "private": true,
+  "description": "domutils 4 plus the functions that domutils 3 re-exported from domhandler",
+  "main": "index.js",
+  "dependencies": {
+    "domhandler": "^5.0.3",
+    "domutils-4": "npm:domutils@^4.1.2"
+  }
+}

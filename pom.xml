@@ -70,8 +70,9 @@
         <ktlint.version>1.5.0</ktlint.version>
         <!-- A property so CI can test Spring AI 2.x with the Spring Boot 4 dependencies it needs. -->
         <spring-boot.version>3.5.16</spring-boot.version>
-        <!-- Matches the reactor-core managed by Spring Boot 3.5.16 (reactor-bom 2024.0.18). -->
-        <reactor.version>3.7.19</reactor.version>
+        <!-- Newer than the 3.7.19 of Spring Boot 3.5.16, because 3.7.x gets no fix for GHSA-p9xf-3946-vr35 and
+             GHSA-5jp2-w3vg-5w3x. Users bring their own version. -->
+        <reactor.version>3.8.10</reactor.version>
         <embabel.version>0.4.0</embabel.version>
         <google-adk.version>2.0.0</google-adk.version>
         <google-adk-kotlin.version>2.0.0</google-adk-kotlin.version>

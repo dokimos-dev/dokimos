@@ -57,6 +57,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -963,6 +965,7 @@ public final class AdkSupport {
             List<FunctionResponse> responses = cleanEvents.get(i).functionResponses();
             usedResponse[i] = new boolean[responses != null ? responses.size() : 0];
         }
+        Map<String, List<Integer>> eventsById = eventsById(cleanEvents);
 
         List<ToolCall> result = new ArrayList<>();
         for (int i = 0; i < cleanEvents.size(); i++) {
@@ -986,8 +989,18 @@ public final class AdkSupport {
                 // 1. Match by non-empty call ID across subsequent events (handles parallel branches).
                 // The last response wins, unless another call uses the same ID.
                 if (!callId.isBlank()) {
-                    boolean sharedId = false;
-                    for (int j = i; j < cleanEvents.size() && !(sharedId && matchedResponse != null); j++) {
+                    boolean sharedId = calls.stream()
+                                    .filter(other -> other != null
+                                            && callId.equals(other.id().orElse("")))
+                                    .count()
+                            > 1;
+                    for (int j : eventsById.getOrDefault(callId, List.of())) {
+                        if (j < i) {
+                            continue;
+                        }
+                        if (sharedId && matchedResponse != null) {
+                            break;
+                        }
                         Event next = cleanEvents.get(j);
                         if (j > i && hasCall(next, callId)) {
                             if (sameExecutionStream(event, next)) {
@@ -1485,6 +1498,28 @@ public final class AdkSupport {
             return isWaitingForUser(responseEvent.actions(), callId);
         }
         return callEvent.longRunningToolIds().orElse(Set.of()).contains(callId);
+    }
+
+    /** Maps each call ID to the positions of the events that have a call or a response with it. */
+    private static Map<String, List<Integer>> eventsById(List<Event> events) {
+        Map<String, List<Integer>> positions = new HashMap<>();
+        for (int i = 0; i < events.size(); i++) {
+            Set<String> ids = new HashSet<>();
+            if (events.get(i).functionCalls() != null) {
+                events.get(i).functionCalls().stream()
+                        .filter(Objects::nonNull)
+                        .forEach(call -> ids.add(call.id().orElse("")));
+            }
+            if (events.get(i).functionResponses() != null) {
+                events.get(i).functionResponses().stream()
+                        .filter(Objects::nonNull)
+                        .forEach(response -> ids.add(response.id().orElse("")));
+            }
+            for (String id : ids) {
+                positions.computeIfAbsent(id, key -> new ArrayList<>()).add(i);
+            }
+        }
+        return positions;
     }
 
     private static boolean hasCall(Event event, String callId) {

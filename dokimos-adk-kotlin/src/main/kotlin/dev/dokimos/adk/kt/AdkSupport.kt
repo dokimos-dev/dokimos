@@ -724,6 +724,7 @@ object AdkSupport {
         val usedResponse = Array(cleanEvents.size) { idx ->
             BooleanArray(cleanEvents[idx].functionResponses().size)
         }
+        val eventsById = eventsById(cleanEvents)
         val result = ArrayList<ToolCall>()
 
         for (i in cleanEvents.indices) {
@@ -740,8 +741,9 @@ object AdkSupport {
                 // 1. Match by non-empty call ID across subsequent events (handles parallel branches).
                 // The last response wins, unless another call uses the same ID.
                 if (!fcId.isNullOrBlank()) {
-                    var sharedId = false
-                    for (j in i until cleanEvents.size) {
+                    var sharedId = calls.count { it.id == fcId } > 1
+                    for (j in eventsById[fcId].orEmpty()) {
+                        if (j < i) continue
                         if (sharedId && matched != null) break
                         val next = cleanEvents[j]
                         if (j > i && next.functionCalls().any { it.id == fcId }) {
@@ -1636,6 +1638,16 @@ object AdkSupport {
     @OptIn(ExperimentalAuthApi::class)
     internal fun isWaitingForUser(actions: EventActions, callId: String?): Boolean =
         callId != null && (callId in actions.requestedToolConfirmations || callId in actions.requestedAuthConfigs)
+
+    /** Maps each call ID to the positions of the events that have a call or a response with it. */
+    private fun eventsById(events: List<Event>): Map<String, List<Int>> {
+        val positions = HashMap<String, MutableList<Int>>()
+        events.forEachIndexed { i, event ->
+            val ids = event.functionCalls().map { it.id } + event.functionResponses().map { it.id }
+            ids.filterNotNull().distinct().forEach { positions.getOrPut(it) { ArrayList() }.add(i) }
+        }
+        return positions
+    }
 
     private fun isPending(callId: String?, callEvent: Event, responseEvent: Event?): Boolean =
         if (responseEvent != null) {

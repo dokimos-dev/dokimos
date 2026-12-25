@@ -273,6 +273,23 @@ class AdkToolFailureTest {
     }
 
     @Test
+    void callsOfOneEventCanUseTheSameCallId() {
+        Event calls = event("main", call("c1", "search")).toBuilder()
+                .content(Content.builder()
+                        .role("model")
+                        .parts(List.of(call("c1", "search"), call("c1", "search")))
+                        .build())
+                .build();
+
+        List<ToolCall> toolCalls = AdkSupport.toToolCalls(List.of(
+                calls,
+                event("main", response("c1", "search", Map.of("status", "error"))),
+                event("main", response("c1", "search", Map.of("status", "ok")))));
+
+        assertThat(toolCalls).extracting(call -> call.metadata().get("error")).containsExactly(true, false);
+    }
+
+    @Test
     void aToolThatRunsTwiceForOneCallIsOneCall() {
         AdkTraceCollector collector = new AdkTraceCollector();
         BaseTool tool = FunctionTool.create(Tools.class, "statusOk");

@@ -738,8 +738,9 @@ public final class SpringAiSupport {
         }
         List<ToolResult> results = toolResults(toolResponses);
         List<ToolCall> toolCalls = new ArrayList<>();
-        for (AssistantMessage.ToolCall call : message.getToolCalls()) {
-            ToolResult result = takeResult(call, message.getToolCalls(), results);
+        for (int i = 0; i < message.getToolCalls().size(); i++) {
+            AssistantMessage.ToolCall call = message.getToolCalls().get(i);
+            ToolResult result = findResult(message.getToolCalls(), i, results);
             ToolCall.Builder toolCall =
                     ToolCall.builder().name(call.name()).arguments(parseArguments(call.arguments()));
             if (result != null) {
@@ -803,27 +804,34 @@ public final class SpringAiSupport {
     }
 
     /**
-     * Finds the result of a call by its id. Some providers send no ids or the same id twice. Then the first
-     * result with the same id and tool name belongs to the call, and it is removed for the next call.
+     * Finds the result of the call at {@code index} by its id. Some providers send no ids or the same id twice.
+     * Then the tool name must match too, and the last results belong to the calls, in the same order.
      */
-    private static ToolResult takeResult(
-            AssistantMessage.ToolCall call, List<AssistantMessage.ToolCall> calls, List<ToolResult> results) {
+    private static ToolResult findResult(List<AssistantMessage.ToolCall> calls, int index, List<ToolResult> results) {
+        AssistantMessage.ToolCall call = calls.get(index);
         String id = idOf(call.id());
+        List<ToolResult> sameId =
+                results.stream().filter(result -> result.id().equals(id)).toList();
         long callsWithId =
                 calls.stream().filter(other -> idOf(other.id()).equals(id)).count();
-        ToolResult found = null;
-        for (ToolResult result : results) {
-            if (!result.id().equals(id)) {
-                continue;
-            }
-            if (!id.isEmpty() && callsWithId == 1) {
-                found = result;
-            } else if (result.name() == null || result.name().equals(call.name())) {
-                results.remove(result);
-                return result;
-            }
+        if (!id.isEmpty() && callsWithId == 1) {
+            return sameId.isEmpty() ? null : sameId.get(sameId.size() - 1);
         }
-        return found;
+        List<ToolResult> candidates = sameId.stream()
+                .filter(result -> result.name() == null
+                        || result.name().isBlank()
+                        || result.name().equals(call.name()))
+                .toList();
+        int before = countSameCalls(calls.subList(0, index), call);
+        int first = Math.max(0, candidates.size() - countSameCalls(calls, call));
+        return first + before < candidates.size() ? candidates.get(first + before) : null;
+    }
+
+    private static int countSameCalls(List<AssistantMessage.ToolCall> calls, AssistantMessage.ToolCall call) {
+        return (int) calls.stream()
+                .filter(other ->
+                        idOf(other.id()).equals(idOf(call.id())) && other.name().equals(call.name()))
+                .count();
     }
 
     private static String idOf(String id) {

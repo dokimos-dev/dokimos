@@ -121,7 +121,8 @@ public class ToolErrorEvaluator extends BaseEvaluator {
      */
     private String errorReason(ToolCall call) {
         Object mark = call.metadata().get("error");
-        if (ToolErrors.isErrorValue(mark)) {
+        // A number can be a measured value, such as an error rate
+        if (!(mark instanceof Number) && ToolErrors.isErrorValue(mark)) {
             return Boolean.TRUE.equals(mark) ? "The call was marked as failed." : "The call failed: " + mark;
         }
         String result = call.result();

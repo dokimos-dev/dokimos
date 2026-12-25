@@ -268,6 +268,21 @@ class AdkToolFailureTest {
     }
 
     @Test
+    fun `calls of one event can use the same call ID`() {
+        val calls = Content(role = Role.MODEL, parts = listOf(call("c1", "search"), call("c1", "search")))
+
+        val toolCalls = AdkSupport.toToolCalls(
+            listOf(
+                Event(author = "agent", content = calls),
+                Event(author = "agent", content = response("c1", "search", mapOf("status" to "error"))),
+                Event(author = "agent", content = response("c1", "search", mapOf("status" to "ok"))),
+            ),
+        )
+
+        assertThat(toolCalls.map { it.metadata()["error"] }).containsExactly(true, false)
+    }
+
+    @Test
     fun `a tool that runs twice for one call is one call`() = runBlocking<Unit> {
         val collector = AdkTraceCollector()
         val tool = tool("search") { }

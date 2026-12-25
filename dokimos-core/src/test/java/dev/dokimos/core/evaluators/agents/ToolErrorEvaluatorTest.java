@@ -280,7 +280,7 @@ class ToolErrorEvaluatorTest {
     }
 
     @Test
-    @DisplayName("an error in the metadata can have any type")
+    @DisplayName("an error in the metadata can have any type except a number")
     void errorMetadataOfAnyType() {
         var exception = ToolCall.builder()
                 .name("a")
@@ -297,7 +297,9 @@ class ToolErrorEvaluatorTest {
                 .result("x")
                 .metadata("error", List.of())
                 .build();
-        assertThat(score(exception, details, none, withResult("d", "x"))).isEqualTo(0.5);
+        var rate =
+                ToolCall.builder().name("d").result("x").metadata("error", 0.02).build();
+        assertThat(score(exception, details, none, rate)).isEqualTo(0.5);
     }
 
     @Test

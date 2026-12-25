@@ -370,7 +370,7 @@ A call that waits for an approval, a sign-in or a later answer has `pending` set
 
 ADK does not report every failure:
 
-- If a tool throws and no callback handles the exception, `toAgentTrace(agent, input)` throws it too. `AdkTraceCollector` still has the failed call and the results of parallel calls. It also keeps the failure when a callback replaces the exception with a result. In ADK for Java, a `FunctionTool` turns an exception that its method throws directly into an error response.
+- If a tool throws and no callback handles the exception, `toAgentTrace(agent, input)` throws it too. `AdkTraceCollector` still has the failed call and the results of parallel calls. A trace built from the session events can show a call of a long-running or approved tool as waiting, because the events do not contain the exception. It also keeps the failure when a callback replaces the exception with a result. In ADK for Java, a `FunctionTool` turns an exception that its method throws directly into an error response.
 - If an agent inside an `AgentTool` or a `SINGLE_TURN` sub-agent fails, ADK can return the error message as a normal result. Add an `errorDetector` to `ToolErrorEvaluator` to find such messages.
 - A tool that is a node of a workflow is not a tool call in the events. Only the `AdkTraceCollector` for Java records it.
 - In a live run, a streaming tool first answers that it is running. A later error of the stream is not in the trace.

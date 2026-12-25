@@ -104,6 +104,20 @@ class SpringAiAgentTraceTest {
     }
 
     @Test
+    @DisplayName("without ids, the last results belong to the message if there are results of earlier turns")
+    void missingIdsWithEarlierResults() {
+        AssistantMessage message = message("done", List.of(call("", "a", "{}"), call("", "a", "{}")));
+        ToolResponseMessage earlier = responses(new ToolResponseMessage.ToolResponse("", "a", "old"));
+        ToolResponseMessage results = responses(
+                new ToolResponseMessage.ToolResponse("", "a", "a1"),
+                new ToolResponseMessage.ToolResponse("", "a", "a2"));
+
+        assertThat(SpringAiSupport.toToolCalls(message, List.of(earlier, results)))
+                .extracting(ToolCall::result)
+                .containsExactly("a1", "a2");
+    }
+
+    @Test
     @DisplayName("a response that says the tool failed marks the call, and a result without text is described")
     void readsToolResultParts() throws Exception {
         assumeTrue(isSpringAi21(), "Tool results have parts since Spring AI 2.1");

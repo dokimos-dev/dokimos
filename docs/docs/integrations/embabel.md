@@ -279,7 +279,7 @@ Beyond `trace()`, the collector exposes the raw observations. Use these to debug
 
 When a tool fails, its call is recorded with the result `{"error": "<message>"}`, and `ToolErrorEvaluator` counts it as failed. This needs Embabel 1.5.3 or later. Before that version, Embabel turns an exception in an `@LlmTool` method or an MCP tool into a normal text result, so the call counts as successful.
 
-A tool that asks the agent to plan again or to stop did not fail. A tool that waits for a person is left out of the score. A call to a tool that does not exist is not in the trace, because Embabel sends no event for it.
+A tool that asks the agent to plan again or to stop did not fail. A tool that waits for a person is left out of the score. A call to a tool that does not exist, or that runs into the timeout of parallel tools, is not in the trace, because Embabel sends no event for it in time.
 
 ## Cost, tokens, and latency
 

@@ -88,7 +88,7 @@ object AdkSupport {
     private const val DEFAULT_APP_NAME: String = "dokimos_eval"
     private val DEFAULT_ASYNC_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val MAPPER = ObjectMapper()
-    private val ERROR_KEYS = setOf("error", "errorMessage", "error_message")
+    private val ERROR_KEYS = setOf("error", "errorMessage", "error_message", "isError", "is_error")
     private val CONTEXT_MAP_KEYS = listOf(
         "response",
         "context",
@@ -1572,6 +1572,12 @@ object AdkSupport {
 
     internal fun isErrorMap(map: Map<String, Any?>?): Boolean {
         if (map.isNullOrEmpty()) return false
+        // ADK puts the return value of a @Tool function under this single key.
+        val wrapped = if (map.size == 1) map[BaseTool.RESULT_KEY] as? Map<*, *> else null
+        return hasErrorEntry(wrapped ?: map)
+    }
+
+    private fun hasErrorEntry(map: Map<*, *>): Boolean {
         for (key in ERROR_KEYS) {
             val v = map[key]
             if (v != null && v != false && v.toString().isNotBlank()) {

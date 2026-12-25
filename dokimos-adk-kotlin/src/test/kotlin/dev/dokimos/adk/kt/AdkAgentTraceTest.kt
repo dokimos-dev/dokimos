@@ -2,7 +2,10 @@ package dev.dokimos.adk.kt
 
 import com.google.adk.kt.agents.Instruction
 import com.google.adk.kt.agents.LlmAgent
+import com.google.adk.kt.annotations.AdkJavaInteropApi
+import com.google.adk.kt.annotations.Tool
 import com.google.adk.kt.events.Event
+import com.google.adk.kt.interop.ReflectiveTools
 import com.google.adk.kt.models.LlmRequest
 import com.google.adk.kt.models.LlmResponse
 import com.google.adk.kt.models.Model
@@ -480,5 +483,64 @@ class AdkAgentTraceTest {
         assertThat(AdkSupport.isErrorMap(mapOf("error_message" to "No data"))).isTrue()
         assertThat(AdkSupport.isErrorMap(mapOf("status" to "failed", "paymentId" to "42"))).isFalse()
         assertThat(AdkSupport.isErrorMap(mapOf("error" to false, "data" to 1))).isFalse()
+    }
+
+    @Test
+    fun `an MCP result with isError marks a tool call as failed`() {
+        assertThat(AdkSupport.isErrorMap(mapOf("content" to listOf("No data"), "isError" to true))).isTrue()
+        assertThat(AdkSupport.isErrorMap(mapOf("content" to listOf("21C"), "isError" to false))).isFalse()
+    }
+
+    @Test
+    fun `looks inside the result of a @Tool function only when it is the only entry`() {
+        assertThat(AdkSupport.isErrorMap(mapOf("result" to mapOf("status" to "error")))).isTrue()
+        assertThat(AdkSupport.isErrorMap(mapOf("result" to mapOf("status" to "error"), "id" to 1))).isFalse()
+        assertThat(AdkSupport.isErrorMap(mapOf("result" to mapOf("error" to null, "t" to 21)))).isFalse()
+        assertThat(AdkSupport.isErrorMap(mapOf("result" to "error"))).isFalse()
+        assertThat(AdkSupport.isErrorMap(mapOf("result" to null))).isFalse()
+    }
+
+    @Test
+    fun `ToolErrorEvaluator finds errors that @Tool functions return`() {
+        assertThat(toolErrorScore("statusError")).isEqualTo(0.0)
+        assertThat(toolErrorScore("errorMessage")).isEqualTo(0.0)
+        assertThat(toolErrorScore("success")).isEqualTo(1.0)
+    }
+
+    @OptIn(AdkJavaInteropApi::class)
+    private fun toolErrorScore(toolName: String): Double {
+        var turn = 0
+        val scriptedModel = object : Model {
+            override val name: String = "scripted"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> {
+                val part = if (turn++ == 0) {
+                    Part(functionCall = FunctionCall(id = "c1", name = toolName, args = emptyMap()))
+                } else {
+                    Part(text = "Done.")
+                }
+                return flowOf(LlmResponse(content = Content(role = Role.MODEL, parts = listOf(part))))
+            }
+        }
+        val agent = LlmAgent(
+            name = "agent",
+            model = scriptedModel,
+            instruction = Instruction("Call the tool."),
+            tools = listOf(ReflectiveTools.fromMethod(AnnotatedTools(), toolName)),
+        )
+        val trace = agent.toAgentTrace("Go")
+        assertThat(trace.toolCalls()).hasSize(1)
+        val testCase = EvalTestCase.builder().input("Go").actualOutputs(trace.toOutputMap()).build()
+        return ToolErrorEvaluator.builder().build().evaluate(testCase).score()
+    }
+
+    class AnnotatedTools {
+        @Tool(description = "Test tool")
+        fun statusError(): Map<String, Any> = mapOf("status" to "error", "message" to "No data")
+
+        @Tool(description = "Test tool")
+        fun errorMessage(): Map<String, Any> = mapOf("error" to "No data")
+
+        @Tool(description = "Test tool")
+        fun success(): Map<String, Any> = mapOf("status" to "success", "temperature" to 21)
     }
 }

@@ -22,6 +22,8 @@ import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Maybe;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -164,7 +166,7 @@ public final class AdkTraceCollector extends BasePlugin {
             }
             if (event.functionCalls() != null) {
                 event.functionCalls().forEach(call -> {
-                    if (call != null && call.name().isPresent()) {
+                    if (call != null && call.name().isPresent() && !AdkSupport.isRequestToUser(call)) {
                         String name = call.name().get();
                         if (!name.isBlank()) {
                             observedToolNames.add(name);
@@ -205,11 +207,17 @@ public final class AdkTraceCollector extends BasePlugin {
         if (tool != null && tool.name() != null && !tool.name().isBlank()) {
             ToolCall.Builder builder =
                     ToolCall.builder().name(tool.name()).arguments(toolArgs != null ? toolArgs : Map.of());
-            String serializedResult = serializeResultMap(result);
+            // ADK sends no response for a long-running tool until it has a result
+            boolean deferred = tool.longRunning() && (result == null || result.isEmpty());
+            String serializedResult = deferred ? null : serializeResultMap(result);
             if (serializedResult != null) {
                 builder.result(serializedResult);
             }
-            builder.metadata("error", AdkSupport.isErrorMap(result));
+            if (deferred || isWaitingForUser(toolContext)) {
+                builder.metadata("pending", true);
+            } else {
+                builder.metadata("error", AdkSupport.isErrorMap(result));
+            }
             if (toolContext != null
                     && toolContext.functionCallId().isPresent()
                     && !toolContext.functionCallId().get().isBlank()) {
@@ -278,7 +286,8 @@ public final class AdkTraceCollector extends BasePlugin {
      * Extracts matched {@code FunctionCall}/{@code FunctionResponse} pairs from captured
      * {@link Event}s when present, backfilling any missing results or error metadata from
      * {@link #afterToolCallback} / {@link #onToolErrorCallback}, and falling back to callback
-     * tool calls when no tool-call events were emitted.
+     * tool calls when no tool-call events were emitted. A call whose tool threw stays failed when
+     * another callback replaced the exception with a result.
      *
      * @return an immutable list of captured tool calls
      */
@@ -471,59 +480,96 @@ public final class AdkTraceCollector extends BasePlugin {
     }
 
     private static List<ToolCall> mergeCallbackResults(List<ToolCall> fromEvents, List<ToolCall> fromCallbacks) {
-        if (fromEvents.isEmpty()) {
-            return List.copyOf(fromCallbacks);
-        }
-        if (fromCallbacks.isEmpty()) {
-            return fromEvents;
-        }
-        List<ToolCall> callbacks = new ArrayList<>(fromCallbacks);
-        boolean[] usedCallback = new boolean[callbacks.size()];
+        List<ToolCall> callbacks = joinCallbacks(fromCallbacks);
         List<ToolCall> merged = new ArrayList<>(fromEvents.size());
         for (ToolCall eventCall : fromEvents) {
-            ToolCall matchedCb = null;
-            Object callId = eventCall.metadata().get("id");
-            if (callId instanceof String idStr && !idStr.isBlank()) {
-                for (int i = 0; i < callbacks.size(); i++) {
-                    if (!usedCallback[i]
-                            && idStr.equals(callbacks.get(i).metadata().get("id"))) {
-                        matchedCb = callbacks.get(i);
-                        usedCallback[i] = true;
-                        break;
-                    }
-                }
-            }
-            if (matchedCb == null) {
-                for (int i = 0; i < callbacks.size(); i++) {
-                    if (!usedCallback[i]
-                            && eventCall.name().equals(callbacks.get(i).name())) {
-                        matchedCb = callbacks.get(i);
-                        usedCallback[i] = true;
-                        break;
-                    }
-                }
-            }
-            if (eventCall.result() != null) {
-                merged.add(eventCall);
-            } else if (matchedCb != null) {
-                Map<String, Object> combinedMeta = new LinkedHashMap<>(eventCall.metadata());
-                combinedMeta.putAll(matchedCb.metadata());
-                merged.add(ToolCall.builder()
-                        .name(eventCall.name())
-                        .arguments(eventCall.arguments())
-                        .result(matchedCb.result())
-                        .metadata(combinedMeta)
-                        .build());
-            } else {
-                merged.add(eventCall);
-            }
+            ToolCall callback = takeCallback(callbacks, eventCall);
+            merged.add(callback != null ? mergeCallback(eventCall, callback) : eventCall);
         }
-        for (int i = 0; i < callbacks.size(); i++) {
-            if (!usedCallback[i]) {
-                merged.add(callbacks.get(i));
+        Set<Object> eventIds = new HashSet<>();
+        fromEvents.forEach(call -> eventIds.add(call.metadata().get("id")));
+        for (ToolCall callback : callbacks) {
+            Object id = callback.metadata().get("id");
+            if (id == null || !eventIds.contains(id)) {
+                merged.add(callback);
             }
         }
         return List.copyOf(merged);
+    }
+
+    /**
+     * Joins the callbacks of one call. ADK reports a call twice when another callback replaces an
+     * exception with a result, and when the tool runs again after an approval.
+     */
+    private static List<ToolCall> joinCallbacks(List<ToolCall> callbacks) {
+        List<ToolCall> joined = new ArrayList<>();
+        Map<Object, ToolCall> lastById = new HashMap<>();
+        Map<Object, Integer> indexById = new HashMap<>();
+        for (ToolCall callback : callbacks) {
+            Object id = callback.metadata().get("id");
+            ToolCall last = id != null ? lastById.put(id, callback) : null;
+            if (last != null
+                    && last.name().equals(callback.name())
+                    && (isPending(last) || (hasThrown(last) && !hasThrown(callback)))) {
+                int index = indexById.get(id);
+                joined.set(index, keepFailure(callback, joined.get(index)));
+            } else {
+                if (id != null) {
+                    indexById.put(id, joined.size());
+                }
+                joined.add(callback);
+            }
+        }
+        return joined;
+    }
+
+    private static ToolCall takeCallback(List<ToolCall> callbacks, ToolCall eventCall) {
+        Object id = eventCall.metadata().get("id");
+        for (ToolCall callback : callbacks) {
+            Object callbackId = callback.metadata().get("id");
+            if (eventCall.name().equals(callback.name())
+                    && (id == null || callbackId == null || id.equals(callbackId))) {
+                callbacks.remove(callback);
+                return callback;
+            }
+        }
+        return null;
+    }
+
+    private static ToolCall mergeCallback(ToolCall eventCall, ToolCall callback) {
+        if (eventCall.result() != null && (!isPending(eventCall) || isPending(callback))) {
+            return keepFailure(eventCall, callback);
+        }
+        Map<String, Object> metadata = new LinkedHashMap<>(eventCall.metadata());
+        metadata.remove("pending");
+        metadata.putAll(callback.metadata());
+        return new ToolCall(eventCall.name(), eventCall.arguments(), callback.result(), metadata);
+    }
+
+    /** Returns {@code call}, marked as failed if the tool threw according to {@code callback}. */
+    private static ToolCall keepFailure(ToolCall call, ToolCall callback) {
+        if (!hasThrown(callback) || isPending(call)) {
+            return call;
+        }
+        Map<String, Object> metadata = new LinkedHashMap<>(call.metadata());
+        metadata.put("error", true);
+        metadata.putIfAbsent("exceptionType", callback.metadata().get("exceptionType"));
+        return new ToolCall(call.name(), call.arguments(), call.result(), metadata);
+    }
+
+    private static boolean hasThrown(ToolCall callback) {
+        return callback.metadata().containsKey("exceptionType");
+    }
+
+    private static boolean isPending(ToolCall call) {
+        return call.metadata().containsKey("pending");
+    }
+
+    private static boolean isWaitingForUser(ToolContext toolContext) {
+        return toolContext != null
+                && toolContext.functionCallId().isPresent()
+                && AdkSupport.isWaitingForUser(
+                        toolContext.eventActions(), toolContext.functionCallId().get());
     }
 
     private boolean hasMatchingTrailingUserEvent(String invocationId) {

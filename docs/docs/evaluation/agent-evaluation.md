@@ -248,7 +248,7 @@ Looks at each tool call and scores the fraction that succeeded. Deterministic, n
 - Its result is a JSON object with a top-level `error` field, or with `"isError": true`, as MCP tools report it. An empty value, such as `""`, `[]`, `0` or `false`, does not count. Turn this off with `detectJsonErrorField(false)`, for example if `error` is a measured value in your data.
 - It matches a predicate that you supply.
 
-A call that waits for an approval or a later answer has `pending` set to `true` in its metadata. It is left out of the score. Only the Google ADK integrations set this.
+A call that waits for an approval or a later answer has `pending` set to `true` in its metadata. It is left out of the score. The integrations for Google ADK and Embabel set this.
 
 Not every framework says whether a tool failed. The page of your integration says what it cannot detect. If a failure is missing, or if you create a `ToolCall` yourself, add `.metadata("error", true)` or use a predicate.
 

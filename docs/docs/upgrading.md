@@ -10,6 +10,19 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.1.1
+
+Scores that use tool calls can change in both directions, because more calls are recorded correctly:
+
+- **Embabel**: scores can go up. Before, the result of a tool was never read, and every call counted as failed. Use Embabel 1.5.3 or later. Older versions report most failures as a normal result, so these calls now count as successful.
+- **Google ADK**: `ToolErrorEvaluator` finds more failures, so its score can go down. A call that waits for an approval no longer counts as failed. The calls that ADK adds to ask for an approval are no longer in the trace.
+- **Koog**: a failed MCP tool, and an agent that fails as a tool, now count as failed. A tool that returns `null` no longer does.
+- **Spring AI Alibaba 2.1**: calls that the framework marks as failed now count as failed.
+- **Spring AI**: if your model provider sends no ids for tool calls, each call now gets its own result. Before, all of them got the last one.
+- **All integrations**: a result with an empty `error` field no longer counts as failed. A result with `"isError": true` now does.
+
+If a change is expected, [write your baseline again](./evaluation/regression-gate#re-baseline-an-intended-change).
+
 ## From 1.1.0
 
 `ToolErrorEvaluator` now finds failed tool calls that it missed with LangChain4j, Koog and Google ADK, so its score can go down. With Koog, the scores of other agent evaluators can change too, because failed calls are now part of the trace. If these failures are expected, [write your baseline again](./evaluation/regression-gate#re-baseline-an-intended-change).

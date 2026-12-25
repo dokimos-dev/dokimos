@@ -6,6 +6,7 @@ import dev.dokimos.core.internal.Json;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Represents a single tool invocation made by an AI agent.
@@ -60,8 +61,12 @@ public record ToolCall(String name, Map<String, Object> arguments, String result
         } else {
             result = Json.writeCompact(rawResult);
         }
-        Map<String, Object> metadata =
-                map.containsKey("metadata") ? (Map<String, Object>) map.get("metadata") : Map.of();
+        Map<String, Object> metadata = new HashMap<>();
+        if (map.get("metadata") instanceof Map<?, ?> entries) {
+            metadata.putAll((Map<String, Object>) entries);
+            // A dataset may contain {"error": null}, but metadata cannot hold null
+            metadata.values().removeIf(Objects::isNull);
+        }
         return new ToolCall(name, arguments, result, metadata);
     }
 

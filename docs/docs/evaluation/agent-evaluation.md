@@ -241,7 +241,7 @@ val trajectory = toolTrajectory {
 
 ### ToolErrorEvaluator
 
-Looks at each tool call's result and scores the fraction that succeeded. Deterministic, no LLM. A call counts as failed when its result is null or blank, when it is a JSON object with a top-level `error` field, or when it matches a custom predicate you supply.
+Looks at each tool call and scores the fraction that succeeded. Deterministic, no LLM. A call counts as failed when its metadata has `error` set to `true` or to a message, when its result is null or blank, when the result is a JSON object with a top-level `error` field that is not `null` or `false`, or when it matches a custom predicate you supply. The integrations for LangChain4j, Koog, Embabel and Google ADK set the metadata when the framework reports a failure, and so does `SpringAiTraceCollector`. Spring AI messages and OpenAI responses do not say whether a tool failed. If you build the trace from those, or create a `ToolCall` yourself, add `.metadata("error", true)` or use a custom predicate.
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">

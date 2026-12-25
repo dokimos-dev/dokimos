@@ -184,4 +184,71 @@ class ToolErrorEvaluatorTest {
                 .isInstanceOf(EvaluationException.class)
                 .hasMessageContaining("toolCalls");
     }
+
+    @Test
+    @DisplayName("a call that is marked as failed in its metadata counts as error")
+    void errorMetadata() {
+        var throwing = ToolCall.builder()
+                .name("a")
+                .result("connection refused")
+                .metadata("error", true)
+                .build();
+        var withMessage =
+                ToolCall.builder().name("b").metadata("error", "timed out").build();
+        var fine = ToolCall.builder()
+                .name("c")
+                .result("done")
+                .metadata("error", false)
+                .build();
+
+        var result = ToolErrorEvaluator.builder()
+                .treatBlankAsError(false)
+                .detectJsonErrorField(false)
+                .build()
+                .evaluate(of(List.of(throwing, withMessage, fine, withResult("d", "done"))));
+
+        assertThat(result.score()).isEqualTo(0.5);
+        @SuppressWarnings("unchecked")
+        var perCall = (List<Map<String, Object>>) result.metadata().get("results");
+        assertThat(perCall.stream().map(r -> r.get("reason")).toList())
+                .isEqualTo(List.of("The call was marked as failed.", "The call failed: timed out", "", ""));
+    }
+
+    @Test
+    @DisplayName("the mark also works for tool calls read from a dataset")
+    void errorMetadataFromMaps() {
+        var testCase = EvalTestCase.builder()
+                .actualOutput(
+                        "toolCalls", List.of(Map.of("name", "a", "result", "boom", "metadata", Map.of("error", true))))
+                .build();
+
+        assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
+                .isEqualTo(0.0);
+    }
+
+    @Test
+    @DisplayName("the text false in the metadata is not an error")
+    void errorMetadataFalseAsText() {
+        var call = ToolCall.builder()
+                .name("a")
+                .result("done")
+                .metadata("error", "false")
+                .build();
+
+        assertThat(ToolErrorEvaluator.builder()
+                        .build()
+                        .evaluate(of(List.of(call)))
+                        .score())
+                .isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("a JSON error field set to false is not treated as an error")
+    void jsonErrorFieldFalse() {
+        var result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(of(
+                        List.of(withResult("a", "{\"error\":false,\"data\":1}"), withResult("b", "{\"error\":true}"))));
+        assertThat(result.score()).isEqualTo(0.5);
+    }
 }

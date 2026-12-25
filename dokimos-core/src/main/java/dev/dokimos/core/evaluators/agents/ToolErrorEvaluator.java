@@ -2,6 +2,7 @@ package dev.dokimos.core.evaluators.agents;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import dev.dokimos.core.BaseEvaluator;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
@@ -14,14 +15,16 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Detects tool execution failures by inspecting {@link ToolCall#result()}.
+ * Detects tool execution failures by inspecting {@link ToolCall#result()} and {@link ToolCall#metadata()}.
  * <p>
  * This is a deterministic, glass-box evaluator (no LLM). A tool call is considered
  * failed when any of the configured detectors fire:
  * <ul>
+ *   <li>the metadata has the key {@code "error"} with the value {@code true} or an error message. The
+ *       integrations set it when the framework reports that a tool failed;</li>
  *   <li>the result is {@code null} or blank (when {@code treatBlankAsError}, the default);</li>
- *   <li>the result is a JSON object with a non-null top-level {@code "error"} field
- *       (when {@code detectJsonErrorField}, the default);</li>
+ *   <li>the result is a JSON object with a top-level {@code "error"} field that is not {@code null} or
+ *       {@code false} (when {@code detectJsonErrorField}, the default);</li>
  *   <li>a custom {@link Predicate} supplied via {@link Builder#errorDetector(Predicate)} matches.</li>
  * </ul>
  * The score is the fraction of tool calls that did not fail. An empty tool-call list
@@ -74,7 +77,7 @@ public class ToolErrorEvaluator extends BaseEvaluator {
         List<Map<String, Object>> perCall = new ArrayList<>();
         int succeeded = 0;
         for (ToolCall call : toolCalls) {
-            String reason = errorReason(call.result());
+            String reason = errorReason(call);
             boolean errored = reason != null;
             if (!errored) succeeded++;
             perCall.add(Map.of("toolName", call.name(), "errored", errored, "reason", errored ? reason : ""));
@@ -92,9 +95,17 @@ public class ToolErrorEvaluator extends BaseEvaluator {
     }
 
     /**
-     * Returns a human-readable reason if the result indicates an error, or null if it succeeded.
+     * Returns a human-readable reason if the call indicates an error, or null if it succeeded.
      */
-    private String errorReason(String result) {
+    private String errorReason(ToolCall call) {
+        Object mark = call.metadata().get("error");
+        if (Boolean.TRUE.equals(mark)) {
+            return "The call was marked as failed.";
+        }
+        if (mark instanceof String message && !message.isBlank() && !message.equalsIgnoreCase("false")) {
+            return "The call failed: " + message;
+        }
+        String result = call.result();
         if (result == null || result.isBlank()) {
             return treatBlankAsError ? "Result was null or blank." : null;
         }
@@ -104,7 +115,7 @@ public class ToolErrorEvaluator extends BaseEvaluator {
         if (detectJsonErrorField) {
             try {
                 JsonNode node = OBJECT_MAPPER.readTree(result);
-                if (node.isObject() && node.hasNonNull("error")) {
+                if (node.isObject() && node.hasNonNull("error") && !BooleanNode.FALSE.equals(node.get("error"))) {
                     return "Result contains a top-level 'error' field: " + node.get("error");
                 }
             } catch (Exception ignored) {

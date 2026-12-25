@@ -1421,7 +1421,7 @@ public final class AdkSupport {
             return false;
         }
         Object err = map.get("error");
-        if (err != null && !err.toString().isBlank()) {
+        if (err != null && !Boolean.FALSE.equals(err) && !err.toString().isBlank()) {
             return true;
         }
         Object status = map.get("status");

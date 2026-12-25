@@ -734,18 +734,22 @@ public final class LangChain4jSupport {
     }
 
     /**
-     * Converts a single LangChain4j {@link ToolExecution} to a {@link ToolCall}.
+     * Converts a single LangChain4j {@link ToolExecution} to a {@link ToolCall}. If the tool failed, the metadata
+     * has {@code "error": true}.
      *
      * @param execution the tool execution
      * @return the tool call
      */
     public static ToolCall toToolCall(ToolExecution execution) {
         ToolExecutionRequest request = execution.request();
-        return ToolCall.builder()
+        ToolCall.Builder call = ToolCall.builder()
                 .name(request.name())
                 .arguments(parseArguments(request.arguments()))
-                .result(execution.result())
-                .build();
+                .result(execution.result());
+        if (execution.hasFailed()) {
+            call.metadata("error", true);
+        }
+        return call.build();
     }
 
     /**

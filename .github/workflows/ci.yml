@@ -181,6 +181,14 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
+      # The step above calls OpenAI with version 4 of the SDK, the default of dokimos-openai.
+      - name: Run the dokimos-openai integration tests with version 5 of the SDK
+        run: |
+          mvn -B install -DskipTests -Dmaven.javadoc.skip -pl dokimos-openai -am
+          mvn -B verify -pl dokimos-openai -Dgroups=integration -Dopenai-java.version=5.12.1 -Dfailsafe.rerunFailingTestsCount=2
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@v5
         if: success() || failure()

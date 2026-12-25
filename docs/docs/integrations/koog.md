@@ -186,6 +186,30 @@ val ragTask = asTask { example ->
 Both `asTask` and `asTextTask` default the coroutine scope to `GlobalScope`, so the launched coroutine has no parent lifecycle to inherit. To opt into structured concurrency, pass your own scope as the first argument: `asTextTask(scope = myScope) { input -> ... }`.
 :::
 
+## Record tool calls
+
+To check which tools an agent uses, install a `KoogTraceCollector` when you build the agent. After the run, turn the recorded calls into a test case for the [agent evaluators](../evaluation/agent-evaluation). Use a new collector for each run.
+
+```kotlin
+import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.features.eventHandler.feature.EventHandler
+import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator
+import dev.dokimos.koog.KoogTraceCollector
+import dev.dokimos.koog.collectAgentTrace
+import dev.dokimos.koog.runBlocking
+
+val collector = KoogTraceCollector()
+val agent = AIAgent(promptExecutor = executor, llmModel = model, toolRegistry = tools) {
+    install(EventHandler) { collectAgentTrace(collector) }
+}
+
+val question = "Will it rain in Paris?"
+val trace = collector.toAgentTrace(agent.runBlocking(question))
+val result = ToolErrorEvaluator.builder().build().evaluate(trace.toTestCase(question))
+```
+
+`ToolErrorEvaluator` counts a call as failed when the tool throws or rejects its arguments, when the tool does not exist, when an MCP tool reports an error, and when an agent used as a tool fails. Koog sends no event for the finish tool of `subgraphWithTask`, so calls to it are not in the trace.
+
 ## Evaluate a RAG pipeline
 
 :::note Koog 0.x only

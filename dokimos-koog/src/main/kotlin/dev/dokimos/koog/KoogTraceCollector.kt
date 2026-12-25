@@ -25,10 +25,12 @@ import dev.dokimos.core.agents.ToolCall
  * model from `kotlinx.serialization.json` to `ai.koog.serialization` at 0.7.0, so a single published
  * artifact must walk either hierarchy without a compiled dependency on either.
  *
- * The collector is not thread-safe and is meant to be used for a single agent run.
+ * The tools of one run may finish on several threads. The collector is meant to be used for a single
+ * agent run.
  */
 class KoogTraceCollector {
 
+    // Guarded by itself: Koog can run several tools at the same time.
     private val toolCalls = mutableListOf<ToolCall>()
 
     /**
@@ -37,28 +39,30 @@ class KoogTraceCollector {
      * Arguments are converted into the map the evaluators expect, with integers kept as [Long] and
      * other numbers as [Double] so numeric-tolerant matching applies, and top-level null values
      * omitted. The result is converted to a string: a JSON string result is unwrapped to its
-     * content, any other node is rendered as compact JSON, and a null or JSON-null result becomes a
-     * null result.
+     * content, any other node is rendered as compact JSON, a JSON-null result becomes the text
+     * `null`, and an absent result becomes a null result.
+     *
+     * Koog reports some failures as a completed call. The metadata has `"error": true` if the result
+     * says that an MCP tool failed, or that an agent used as a tool failed.
      *
      * @param toolName   the name of the tool that was called
      * @param toolArgs   the arguments the agent passed, as a JSON object node
      * @param toolResult the tool's result as a JSON node, or null if absent
      */
     fun record(toolName: String, toolArgs: Any?, toolResult: Any?) {
-        toolCalls.add(
-            ToolCall.builder()
-                .name(toolName)
-                .arguments(toArgumentMap(toolArgs))
-                .result(resultToString(toolResult))
-                .build(),
-        )
+        val call = ToolCall.builder()
+            .name(toolName)
+            .arguments(toArgumentMap(toolArgs))
+            .result(resultToString(toolResult))
+        if (reportsFailure(toolResult)) call.metadata("error", true)
+        add(call.build())
     }
 
     /** Records a tool call that failed, with the result `{"error": "<message>"}` and the metadata `"error": true`. */
     internal fun recordFailure(toolName: String?, toolArgs: Any?, message: String?) {
         // A model can ask for a tool without a name. That must not stop the agent.
         if (toolName.isNullOrBlank()) return
-        toolCalls.add(
+        add(
             ToolCall.builder()
                 .name(toolName)
                 .arguments(toArgumentMap(toolArgs))
@@ -72,14 +76,25 @@ class KoogTraceCollector {
      * Builds an [AgentTrace] from the tool calls recorded so far.
      *
      * @param finalResponse the agent's final text response, or null if not available
-     * @return an agent trace containing the recorded tool calls in order
+     * @return an agent trace containing the recorded tool calls in the order they finished
      */
     fun toAgentTrace(finalResponse: String? = null): AgentTrace {
-        val builder = AgentTrace.builder().toolCalls(toolCalls.toList())
+        val builder = AgentTrace.builder().toolCalls(synchronized(toolCalls) { toolCalls.toList() })
         if (finalResponse != null) {
             builder.finalResponse(finalResponse)
         }
         return builder.build()
+    }
+
+    private fun add(call: ToolCall) {
+        synchronized(toolCalls) { toolCalls.add(call) }
+    }
+
+    /** Reads `CallToolResult.isError` of an MCP tool and `AgentToolResult.successful` of an agent used as a tool. */
+    private fun reportsFailure(result: Any?): Boolean {
+        val fields = objectEntries(result) ?: return false
+        return jsonToValue(fields["isError"]) == true ||
+            (jsonToValue(fields["successful"]) == false && jsonToValue(fields["errorMessage"]) != null)
     }
 
     private fun toArgumentMap(args: Any?): Map<String, Any> {
@@ -90,7 +105,8 @@ class KoogTraceCollector {
     }
 
     private fun resultToString(result: Any?): String? = when {
-        result == null || isJsonNull(result) -> null
+        result == null -> null
+        isJsonNull(result) -> "null"
         isStringPrimitive(result) -> primitiveContent(result)
         else -> MAPPER.writeValueAsString(jsonToValue(result))
     }

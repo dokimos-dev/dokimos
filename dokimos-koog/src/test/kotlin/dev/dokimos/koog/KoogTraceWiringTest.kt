@@ -1,6 +1,7 @@
 package dev.dokimos.koog
 
 import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.core.tools.ToolException
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.agents.core.tools.annotations.Tool
@@ -71,5 +72,39 @@ class KoogTraceWiringTest {
         assertThat(call.result()).startsWith("{\"error\":\"")
         val result = ToolErrorEvaluator.builder().build().evaluate(trace.toTestCase("Will it rain?", listOf()))
         assertThat(result.score()).isEqualTo(0.0)
+    }
+
+    @Tool
+    @LLMDescription("Returns the humidity for a city")
+    fun getHumidity(city: String): String = throw ToolException.ValidationFailure("Unknown city $city")
+
+    @Test
+    fun `collectAgentTrace records arguments that a tool rejects`() {
+        val collector = KoogTraceCollector()
+        val agent = AIAgent(
+            promptExecutor = getMockExecutor {
+                mockLLMAnswer("I do not know.").asDefaultResponse
+                mockLLMToolCall(::getHumidity, "Atlantis") onRequestEquals "How humid is it?"
+            },
+            llmModel = mockk<LLModel>(relaxed = true),
+            toolRegistry = ToolRegistry { tool(::getHumidity.asTool()) },
+        ) {
+            install(EventHandler) { collectAgentTrace(collector) }
+        }
+
+        val call = collector.toAgentTrace(agent.runBlocking("How humid is it?")).toolCalls().single()
+
+        assertThat(call.name()).isEqualTo("getHumidity")
+        assertThat(call.metadata()).containsEntry("error", true)
+    }
+
+    @Test
+    fun `a failed call without a tool name is skipped`() {
+        val collector = KoogTraceCollector()
+
+        collector.recordFailure(" ", null, "Tool not found")
+        collector.recordFailure(null, null, "Tool not found")
+
+        assertThat(collector.toAgentTrace().toolCalls()).isEmpty()
     }
 }

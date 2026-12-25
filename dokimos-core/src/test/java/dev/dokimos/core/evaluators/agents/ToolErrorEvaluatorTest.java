@@ -225,4 +225,30 @@ class ToolErrorEvaluatorTest {
         assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
                 .isEqualTo(0.0);
     }
+
+    @Test
+    @DisplayName("the text false in the metadata is not an error")
+    void errorMetadataFalseAsText() {
+        var call = ToolCall.builder()
+                .name("a")
+                .result("done")
+                .metadata("error", "false")
+                .build();
+
+        assertThat(ToolErrorEvaluator.builder()
+                        .build()
+                        .evaluate(of(List.of(call)))
+                        .score())
+                .isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("a JSON error field set to false is not treated as an error")
+    void jsonErrorFieldFalse() {
+        var result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(of(
+                        List.of(withResult("a", "{\"error\":false,\"data\":1}"), withResult("b", "{\"error\":true}"))));
+        assertThat(result.score()).isEqualTo(0.5);
+    }
 }

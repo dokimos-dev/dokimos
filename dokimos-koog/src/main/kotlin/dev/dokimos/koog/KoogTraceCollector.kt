@@ -55,7 +55,9 @@ class KoogTraceCollector {
     }
 
     /** Records a tool call that failed, with the result `{"error": "<message>"}` and the metadata `"error": true`. */
-    internal fun recordFailure(toolName: String, toolArgs: Any?, message: String?) {
+    internal fun recordFailure(toolName: String?, toolArgs: Any?, message: String?) {
+        // A model can ask for a tool without a name. That must not stop the agent.
+        if (toolName.isNullOrBlank()) return
         toolCalls.add(
             ToolCall.builder()
                 .name(toolName)
@@ -174,7 +176,7 @@ fun ai.koog.agents.features.eventHandler.feature.EventHandlerConfig.collectAgent
     for (event in listOf("onToolCallFailed", "onToolValidationFailed")) {
         register(event) { context ->
             collector.recordFailure(
-                invokeContextGetter(context, "getToolName") as String,
+                invokeContextGetter(context, "getToolName") as String?,
                 invokeContextGetter(context, "getToolArgs"),
                 invokeContextGetter(context, "getMessage") as String?,
             )

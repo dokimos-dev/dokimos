@@ -481,4 +481,10 @@ class AdkAgentTraceTest {
 
         assertThat(result.score()).isEqualTo(0.0);
     }
+
+    @Test
+    void anErrorFieldWithFalseIsNotAFailure() {
+        assertThat(AdkSupport.isErrorMap(Map.of("error", false, "data", 1))).isFalse();
+        assertThat(AdkSupport.isErrorMap(Map.of("error", "No data"))).isTrue();
+    }
 }

@@ -88,7 +88,7 @@ object AdkSupport {
     private const val DEFAULT_APP_NAME: String = "dokimos_eval"
     private val DEFAULT_ASYNC_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val MAPPER = ObjectMapper()
-    private val ERROR_KEYS = setOf("error", "errorMessage", "error_message", "exception")
+    private val ERROR_KEYS = setOf("error", "errorMessage", "error_message")
     private val CONTEXT_MAP_KEYS = listOf(
         "response",
         "context",
@@ -1579,8 +1579,8 @@ object AdkSupport {
             }
         }
         val status = map["status"]
-        return status is String &&
-            (status.equals("error", ignoreCase = true) || status.equals("failed", ignoreCase = true))
+        // Only the value that ADK recommends. Others, such as "failed", can be the status of a payment.
+        return status is String && status.equals("error", ignoreCase = true)
     }
 
     internal fun serializeResult(value: Any?): String {

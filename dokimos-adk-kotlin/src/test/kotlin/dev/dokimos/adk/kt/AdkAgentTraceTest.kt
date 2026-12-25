@@ -473,4 +473,12 @@ class AdkAgentTraceTest {
         assertThat(tc.arguments()).containsKey("host")
         assertThat(tc.arguments()["host"]).isNull()
     }
+
+    @Test
+    fun `only an error status or message marks a tool call as failed`() {
+        assertThat(AdkSupport.isErrorMap(mapOf("status" to "error"))).isTrue()
+        assertThat(AdkSupport.isErrorMap(mapOf("error_message" to "No data"))).isTrue()
+        assertThat(AdkSupport.isErrorMap(mapOf("status" to "failed", "paymentId" to "42"))).isFalse()
+        assertThat(AdkSupport.isErrorMap(mapOf("error" to false, "data" to 1))).isFalse()
+    }
 }

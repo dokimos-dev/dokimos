@@ -538,7 +538,7 @@ class AdkAgentTraceTest {
         fun statusError(): Map<String, Any> = mapOf("status" to "error", "message" to "No data")
 
         @Tool(description = "Test tool")
-        fun errorMessage(): Map<String, Any> = mapOf("error" to "No data")
+        fun errorMessage(): Map<String, Any> = mapOf("error_message" to "No data")
 
         @Tool(description = "Test tool")
         fun success(): Map<String, Any> = mapOf("status" to "success", "temperature" to 21)

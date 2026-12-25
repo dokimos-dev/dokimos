@@ -6,7 +6,7 @@
 
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-parent</artifactId>
-    <version>0.38.0-SNAPSHOT</version>
+    <version>1.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Dokimos :: Parent POM</name>
@@ -62,7 +62,7 @@
         <junit.version>6.0.1</junit.version>
         <junit.platform.version>6.0.1</junit.platform.version>
         <!-- The release that the api-check profile compares with. Update it after each release. -->
-        <api.baseline.version>0.37.3</api.baseline.version>
+        <api.baseline.version>1.0.0</api.baseline.version>
         <!-- True only while the version above is not on Maven Central yet. Otherwise a failed download would pass. -->
         <api.baseline.missing>false</api.baseline.missing>
         <spotless.version>3.2.1</spotless.version>

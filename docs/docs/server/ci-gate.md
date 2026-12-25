@@ -101,7 +101,7 @@ A composite action under `.github/actions/eval-gate` calls the endpoint for you.
 
 ```yaml
 - name: Eval gate
-  uses: dokimos-dev/dokimos/.github/actions/eval-gate@v0
+  uses: dokimos-dev/dokimos/.github/actions/eval-gate@v1
   with:
     server-url: ${{ secrets.DOKIMOS_SERVER_URL }}
     api-key: ${{ secrets.DOKIMOS_API_KEY }}

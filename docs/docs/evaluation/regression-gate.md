@@ -373,7 +373,7 @@ eval-gate:
 
     - name: Report gate verdict
       if: always()
-      uses: dokimos-dev/dokimos/.github/actions/eval-gate-report@v0
+      uses: dokimos-dev/dokimos/.github/actions/eval-gate-report@v1
       with:
         verdict-dir: target/dokimos
 ```

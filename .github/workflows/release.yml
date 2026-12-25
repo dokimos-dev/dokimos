@@ -87,7 +87,7 @@ jobs:
           git push origin release-${{ inputs.releaseVersion }}
           git push origin v${{ inputs.releaseVersion }}
 
-      # Move the tag of the major version, such as v0, to this release so docs can reference actions at @v0
+      # Move the tag of the major version, such as v1, to this release so docs can reference actions at @v1
       # (the @v4/@v5 moving-tag convention). A pre-release never moves it.
       - name: Update moving major tag
         shell: bash

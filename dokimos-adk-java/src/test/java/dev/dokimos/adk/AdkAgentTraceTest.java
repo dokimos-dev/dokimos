@@ -458,4 +458,27 @@ class AdkAgentTraceTest {
         List<ToolDefinition> defs = AdkSupport.toToolDefinitions(rootAgent);
         assertThat(defs).extracting(ToolDefinition::name).containsExactly("get_weather", "custom_ping");
     }
+
+    @Test
+    void toolErrorEvaluatorCountsAnErrorStatusAsFailure() {
+        ToolCall call = AdkSupport.toToolCall(
+                FunctionCall.builder()
+                        .id("c1")
+                        .name("get_weather")
+                        .args(Map.of())
+                        .build(),
+                FunctionResponse.builder()
+                        .id("c1")
+                        .name("get_weather")
+                        .response(Map.of("status", "error", "error_message", "No data"))
+                        .build());
+
+        EvalResult result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", List.of(call))
+                        .build());
+
+        assertThat(result.score()).isEqualTo(0.0);
+    }
 }

@@ -241,7 +241,7 @@ val trajectory = toolTrajectory {
 
 ### ToolErrorEvaluator
 
-Looks at each tool call's result and scores the fraction that succeeded. Deterministic, no LLM. A call counts as failed when its result is null or blank, when it is a JSON object with a top-level `error` field, or when it matches a custom predicate you supply.
+Looks at each tool call and scores the fraction that succeeded. Deterministic, no LLM. A call counts as failed when its metadata has `error` set to `true` or to a message, when its result is null or blank, when the result is a JSON object with a top-level `error` field, or when it matches a custom predicate you supply. The framework integrations set the metadata when a tool fails. If you build the `ToolCall` yourself, add `.metadata("error", true)`.
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">

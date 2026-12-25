@@ -12,12 +12,20 @@ import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.agents.ArgMatchMode;
 import dev.dokimos.core.evaluators.agents.ArgumentMatcher;
 import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
+import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolTrajectoryEvaluator;
+import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.json.JsonIntegerSchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.chat.request.json.JsonStringSchema;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.Result;
 import dev.langchain4j.service.tool.ToolExecution;
 import java.util.List;
@@ -186,5 +194,48 @@ class LangChain4jAgentTraceTest {
                         .evaluate(tc)
                         .score())
                 .isEqualTo(1.0);
+    }
+
+    interface Assistant {
+        Result<String> chat(String message);
+    }
+
+    static class FailingTool {
+        @Tool("Looks up a booking")
+        String lookup(String id) {
+            throw new IllegalStateException("database is down");
+        }
+    }
+
+    @Test
+    @DisplayName("a tool that throws is recorded as a failed call")
+    void recordsFailedToolCall() {
+        ChatModel model = new ChatModel() {
+            @Override
+            public ChatResponse doChat(ChatRequest request) {
+                boolean toolRan = request.messages().stream().anyMatch(ToolExecutionResultMessage.class::isInstance);
+                AiMessage message = toolRan
+                        ? AiMessage.from("Sorry, that did not work.")
+                        : AiMessage.from(ToolExecutionRequest.builder()
+                                .id("c1")
+                                .name("lookup")
+                                .arguments("{\"arg0\":\"42\",\"id\":\"42\"}")
+                                .build());
+                return ChatResponse.builder().aiMessage(message).build();
+            }
+        };
+        Assistant assistant = AiServices.builder(Assistant.class)
+                .chatModel(model)
+                .tools(new FailingTool())
+                .build();
+
+        AgentTrace trace = LangChain4jSupport.toAgentTrace(assistant.chat("Look up booking 42"));
+
+        ToolCall call = trace.toolCalls().get(0);
+        assertThat(call.result()).contains("database is down");
+        assertThat(call.metadata()).containsEntry("error", true);
+        EvalTestCase testCase = trace.toTestCase("Look up booking 42", List.of());
+        assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
+                .isEqualTo(0.0);
     }
 }

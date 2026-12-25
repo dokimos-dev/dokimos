@@ -54,6 +54,18 @@ class KoogTraceCollector {
         )
     }
 
+    /** Records a tool call that failed, with the result `{"error": "<message>"}` and the metadata `"error": true`. */
+    internal fun recordFailure(toolName: String, toolArgs: Any?, message: String?) {
+        toolCalls.add(
+            ToolCall.builder()
+                .name(toolName)
+                .arguments(toArgumentMap(toolArgs))
+                .result(MAPPER.writeValueAsString(mapOf("error" to (message ?: "unknown"))))
+                .metadata("error", true)
+                .build(),
+        )
+    }
+
     /**
      * Builds an [AgentTrace] from the tool calls recorded so far.
      *
@@ -141,7 +153,7 @@ class KoogTraceCollector {
 
 /**
  * Installs tool-call collection into a Koog event handler configuration, recording each completed
- * tool call into the given [collector].
+ * or failed tool call into the given [collector].
  *
  * Use inside the `install(EventHandler) { ... }` block when building an agent. The callback is
  * registered reflectively because Koog added a second `onToolCallCompleted` overload at 0.7.0 that
@@ -151,20 +163,36 @@ class KoogTraceCollector {
  * @param collector the collector that accumulates the agent's tool calls
  */
 fun ai.koog.agents.features.eventHandler.feature.EventHandlerConfig.collectAgentTrace(collector: KoogTraceCollector) {
-    val handler: (Any?, Any?) -> Any? = { context, _ ->
+    register("onToolCallCompleted") { context ->
         collector.record(
             invokeContextGetter(context, "getToolName") as String,
             invokeContextGetter(context, "getToolArgs"),
             invokeContextGetter(context, "getToolResult"),
         )
-        Unit
     }
-    val register = javaClass.methods.first { m ->
-        m.name == "onToolCallCompleted" &&
+    // Koog reports a tool that throws, and arguments that the tool rejects, only through these events.
+    for (event in listOf("onToolCallFailed", "onToolValidationFailed")) {
+        register(event) { context ->
+            collector.recordFailure(
+                invokeContextGetter(context, "getToolName") as String,
+                invokeContextGetter(context, "getToolArgs"),
+                invokeContextGetter(context, "getMessage") as String?,
+            )
+        }
+    }
+}
+
+private fun ai.koog.agents.features.eventHandler.feature.EventHandlerConfig.register(
+    event: String,
+    record: (Any?) -> Unit,
+) {
+    val handler: (Any?, Any?) -> Any? = { context, _ -> record(context) }
+    val method = javaClass.methods.first { m ->
+        m.name == event &&
             m.parameterCount == 1 &&
             kotlin.jvm.functions.Function2::class.java.isAssignableFrom(m.parameterTypes[0])
     }
-    register.invoke(this, handler)
+    method.invoke(this, handler)
 }
 
 private fun invokeContextGetter(target: Any?, name: String): Any? =

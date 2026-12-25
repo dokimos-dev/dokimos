@@ -3,6 +3,7 @@ package dev.dokimos.openai;
 import com.openai.client.OpenAIClient;
 import com.openai.core.JsonField;
 import com.openai.core.JsonValue;
+import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.models.ChatModel;
 import com.openai.models.FunctionDefinition;
 import com.openai.models.FunctionParameters;
@@ -69,8 +70,7 @@ public final class OpenAiSupport {
                             .build());
             ChatCompletion.Choice choice =
                     required(completion._choices(), "choices").get(0);
-            String content =
-                    required(choice._message(), "message")._content().asKnown().orElse(null);
+            String content = required(choice._message(), "message").content().orElse(null);
             if (content == null) {
                 throw new IllegalStateException("Judge response content was null");
             }
@@ -202,7 +202,11 @@ public final class OpenAiSupport {
     }
 
     private static <T> T required(JsonField<T> field, String name) {
-        return field.asKnown()
-                .orElseThrow(() -> new IllegalStateException("OpenAI response has no valid '" + name + "'"));
+        // Same exception and messages as the getters of version 4
+        return field.asKnown().orElseThrow(() -> {
+            String problem =
+                    field.isMissing() ? "is not set" : field.isNull() ? "is null" : "is invalid, received " + field;
+            return new OpenAIInvalidDataException("`" + name + "` " + problem);
+        });
     }
 }

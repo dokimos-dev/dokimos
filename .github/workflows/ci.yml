@@ -183,6 +183,7 @@ jobs:
 
       # The step above calls OpenAI with version 4 of the SDK, the default of dokimos-openai.
       - name: Run the dokimos-openai integration tests with version 5 of the SDK
+        if: ${{ !cancelled() }}
         run: |
           mvn -B install -DskipTests -Dmaven.javadoc.skip -pl dokimos-openai -am
           mvn -B verify -pl dokimos-openai -Dgroups=integration -Dopenai-java.version=5.12.1 -Dfailsafe.rerunFailingTestsCount=2

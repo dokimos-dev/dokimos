@@ -77,6 +77,8 @@ dependencies {
 }
 ```
 
+The code in this tutorial uses version 5 of the OpenAI Java SDK. With version 4, drop `OrThrow` from the method names.
+
 See [Installation](../getting-started/installation) for the current version and other build setups.
 
 ## Step 2: Call the model and get text out
@@ -130,9 +132,9 @@ fun ask(prompt: String): String {
             .build()
     )
     return response.outputOrThrow()
-        .filter { it.isMessage }
+        .filter { it.isMessage() }
         .flatMap { it.asMessage().contentOrThrow() }
-        .filter { it.isOutputText }
+        .filter { it.isOutputText() }
         .joinToString("") { it.asOutputText().textOrThrow() }
         .trim()
 }
@@ -309,9 +311,9 @@ fun judge(): JudgeLM = JudgeLM { prompt ->
             .build()
     )
         .outputOrThrow()
-        .filter { it.isMessage }
+        .filter { it.isMessage() }
         .flatMap { it.asMessage().contentOrThrow() }
-        .filter { it.isOutputText }
+        .filter { it.isOutputText() }
         .joinToString("") { it.asOutputText().textOrThrow() }
 }
 

@@ -7,8 +7,11 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.openai.client.OpenAIClient;
 import com.openai.core.JsonValue;
+import com.openai.core.ObjectMappers;
+import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.models.ChatModel;
 import com.openai.models.FunctionDefinition;
 import com.openai.models.FunctionParameters;
@@ -36,6 +39,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class OpenAiAgentTraceTest {
@@ -62,7 +66,7 @@ class OpenAiAgentTraceTest {
     }
 
     private static OpenAIClient clientReturning(String content) {
-        ChatCompletion completion = ChatCompletion.builder()
+        return clientReturningCompletion(ChatCompletion.builder()
                 .id("completion")
                 .created(0)
                 .model("model")
@@ -72,7 +76,10 @@ class OpenAiAgentTraceTest {
                         .logprobs(Optional.empty())
                         .message(message(content, List.of()))
                         .build())
-                .build();
+                .build());
+    }
+
+    private static OpenAIClient clientReturningCompletion(ChatCompletion completion) {
         ChatCompletionService completions = mock(ChatCompletionService.class);
         when(completions.create(any(ChatCompletionCreateParams.class))).thenReturn(completion);
         ChatService chat = mock(ChatService.class);
@@ -279,5 +286,50 @@ class OpenAiAgentTraceTest {
                         .evaluate(tc)
                         .score())
                 .isEqualTo(1.0);
+    }
+
+    // OpenAI-compatible servers can leave out fields or send another type. The errors are the ones that the SDK
+    // itself throws in version 4.
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            {}                                                 | `choices` is not set
+            {'choices': null}                                  | `choices` is null
+            {'choices': 'x'}                                   | `choices` is invalid, received x
+            {'choices': [{}]}                                  | `message` is not set
+            {'choices': [{'message': {'content': [1]}}]}       | `content` is invalid, received [1]
+            """)
+    @DisplayName("asJudge names the broken field of a response")
+    void judgeRejectsBrokenResponse(String json, String message) {
+        OpenAIClient client = clientReturningCompletion(parse(json, ChatCompletion.class));
+
+        assertThatThrownBy(() ->
+                        OpenAiSupport.asJudge(client, ChatModel.GPT_5_NANO).generate("Test prompt"))
+                .isInstanceOf(OpenAIInvalidDataException.class)
+                .hasMessage(message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            {'type': 'function', 'function': {'name': 'a', 'arguments': '{}'}}            | `id` is not set
+            {'type': 'function', 'id': 'c1'}                                              | `function` is not set
+            {'type': 'function', 'id': 'c1', 'function': {'arguments': '{}'}}             | `name` is not set
+            {'type': 'function', 'id': 'c1', 'function': {'name': null, 'arguments': '{}'}} | `name` is null
+            """)
+    @DisplayName("toToolCalls names the broken field of a tool call")
+    void toolCallsRejectBrokenCall(String json, String message) {
+        ChatCompletionMessage broken = parse("{'tool_calls': [" + json + "]}", ChatCompletionMessage.class);
+
+        assertThatThrownBy(() -> OpenAiSupport.toToolCalls(broken))
+                .isInstanceOf(OpenAIInvalidDataException.class)
+                .hasMessage(message);
+    }
+
+    private static <T> T parse(String json, Class<T> type) {
+        try {
+            return ObjectMappers.jsonMapper().readValue(json.replace('\'', '"'), type);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException(e);
+        }
     }
 }

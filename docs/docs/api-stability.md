@@ -77,7 +77,7 @@ You bring your own framework. CI tests each module with the oldest and the newes
 | `dokimos-embabel` | Embabel | 0.3.5 to 1.5.6 |
 | `dokimos-spring-ai-alibaba` | Spring AI Alibaba | 1.1.2.3 to 2.1.0.1 |
 | `dokimos-spring-ai-agent` | Spring AI Agent | 0.8.1 |
-| `dokimos-openai` | OpenAI Java SDK | 4.11.0 to 5.12.1 |
+| `dokimos-openai` | OpenAI Java SDK | 4.11.0 to 5.12.1 (5.x needs Dokimos 1.1.0) |
 
 Newer versions often work too, but we have not tested them.
 

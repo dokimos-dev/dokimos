@@ -10,6 +10,10 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.0.0
+
+If your own tests mock objects of the OpenAI Java SDK and pass them to `OpenAiSupport`, build real objects instead. The module now reads other getters of the SDK. Nothing else changes for your Dokimos code.
+
 ## From 0.37.3
 
 The code of 1.0.0 is the same, so you only need the new version number. If you use our GitHub Actions, change `@v0` to `@v1`. The `v0` tag stays on 0.37.3 and gets no more updates.

@@ -60,8 +60,17 @@ class OpenAiAgentTraceIT {
                 .addTool(WEATHER_TOOL)
                 .build();
 
-        ChatCompletionMessage message =
-                client.chat().completions().create(params).choices().get(0).message();
+        // The raw getters work with versions 4 and 5 of the SDK.
+        ChatCompletionMessage message = client.chat()
+                .completions()
+                .create(params)
+                ._choices()
+                .asKnown()
+                .orElseThrow()
+                .get(0)
+                ._message()
+                .asKnown()
+                .orElseThrow();
 
         AgentTrace trace = OpenAiSupport.toAgentTrace(
                 message, id -> "{\"city\": \"Paris\", \"temperatureC\": 18, \"conditions\": \"cloudy\"}");

@@ -57,9 +57,9 @@ public class QuestionAnsweringTest {
         return client.chat()
                 .completions()
                 .create(params)
-                .choices()
+                .choicesOrThrow()
                 .get(0)
-                .message()
+                .messageOrThrow()
                 .content()
                 .orElse("");
     }

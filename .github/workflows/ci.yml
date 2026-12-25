@@ -277,10 +277,17 @@ jobs:
           - module: dokimos-adk-kotlin
             property: google-adk-kotlin.version
             version: '2.2.0'
-          # openai-java 5 changed most of the types that the module uses, so only 4.x works.
+          # openai-java 5 changed the return type of most getters. The module uses only methods that both
+          # versions have, so the JAR built for 4.11.0 must pass on 5.x too.
           - module: dokimos-openai
             property: openai-java.version
             version: '4.119.0'
+          - module: dokimos-openai
+            property: openai-java.version
+            version: '5.0.0'
+          - module: dokimos-openai
+            property: openai-java.version
+            version: '5.12.1'
 
     steps:
       - uses: actions/checkout@v4

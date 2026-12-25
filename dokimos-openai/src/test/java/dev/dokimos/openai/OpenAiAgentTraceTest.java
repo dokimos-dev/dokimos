@@ -4,10 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.openai.client.OpenAIClient;
@@ -19,6 +16,7 @@ import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionFunctionTool;
 import com.openai.models.chat.completions.ChatCompletionMessage;
+import com.openai.models.chat.completions.ChatCompletionMessageCustomToolCall;
 import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
 import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 import com.openai.models.chat.completions.ChatCompletionTool;
@@ -37,39 +35,44 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class OpenAiAgentTraceTest {
 
-    private static ChatCompletionMessageToolCall functionCall(String id, String name, Map<String, Object> arguments) {
-        ChatCompletionMessageFunctionToolCall.Function function =
-                mock(ChatCompletionMessageFunctionToolCall.Function.class);
-        when(function.name()).thenReturn(name);
-        when(function.arguments(Map.class)).thenReturn(arguments);
+    // These tests use real SDK objects and only methods that exist in versions 4 and 5 of the SDK, because CI runs
+    // them with both.
 
-        ChatCompletionMessageFunctionToolCall functionCall = mock(ChatCompletionMessageFunctionToolCall.class);
-        lenient().when(functionCall.id()).thenReturn(id);
-        when(functionCall.function()).thenReturn(function);
-
-        ChatCompletionMessageToolCall toolCall = mock(ChatCompletionMessageToolCall.class);
-        when(toolCall.isFunction()).thenReturn(true);
-        when(toolCall.asFunction()).thenReturn(functionCall);
-        return toolCall;
+    private static ChatCompletionMessageToolCall functionCall(String id, String name, String arguments) {
+        return ChatCompletionMessageToolCall.ofFunction(ChatCompletionMessageFunctionToolCall.builder()
+                .id(id)
+                .function(ChatCompletionMessageFunctionToolCall.Function.builder()
+                        .name(name)
+                        .arguments(arguments)
+                        .build())
+                .build());
     }
 
     private static ChatCompletionMessage message(String content, List<ChatCompletionMessageToolCall> toolCalls) {
-        ChatCompletionMessage message = mock(ChatCompletionMessage.class);
-        lenient().when(message.content()).thenReturn(Optional.ofNullable(content));
-        lenient().when(message.toolCalls()).thenReturn(Optional.ofNullable(toolCalls));
-        return message;
+        return ChatCompletionMessage.builder()
+                .content(Optional.ofNullable(content))
+                .refusal(Optional.empty())
+                .toolCalls(toolCalls)
+                .build();
     }
 
     private static OpenAIClient clientReturning(String content) {
-        ChatCompletionMessage message = mock(ChatCompletionMessage.class);
-        when(message.content()).thenReturn(Optional.ofNullable(content));
-        ChatCompletion.Choice choice = mock(ChatCompletion.Choice.class);
-        when(choice.message()).thenReturn(message);
-        ChatCompletion completion = mock(ChatCompletion.class);
-        when(completion.choices()).thenReturn(List.of(choice));
+        ChatCompletion completion = ChatCompletion.builder()
+                .id("completion")
+                .created(0)
+                .model("model")
+                .addChoice(ChatCompletion.Choice.builder()
+                        .index(0)
+                        .finishReason(ChatCompletion.Choice.FinishReason.STOP)
+                        .logprobs(Optional.empty())
+                        .message(message(content, List.of()))
+                        .build())
+                .build();
         ChatCompletionService completions = mock(ChatCompletionService.class);
         when(completions.create(any(ChatCompletionCreateParams.class))).thenReturn(completion);
         ChatService chat = mock(ChatService.class);
@@ -85,8 +88,8 @@ class OpenAiAgentTraceTest {
         ChatCompletionMessage message = message(
                 "Done",
                 List.of(
-                        functionCall("c1", "search_flights", Map.of("origin", "JFK", "destination", "CDG")),
-                        functionCall("c2", "book_hotel", Map.of("city", "Paris", "nights", 3))));
+                        functionCall("c1", "search_flights", "{\"origin\": \"JFK\", \"destination\": \"CDG\"}"),
+                        functionCall("c2", "book_hotel", "{\"city\": \"Paris\", \"nights\": 3}")));
 
         AgentTrace trace = OpenAiSupport.toAgentTrace(message, id -> "result-" + id);
 
@@ -105,7 +108,7 @@ class OpenAiAgentTraceTest {
     @DisplayName("numeric and nested argument values survive")
     void parsesNumbersAndNesting() {
         ChatCompletionMessageToolCall call =
-                functionCall("c1", "search", Map.of("nights", 3, "filter", Map.of("area", "EU")));
+                functionCall("c1", "search", "{\"nights\": 3, \"filter\": {\"area\": \"EU\"}}");
 
         ToolCall toolCall = OpenAiSupport.toToolCall(call, "ok");
 
@@ -116,14 +119,7 @@ class OpenAiAgentTraceTest {
     @Test
     @DisplayName("malformed argument JSON yields empty arguments without throwing")
     void malformedArgs() {
-        ChatCompletionMessageFunctionToolCall.Function function =
-                mock(ChatCompletionMessageFunctionToolCall.Function.class);
-        when(function.name()).thenReturn("search");
-        when(function.arguments(Map.class)).thenThrow(new RuntimeException("bad json"));
-        ChatCompletionMessageFunctionToolCall functionCall = mock(ChatCompletionMessageFunctionToolCall.class);
-        when(functionCall.function()).thenReturn(function);
-        ChatCompletionMessageToolCall call = mock(ChatCompletionMessageToolCall.class);
-        when(call.asFunction()).thenReturn(functionCall);
+        ChatCompletionMessageToolCall call = functionCall("c1", "search", "{not json");
 
         assertThatCode(() -> OpenAiSupport.toToolCall(call, "r")).doesNotThrowAnyException();
         ToolCall toolCall = OpenAiSupport.toToolCall(call, "r");
@@ -132,12 +128,11 @@ class OpenAiAgentTraceTest {
         assertThat(toolCall.result()).isEqualTo("r");
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "null"})
     @DisplayName("blank and null arguments yield empty arguments")
-    void nullArgs() {
-        ChatCompletionMessageToolCall call = functionCall("c1", "search", null);
-
-        ToolCall toolCall = OpenAiSupport.toToolCall(call, "r");
+    void emptyArgs(String arguments) {
+        ToolCall toolCall = OpenAiSupport.toToolCall(functionCall("c1", "search", arguments), "r");
 
         assertThat(toolCall.arguments()).isEmpty();
     }
@@ -166,49 +161,70 @@ class OpenAiAgentTraceTest {
     @Test
     @DisplayName("custom (non-function) tool calls are filtered out")
     void filtersCustomToolCalls() {
-        ChatCompletionMessageToolCall custom = mock(ChatCompletionMessageToolCall.class);
-        when(custom.isFunction()).thenReturn(false);
-        ChatCompletionMessageToolCall function = functionCall("c1", "search", Map.of("q", "x"));
+        ChatCompletionMessageToolCall custom =
+                ChatCompletionMessageToolCall.ofCustom(ChatCompletionMessageCustomToolCall.builder()
+                        .id("c0")
+                        .custom(ChatCompletionMessageCustomToolCall.Custom.builder()
+                                .name("grep")
+                                .input("x")
+                                .build())
+                        .build());
+        ChatCompletionMessageToolCall function = functionCall("c1", "search", "{\"q\": \"x\"}");
         ChatCompletionMessage message = message("ok", List.of(custom, function));
 
         List<ToolCall> calls = OpenAiSupport.toToolCalls(message);
 
         assertThat(calls).hasSize(1);
         assertThat(calls.get(0).name()).isEqualTo("search");
-        verify(custom, never()).asFunction();
     }
 
     @Test
     @DisplayName("tools convert to tool definitions with a nested schema")
     void toolDefinitions() {
-        FunctionParameters parameters = mock(FunctionParameters.class);
-        when(parameters._additionalProperties())
-                .thenReturn(Map.of(
-                        "type",
-                        JsonValue.from("object"),
-                        "properties",
-                        JsonValue.from(Map.of("nights", Map.of("type", "integer"))),
-                        "required",
-                        JsonValue.from(List.of("nights"))));
-        FunctionDefinition definition = mock(FunctionDefinition.class);
-        when(definition.name()).thenReturn("book_hotel");
-        when(definition.description()).thenReturn(Optional.of("Book a hotel"));
-        when(definition.parameters()).thenReturn(Optional.of(parameters));
-        ChatCompletionFunctionTool functionTool = mock(ChatCompletionFunctionTool.class);
-        when(functionTool.function()).thenReturn(definition);
-        ChatCompletionTool tool = mock(ChatCompletionTool.class);
-        when(tool.isFunction()).thenReturn(true);
-        when(tool.asFunction()).thenReturn(functionTool);
+        ChatCompletionTool tool = ChatCompletionTool.ofFunction(ChatCompletionFunctionTool.builder()
+                .function(FunctionDefinition.builder()
+                        .name("book_hotel")
+                        .description("Book a hotel")
+                        .parameters(FunctionParameters.builder()
+                                .putAdditionalProperty("type", JsonValue.from("object"))
+                                .putAdditionalProperty(
+                                        "properties", JsonValue.from(Map.of("nights", Map.of("type", "integer"))))
+                                .putAdditionalProperty("required", JsonValue.from(List.of("nights")))
+                                .build())
+                        .build())
+                .build());
 
         List<ToolDefinition> defs = OpenAiSupport.toToolDefinitions(List.of(tool));
 
         assertThat(defs).hasSize(1);
         ToolDefinition def = defs.get(0);
         assertThat(def.name()).isEqualTo("book_hotel");
+        assertThat(def.inputSchema())
+                .isEqualTo(Map.of(
+                        "type",
+                        "object",
+                        "properties",
+                        Map.of("nights", Map.of("type", "integer")),
+                        "required",
+                        List.of("nights")));
         assertThat(def.description()).isEqualTo("Book a hotel");
         assertThat(def.parameterNames()).contains("nights");
         assertThat(def.requiredParameters()).contains("nights");
         assertThat(def.parameterSchema("nights")).containsEntry("type", "integer");
+    }
+
+    @Test
+    @DisplayName("a tool without a description and parameters converts too")
+    void minimalToolDefinition() {
+        ChatCompletionTool tool = ChatCompletionTool.ofFunction(ChatCompletionFunctionTool.builder()
+                .function(FunctionDefinition.builder().name("ping").build())
+                .build());
+
+        ToolDefinition def = OpenAiSupport.toToolDefinition(tool);
+
+        assertThat(def.name()).isEqualTo("ping");
+        assertThat(def.description()).isEmpty();
+        assertThat(def.inputSchema()).isEmpty();
     }
 
     @Test
@@ -242,7 +258,8 @@ class OpenAiAgentTraceTest {
     @DisplayName("the produced trace satisfies the agent evaluators without throwing")
     void roundTripThroughEvaluators() {
         ChatCompletionMessage message = message(
-                "done", List.of(functionCall("c1", "search_flights", Map.of("origin", "JFK", "destination", "CDG"))));
+                "done",
+                List.of(functionCall("c1", "search_flights", "{\"origin\": \"JFK\", \"destination\": \"CDG\"}")));
 
         EvalTestCase testCase = OpenAiSupport.toAgentTrace(message).toTestCase("Fly JFK to CDG", List.of());
         testCase = EvalTestCase.builder()

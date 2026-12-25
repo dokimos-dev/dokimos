@@ -76,7 +76,7 @@
         <google-adk.version>2.0.0</google-adk.version>
         <google-adk-kotlin.version>2.0.0</google-adk-kotlin.version>
         <openai-java.version>4.11.0</openai-java.version>
-        <!-- openai-java used only by test-scope integration tests in dokimos-core and dokimos-junit. Shipped modules stay on the managed 4.11.0 so users can bring their own SDK. -->
+        <!-- openai-java used only by the examples and by test-scope integration tests in dokimos-core and dokimos-junit. Shipped modules stay on the managed 4.11.0 so users can bring their own SDK. -->
         <openai-java.test.version>5.10.0</openai-java.test.version>
     </properties>
 

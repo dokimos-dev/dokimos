@@ -180,9 +180,9 @@ class SequentialToolCallingIntegrationTest {
             var message = client.chat()
                     .completions()
                     .create(params.build())
-                    .choices()
+                    .choicesOrThrow()
                     .get(0)
-                    .message();
+                    .messageOrThrow();
             params.addMessage(message);
 
             var toolCalls = message.toolCalls().orElse(List.of());
@@ -192,9 +192,9 @@ class SequentialToolCallingIntegrationTest {
             }
 
             for (ChatCompletionMessageToolCall toolCall : toolCalls) {
-                var function = toolCall.asFunction().function();
-                String name = function.name();
-                Map<String, Object> args = parseArgs(function.arguments());
+                var function = toolCall.asFunction().functionOrThrow();
+                String name = function.nameOrThrow();
+                Map<String, Object> args = parseArgs(function.argumentsOrThrow());
 
                 Object structuredResult = executeTool(name, args);
                 String resultJson = toJson(structuredResult);
@@ -208,7 +208,7 @@ class SequentialToolCallingIntegrationTest {
 
                 // Feed the JSON back to the model so the next turn can use it (output -> input).
                 params.addMessage(ChatCompletionToolMessageParam.builder()
-                        .toolCallId(toolCall.asFunction().id())
+                        .toolCallId(toolCall.asFunction().idOrThrow())
                         .content(resultJson)
                         .build());
             }

@@ -61,7 +61,7 @@ Add the Dokimos JUnit integration and core library in test scope.
     <dependency>
         <groupId>com.openai</groupId>
         <artifactId>openai-java</artifactId>
-        <version>4.11.0</version>
+        <version>5.10.0</version>
         <scope>test</scope>
     </dependency>
 </dependencies>
@@ -73,7 +73,7 @@ Add the Dokimos JUnit integration and core library in test scope.
 dependencies {
     testImplementation "dev.dokimos:dokimos-core:${dokimosVersion}"
     testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
-    testImplementation 'com.openai:openai-java:4.11.0'
+    testImplementation 'com.openai:openai-java:5.10.0'
 }
 ```
 
@@ -102,11 +102,11 @@ static String ask(String prompt) {
                     .model(ChatModel.GPT_5_2)
                     .input(prompt)
                     .build());
-    return response.output().stream()
+    return response.outputOrThrow().stream()
             .filter(item -> item.isMessage())
-            .flatMap(item -> item.asMessage().content().stream())
+            .flatMap(item -> item.asMessage().contentOrThrow().stream())
             .filter(content -> content.isOutputText())
-            .map(content -> content.asOutputText().text())
+            .map(content -> content.asOutputText().textOrThrow())
             .reduce("", String::concat)
             .trim();
 }
@@ -129,11 +129,11 @@ fun ask(prompt: String): String {
             .input(prompt)
             .build()
     )
-    return response.output()
+    return response.outputOrThrow()
         .filter { it.isMessage }
-        .flatMap { it.asMessage().content() }
+        .flatMap { it.asMessage().contentOrThrow() }
         .filter { it.isOutputText }
-        .joinToString("") { it.asOutputText().text() }
+        .joinToString("") { it.asOutputText().textOrThrow() }
         .trim()
 }
 ```
@@ -259,12 +259,12 @@ JudgeLM judge() {
                     .model(ChatModel.of("gpt-5.4-mini"))
                     .input(prompt)
                     .build())
-            .output()
+            .outputOrThrow()
             .stream()
             .filter(item -> item.isMessage())
-            .flatMap(item -> item.asMessage().content().stream())
+            .flatMap(item -> item.asMessage().contentOrThrow().stream())
             .filter(content -> content.isOutputText())
-            .map(content -> content.asOutputText().text())
+            .map(content -> content.asOutputText().textOrThrow())
             .reduce("", String::concat);
 }
 
@@ -308,11 +308,11 @@ fun judge(): JudgeLM = JudgeLM { prompt ->
             .input(prompt)
             .build()
     )
-        .output()
+        .outputOrThrow()
         .filter { it.isMessage }
-        .flatMap { it.asMessage().content() }
+        .flatMap { it.asMessage().contentOrThrow() }
         .filter { it.isOutputText }
-        .joinToString("") { it.asOutputText().text() }
+        .joinToString("") { it.asOutputText().textOrThrow() }
 }
 
 @Test

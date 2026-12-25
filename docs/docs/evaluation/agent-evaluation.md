@@ -241,7 +241,16 @@ val trajectory = toolTrajectory {
 
 ### ToolErrorEvaluator
 
-Looks at each tool call and scores the fraction that succeeded. Deterministic, no LLM. A call counts as failed when its metadata has `error` set to `true` or to a message, when its result is null or blank, when the result is a JSON object with a top-level `error` field that is not `null` or `false`, or when it matches a custom predicate you supply. The integrations for LangChain4j, Koog, Embabel and Google ADK set the metadata when the framework reports a failure, and so does `SpringAiTraceCollector`. Spring AI messages and OpenAI responses do not say whether a tool failed. If you build the trace from those, or create a `ToolCall` yourself, add `.metadata("error", true)` or use a custom predicate.
+Looks at each tool call and scores the fraction that succeeded. Deterministic, no LLM. A call counts as failed in any of these cases:
+
+- Its metadata has `error` set to `true` or to a message. The integrations set this when they know that a tool failed.
+- Its result is null or blank. Turn this off with `treatBlankAsError(false)`.
+- Its result is a JSON object with a top-level `error` field, or with `"isError": true`, as MCP tools report it. An empty value, such as `""`, `[]`, `0` or `false`, does not count. Turn this off with `detectJsonErrorField(false)`, for example if `error` is a measured value in your data.
+- It matches a predicate that you supply.
+
+A call that waits for an approval or a later answer has `pending` set to `true` in its metadata. It is left out of the score. Only the Google ADK integrations set this.
+
+Not every framework says whether a tool failed. The page of your integration says what it cannot detect. If a failure is missing, or if you create a `ToolCall` yourself, add `.metadata("error", true)` or use a predicate.
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">

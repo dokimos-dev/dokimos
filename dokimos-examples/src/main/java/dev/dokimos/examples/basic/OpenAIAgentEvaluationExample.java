@@ -84,9 +84,9 @@ public class OpenAIAgentEvaluationExample {
             return client.chat()
                     .completions()
                     .create(params)
-                    .choices()
+                    .choicesOrThrow()
                     .get(0)
-                    .message()
+                    .messageOrThrow()
                     .content()
                     .orElse("");
         };
@@ -154,7 +154,7 @@ public class OpenAIAgentEvaluationExample {
         // multiple turns (e.g., search first, then book based on results).
         for (int i = 0; i < 10; i++) {
             var completion = client.chat().completions().create(paramsBuilder.build());
-            var message = completion.choices().get(0).message();
+            var message = completion.choicesOrThrow().get(0).messageOrThrow();
             paramsBuilder.addMessage(message);
 
             var toolCalls = message.toolCalls().orElse(List.of());
@@ -165,7 +165,7 @@ public class OpenAIAgentEvaluationExample {
 
             for (var toolCall : toolCalls) {
                 var funcToolCall = toolCall.asFunction();
-                String name = funcToolCall.function().name();
+                String name = funcToolCall.functionOrThrow().nameOrThrow();
                 String result = executeToolFunction(name);
 
                 ToolCall captured = OpenAiSupport.toToolCall(toolCall, result);
@@ -173,7 +173,7 @@ public class OpenAIAgentEvaluationExample {
                 traceBuilder.addToolCall(captured);
 
                 paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
-                        .toolCallId(funcToolCall.id())
+                        .toolCallId(funcToolCall.idOrThrow())
                         .content(result)
                         .build());
             }

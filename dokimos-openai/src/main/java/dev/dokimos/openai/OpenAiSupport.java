@@ -1,9 +1,13 @@
 package dev.dokimos.openai;
 
 import com.openai.client.OpenAIClient;
+import com.openai.core.JsonField;
+import com.openai.core.JsonValue;
+import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.models.ChatModel;
 import com.openai.models.FunctionDefinition;
 import com.openai.models.FunctionParameters;
+import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionMessage;
 import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
@@ -14,7 +18,6 @@ import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -26,10 +29,13 @@ import java.util.function.Function;
  * agent's tool calls as Dokimos {@link AgentTrace}, {@link ToolCall}, and {@link ToolDefinition}
  * objects the agent evaluators understand.
  *
+ * <p>Works with versions 4 and 5 of the SDK.
+ *
  * <h2>Agent Evaluation</h2>
  * <pre>{@code
  * ChatCompletion completion = client.chat().completions().create(params);
- * ChatCompletionMessage message = completion.choices().get(0).message();
+ * // With version 4 of the SDK: completion.choices().get(0).message()
+ * ChatCompletionMessage message = completion.choicesOrThrow().get(0).messageOrThrow();
  *
  * AgentTrace trace = OpenAiSupport.toAgentTrace(message, id -> myApp.resultFor(id));
  * EvalTestCase testCase = trace.toTestCase(userMessage, OpenAiSupport.toToolDefinitions(tools));
@@ -37,6 +43,9 @@ import java.util.function.Function;
  */
 @Experimental
 public final class OpenAiSupport {
+
+    // Version 5 of the SDK changed the return type of getters such as name() to Optional. The raw getters such as
+    // _name() have the same signature in both versions, so use only those here. Otherwise one of them breaks.
 
     private OpenAiSupport() {}
 
@@ -53,17 +62,15 @@ public final class OpenAiSupport {
      */
     public static JudgeLM asJudge(OpenAIClient client, ChatModel model) {
         return prompt -> {
-            String content = client.chat()
+            ChatCompletion completion = client.chat()
                     .completions()
                     .create(ChatCompletionCreateParams.builder()
                             .addUserMessage(prompt)
                             .model(model)
-                            .build())
-                    .choices()
-                    .get(0)
-                    .message()
-                    .content()
-                    .orElse(null);
+                            .build());
+            ChatCompletion.Choice choice =
+                    required(completion._choices(), "choices").get(0);
+            String content = required(choice._message(), "message").content().orElse(null);
             if (content == null) {
                 throw new IllegalStateException("Judge response content was null");
             }
@@ -124,8 +131,8 @@ public final class OpenAiSupport {
         }
         return message.toolCalls().orElse(List.of()).stream()
                 .filter(ChatCompletionMessageToolCall::isFunction)
-                .map(call ->
-                        toToolCall(call, resultLookup.apply(call.asFunction().id())))
+                .map(call -> toToolCall(
+                        call, resultLookup.apply(required(call.asFunction()._id(), "id"))))
                 .toList();
     }
 
@@ -138,9 +145,9 @@ public final class OpenAiSupport {
      */
     public static ToolCall toToolCall(ChatCompletionMessageToolCall toolCall, String result) {
         ChatCompletionMessageFunctionToolCall.Function function =
-                toolCall.asFunction().function();
+                required(toolCall.asFunction()._function(), "function");
         return ToolCall.builder()
-                .name(function.name())
+                .name(required(function._name(), "name"))
                 .arguments(parseArguments(function))
                 .result(result)
                 .build();
@@ -170,9 +177,9 @@ public final class OpenAiSupport {
      * @return the tool definition
      */
     public static ToolDefinition toToolDefinition(ChatCompletionTool tool) {
-        FunctionDefinition function = tool.asFunction().function();
+        FunctionDefinition function = required(tool.asFunction()._function(), "function");
         return ToolDefinition.builder()
-                .name(function.name())
+                .name(required(function._name(), "name"))
                 .description(function.description().orElse(""))
                 .inputSchema(
                         function.parameters().map(OpenAiSupport::toSchemaMap).orElse(Map.of()))
@@ -189,9 +196,17 @@ public final class OpenAiSupport {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private static Map<String, Object> toSchemaMap(FunctionParameters params) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        params._additionalProperties().forEach((key, value) -> map.put(key, value.convert(Object.class)));
-        return map;
+        return JsonValue.from(params).convert(Map.class);
+    }
+
+    private static <T> T required(JsonField<T> field, String name) {
+        // Same exception and messages as the getters of version 4
+        return field.asKnown().orElseThrow(() -> {
+            String problem =
+                    field.isMissing() ? "is not set" : field.isNull() ? "is null" : "is invalid, received " + field;
+            return new OpenAIInvalidDataException("`" + name + "` " + problem);
+        });
     }
 }

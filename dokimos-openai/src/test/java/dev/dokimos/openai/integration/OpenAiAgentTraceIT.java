@@ -27,7 +27,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
  * Verifies that {@link OpenAiSupport#toAgentTrace} and {@link OpenAiSupport#toToolCalls} capture
- * real tool calls from a live OpenAI tool-calling run. Requires {@code OPENAI_API_KEY}.
+ * real tool calls from a live OpenAI tool-calling run, and that the judge returns the answer of a live model.
+ * Requires {@code OPENAI_API_KEY}. CI runs this with versions 4 and 5 of the SDK.
  */
 @Tag("integration")
 class OpenAiAgentTraceIT {
@@ -60,8 +61,17 @@ class OpenAiAgentTraceIT {
                 .addTool(WEATHER_TOOL)
                 .build();
 
-        ChatCompletionMessage message =
-                client.chat().completions().create(params).choices().get(0).message();
+        // The raw getters work with versions 4 and 5 of the SDK.
+        ChatCompletionMessage message = client.chat()
+                .completions()
+                .create(params)
+                ._choices()
+                .asKnown()
+                .orElseThrow()
+                .get(0)
+                ._message()
+                .asKnown()
+                .orElseThrow();
 
         AgentTrace trace = OpenAiSupport.toAgentTrace(
                 message, id -> "{\"city\": \"Paris\", \"temperatureC\": 18, \"conditions\": \"cloudy\"}");
@@ -85,5 +95,14 @@ class OpenAiAgentTraceIT {
                 .evaluate(testCase)
                 .score();
         assertThat(score).isGreaterThanOrEqualTo(0.5);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "OPENAI_API_KEY", matches = ".+")
+    void judgeAnswersWithLiveModel() {
+        String answer = OpenAiSupport.asJudge(OpenAIOkHttpClient.fromEnv(), ChatModel.of("gpt-5.4-mini"))
+                .generate("What is the capital of France? Answer with one word.");
+
+        assertThat(answer).containsIgnoringCase("Paris");
     }
 }

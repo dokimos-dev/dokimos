@@ -799,7 +799,7 @@ tools.forEach(t -> paramsBuilder.addTool(toOpenAITool(t)));
 
 for (int i = 0; i < 10; i++) {
     var completion = client.chat().completions().create(paramsBuilder.build());
-    var message = completion.choices().get(0).message();
+    var message = completion.choicesOrThrow().get(0).messageOrThrow();
     paramsBuilder.addMessage(message);
 
     var toolCalls = message.toolCalls().orElse(List.of());
@@ -810,13 +810,13 @@ for (int i = 0; i < 10; i++) {
 
     for (var toolCall : toolCalls) {
         var func = toolCall.asFunction();
-        String result = yourApp.executeTool(func.function().name(), func.function().arguments(Map.class));
+        String result = yourApp.executeTool(func.functionOrThrow().nameOrThrow(), func.functionOrThrow().arguments(Map.class));
 
         // OpenAiSupport captures the tool call (name + parsed arguments) as a Dokimos ToolCall
         traceBuilder.addToolCall(OpenAiSupport.toToolCall(toolCall, result));
 
         paramsBuilder.addMessage(ChatCompletionToolMessageParam.builder()
-            .toolCallId(func.id())
+            .toolCallId(func.idOrThrow())
             .content(result)
             .build());
     }
@@ -835,6 +835,8 @@ var testCase = EvalTestCase.builder()
 
 var result = ToolCallValidityEvaluator.builder().build().evaluate(testCase);
 ```
+
+The code uses version 5 of the SDK. With version 4, call `choices()`, `message()`, `function()`, `name()` and `id()` instead of the methods that end in `OrThrow`.
 
 The loop runs up to 10 iterations because the model may call tools across several turns. It might search first, then book based on those results. Each iteration is one API round-trip, and the loop exits when the model returns a final text response instead of tool calls.
 

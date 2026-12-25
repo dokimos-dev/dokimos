@@ -18,7 +18,7 @@ Reach for this when you call OpenAI's SDK directly, without LangChain4j or Sprin
 
 **One-line judge.** Turn an `OpenAIClient` into a Dokimos `JudgeLM` with `asJudge` for the LLM-based evaluators.
 
-**Bring your own SDK version.** `openai-java` is a `provided` dependency, so Dokimos uses the version you already ship. It works with 4.x from 4.11.0 on. Version 5 of the SDK changed the types that this module reads, and is not supported yet.
+**Bring your own SDK version.** `openai-java` is a `provided` dependency, so Dokimos uses the version you already ship. It works with version 5, and with version 4 from 4.11.0 on. For version 5 you need Dokimos 1.1.0 or later.
 
 ## Setup
 
@@ -74,7 +74,7 @@ var params = ChatCompletionCreateParams.builder()
 tools.forEach(params::addTool); // your List<ChatCompletionTool>
 
 for (int i = 0; i < 10; i++) {
-    var message = client.chat().completions().create(params.build()).choices().get(0).message();
+    var message = client.chat().completions().create(params.build()).choicesOrThrow().get(0).messageOrThrow();
     params.addMessage(message);
 
     var toolCalls = message.toolCalls().orElse(List.of());
@@ -85,12 +85,12 @@ for (int i = 0; i < 10; i++) {
 
     for (var toolCall : toolCalls) {
         var func = toolCall.asFunction();
-        String result = yourApp.executeTool(func.function().name(), func.function().arguments(Map.class));
+        String result = yourApp.executeTool(func.functionOrThrow().nameOrThrow(), func.functionOrThrow().arguments(Map.class));
 
         traceBuilder.addToolCall(OpenAiSupport.toToolCall(toolCall, result));
 
         params.addMessage(ChatCompletionToolMessageParam.builder()
-            .toolCallId(func.id())
+            .toolCallId(func.idOrThrow())
             .content(result)
             .build());
     }
@@ -98,6 +98,8 @@ for (int i = 0; i < 10; i++) {
 
 AgentTrace trace = traceBuilder.build();
 ```
+
+The code uses version 5 of the SDK. With version 4, call `choices()`, `message()`, `function()`, `name()` and `id()` instead of the methods that end in `OrThrow`.
 
 For a single response, capture the whole thing at once with `OpenAiSupport.toAgentTrace(message, id -> resultFor(id))`, which pulls the final text and every function tool call. A `resultLookup` that returns `null` is fine when you have not executed the tools.
 

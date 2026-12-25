@@ -181,6 +181,15 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
+      # The step above calls OpenAI with version 4 of the SDK, the default of dokimos-openai.
+      - name: Run the dokimos-openai integration tests with version 5 of the SDK
+        if: ${{ !cancelled() }}
+        run: |
+          mvn -B install -DskipTests -Dmaven.javadoc.skip -pl dokimos-openai -am
+          mvn -B verify -pl dokimos-openai -Dgroups=integration -Dopenai-java.version=5.12.1 -Dfailsafe.rerunFailingTestsCount=2
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@v5
         if: success() || failure()
@@ -277,10 +286,17 @@ jobs:
           - module: dokimos-adk-kotlin
             property: google-adk-kotlin.version
             version: '2.2.0'
-          # openai-java 5 changed most of the types that the module uses, so only 4.x works.
+          # openai-java 5 changed the return type of most getters. The module uses only methods that both
+          # versions have, so the JAR built for 4.11.0 must pass on 5.x too.
           - module: dokimos-openai
             property: openai-java.version
             version: '4.119.0'
+          - module: dokimos-openai
+            property: openai-java.version
+            version: '5.0.0'
+          - module: dokimos-openai
+            property: openai-java.version
+            version: '5.12.1'
 
     steps:
       - uses: actions/checkout@v4

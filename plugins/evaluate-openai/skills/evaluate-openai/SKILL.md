@@ -13,7 +13,7 @@ Set up Dokimos agent evaluation for an agent built directly on the OpenAI Java S
 - **Runnable example**: `dokimos-examples/src/main/java/dev/dokimos/examples/basic/OpenAIAgentEvaluationExample.java`
 - **Agent data model and evaluators**: `dokimos-core/src/main/java/dev/dokimos/core/agents/` and `.../evaluators/agents/`
 
-Add the `dev.dokimos:dokimos-openai` dependency (it brings in `dokimos-core`). It expects you to supply your own `com.openai:openai-java` version.
+Add the `dev.dokimos:dokimos-openai` dependency (it brings in `dokimos-core`). It expects you to supply your own `com.openai:openai-java` version (4.11.0 or later, or 5.x with Dokimos 1.1.0 or later). The code below uses version 5. With version 4, drop `OrThrow` from the method names.
 
 ## The support class
 
@@ -32,14 +32,14 @@ Arguments are parsed from the model's JSON; if they cannot be parsed they defaul
 AgentTrace.Builder trace = AgentTrace.builder();
 
 for (int i = 0; i < MAX_TURNS; i++) {
-    var message = client.chat().completions().create(params).choices().get(0).message();
+    var message = client.chat().completions().create(params).choicesOrThrow().get(0).messageOrThrow();
     var toolCalls = message.toolCalls().orElse(List.of());
     if (toolCalls.isEmpty()) {
         trace.finalResponse(message.content().orElse(""));
         break;
     }
     for (var toolCall : toolCalls) {
-        String result = executeTool(toolCall.asFunction().function().name());
+        String result = executeTool(toolCall.asFunction().functionOrThrow().nameOrThrow());
         trace.addToolCall(OpenAiSupport.toToolCall(toolCall, result));
         // feed the result back to the model as a tool message, then continue the loop
     }

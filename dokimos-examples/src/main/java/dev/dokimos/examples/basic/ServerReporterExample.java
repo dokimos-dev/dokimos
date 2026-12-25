@@ -79,7 +79,8 @@ public class ServerReporterExample {
                             .addUserMessage(example.input())
                             .build());
 
-            String answer = response.choices().get(0).message().content().orElse("");
+            String answer =
+                    response.choicesOrThrow().get(0).messageOrThrow().content().orElse("");
             System.out.println("Response: " + answer);
 
             return Map.of("output", answer);

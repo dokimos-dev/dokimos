@@ -98,8 +98,8 @@ const config: Config = {
   // at build time from the newest GitHub release (see createConfig below); these
   // are the offline fallback.
   customFields: {
-    dokimosVersion: "1.1.1",
-    latestVersion: "1.1.1",
+    dokimosVersion: "1.1.2",
+    latestVersion: "1.1.2",
   },
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -234,7 +234,7 @@ const config: Config = {
 };
 
 export default async function createConfig(): Promise<Config> {
-  const latestVersion = await latestReleaseVersion("1.1.1");
+  const latestVersion = await latestReleaseVersion("1.1.2");
   return {
     ...config,
     customFields: { ...config.customFields, dokimosVersion: latestVersion, latestVersion },

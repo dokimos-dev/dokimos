@@ -7,6 +7,38 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.1.2",
+    date: "December 2026",
+    lead: "Tool calls are recorded correctly in more cases, so scores can change. If you use Embabel, please update.",
+    groups: [
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Embabel",
+            body: "The collector never read the result of a tool, so every call counted as failed.",
+          },
+          {
+            title: "Failed tool calls",
+            body: "ToolErrorEvaluator finds more failures with Google ADK, Koog and Spring AI Alibaba 2.1. An empty error field in a result is no longer a failure.",
+          },
+          {
+            title: "Waiting tool calls",
+            body: "A call that waits for an approval or a later answer no longer counts as failed with Google ADK and Embabel.",
+          },
+          {
+            title: "Lost and mixed up calls",
+            body: "Koog and Embabel keep all calls when tools run in parallel. Spring AI matches results correctly when the model sends no ids.",
+          },
+          {
+            title: "Images in tool results",
+            body: "A LangChain4j tool that returns an image no longer stops the conversion with an exception.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.1.1",
     date: "December 2026",
     lead: "ToolErrorEvaluator finds failed tool calls that it missed before, so scores can change.",

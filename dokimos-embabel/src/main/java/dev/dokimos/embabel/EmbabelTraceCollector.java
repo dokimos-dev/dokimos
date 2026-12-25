@@ -5,8 +5,10 @@ import com.embabel.agent.api.event.AgentProcessEvent;
 import com.embabel.agent.api.event.AgenticEventListener;
 import com.embabel.agent.api.event.ToolCallRequestEvent;
 import com.embabel.agent.api.event.ToolCallResponseEvent;
+import com.embabel.agent.api.tool.ToolControlFlowSignal;
 import com.embabel.agent.core.AgentProcess;
 import com.embabel.agent.core.Usage;
+import com.embabel.agent.core.hitl.AwaitableResponseException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.CallMetrics;
@@ -46,16 +48,19 @@ import java.util.Set;
  *
  * <p>The collector maps every {@link ToolCallResponseEvent} to one {@link ToolCall}, reading
  * the tool name and raw arguments from the back-referenced {@link ToolCallRequestEvent} and the
- * tool result from the response event's {@code kotlin.Result}. The {@code kotlin.Result} accessor
- * is name-mangled and cannot be called from Java source, so it is read through a single reflective
- * helper that unwraps the boxed result and never throws.
+ * tool result from the response event's {@code kotlin.Result}.
  *
- * <p><strong>Silent-drop contract.</strong> A tool call that is requested but never produces a
- * {@link ToolCallResponseEvent} (for example, a tool that fails mid-run) is absent from the trace,
- * because only response events map to a {@link ToolCall}. This is intentional.
+ * <p>When a tool fails, its call is recorded with the result {@code {"error": "<message>"}} and the
+ * metadata entry {@code error=true}, so {@code ToolErrorEvaluator} counts it as failed. A tool that asks
+ * the agent to plan again or to stop did not fail. A tool that waits for a person has the metadata entry
+ * {@code pending=true}. Before version 1.5.3, Embabel reports most tool failures as a normal result, so
+ * the collector cannot recognize them.
  *
- * <p>The collector is not thread-safe and is meant for a single agent run. To reuse one instance
- * across runs, call {@link #reset()} between runs.
+ * <p>A tool call that never produces a {@link ToolCallResponseEvent} (for example, a call to a tool that
+ * does not exist) is absent from the trace.
+ *
+ * <p>The tools of one run may finish on several threads. The collector is meant for a single agent run.
+ * To reuse one instance across runs, call {@link #reset()} between runs.
  */
 @Experimental
 public final class EmbabelTraceCollector implements AgenticEventListener {
@@ -88,7 +93,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
      * @param event the process event, never null in practice
      */
     @Override
-    public void onProcessEvent(AgentProcessEvent event) {
+    public synchronized void onProcessEvent(AgentProcessEvent event) {
         if (event instanceof ToolCallResponseEvent response) {
             recordToolCall(response);
         } else if (event instanceof AgentProcessCompletedEvent completed) {
@@ -182,15 +187,17 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
 
         ToolCall.Builder builder = ToolCall.builder().name(name).arguments(parseArguments(request.getToolInput()));
 
-        Object result = invokeMangledResult(response);
-        String resultValue = resultValueOrNull(result);
-        if (resultValue != null) {
-            builder.result(resultValue);
-        } else {
-            String error = resultErrorOrNull(result);
-            if (error != null) {
-                builder.metadata("error", error);
-            }
+        Object payload = resultPayload(response);
+        Throwable failure = failureOrNull(payload);
+        if (failure instanceof AwaitableResponseException) {
+            builder.metadata("pending", true);
+        } else if (failure instanceof ToolControlFlowSignal) {
+            // The tool asked the agent to plan again or to stop, which is not a failure
+            builder.result(messageOf(failure));
+        } else if (failure != null) {
+            builder.resultJson(Map.of("error", messageOf(failure))).metadata("error", true);
+        } else if (payload != null) {
+            builder.result(String.valueOf(payload));
         }
 
         String correlationId = request.getCorrelationId();
@@ -210,11 +217,11 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
     }
 
     /**
-     * Returns the tool calls captured so far, in execution order.
+     * Returns the tool calls captured so far, in the order they finished.
      *
      * @return an immutable copy of the captured tool calls
      */
-    public List<ToolCall> toolCalls() {
+    public synchronized List<ToolCall> toolCalls() {
         return List.copyOf(toolCalls);
     }
 
@@ -226,7 +233,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
      *
      * @return an immutable copy of the observed tool names
      */
-    public List<String> observedToolNames() {
+    public synchronized List<String> observedToolNames() {
         return List.copyOf(observedToolNames);
     }
 
@@ -239,7 +246,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
      *
      * @return an agent trace carrying the captured tool calls in order
      */
-    public AgentTrace trace() {
+    public synchronized AgentTrace trace() {
         AgentTrace.Builder builder = AgentTrace.builder().toolCalls(List.copyOf(toolCalls));
         if (finalResponse != null) {
             builder.finalResponse(finalResponse);
@@ -280,7 +287,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
      * @param prices the price lookup consulted only when Embabel reported no cost, or null to skip it
      * @return the captured call metrics, or null if no completion event was observed
      */
-    public CallMetrics callMetrics(String model, PriceTable prices) {
+    public synchronized CallMetrics callMetrics(String model, PriceTable prices) {
         if (tokensIn == null && tokensOut == null && costUsd == null && latencyMs == null) {
             return null;
         }
@@ -297,7 +304,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
      * <p>Call between runs when reusing one collector instance to prevent tool calls from a prior
      * run leaking into the next trace.
      */
-    public void reset() {
+    public synchronized void reset() {
         toolCalls.clear();
         observedToolNames.clear();
         finalResponse = null;
@@ -327,16 +334,19 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
     }
 
     /**
-     * Invokes the name-mangled {@code ToolCallResponseEvent.getResult-d1pmJ48()} accessor, which
-     * returns a boxed {@code kotlin.Result} and cannot be referenced from Java source. Returns the
-     * boxed result object, or null if it cannot be read; never throws.
+     * Reads the name-mangled {@code ToolCallResponseEvent.getResult-d1pmJ48()} accessor, which cannot be
+     * called from Java source. {@code kotlin.Result} is an inline class, so the accessor returns the
+     * content of the result: the value of a success, or a {@code Result.Failure}. Returns null if it
+     * cannot be read; never throws.
      */
-    private static Object invokeMangledResult(ToolCallResponseEvent response) {
+    private static Object resultPayload(ToolCallResponseEvent response) {
         for (Method method : response.getClass().getMethods()) {
             if (method.getParameterCount() == 0 && method.getName().startsWith("getResult-")) {
                 try {
-                    method.setAccessible(true);
-                    return method.invoke(response);
+                    Object payload = method.invoke(response);
+                    boolean boxed = payload != null
+                            && "kotlin.Result".equals(payload.getClass().getName());
+                    return boxed ? payload.getClass().getMethod("unbox-impl").invoke(payload) : payload;
                 } catch (ReflectiveOperationException e) {
                     return null;
                 }
@@ -345,74 +355,21 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
         return null;
     }
 
-    /**
-     * The single reflective {@code kotlin.Result} unwrap helper (decision O1).
-     *
-     * <p>{@code kotlin.Result} is an inline value class; its public Java surface is the mangled
-     * {@code -impl} statics plus the instance {@code unbox-impl()}. There is no public
-     * {@code getOrNull} on the boxed instance and none in {@code kotlin.ResultKt} at this version, so
-     * we unbox the raw payload, treat a failure payload as no value, and stringify a present success
-     * value. Returns null for a failure or absent value and never throws.
-     */
-    private static String resultValueOrNull(Object kotlinResult) {
-        Object payload = unboxPayload(kotlinResult);
-        if (payload == null || isFailurePayload(payload)) {
-            return null;
-        }
-        return String.valueOf(payload);
-    }
-
-    /**
-     * Reads the failure message from a boxed {@code kotlin.Result}, if it carries one. Returns null
-     * for a success or when the exception cannot be read; never throws.
-     */
-    private static String resultErrorOrNull(Object kotlinResult) {
-        Object payload = unboxPayload(kotlinResult);
-        if (payload == null || !isFailurePayload(payload)) {
-            return null;
-        }
+    /** Returns the exception of a failed {@code kotlin.Result}, or null for a success; never throws. */
+    private static Throwable failureOrNull(Object payload) {
         try {
-            Class<?> result = Class.forName("kotlin.Result");
-            Method exceptionOrNull = result.getMethod("exceptionOrNull-impl", Object.class);
-            Object throwable = exceptionOrNull.invoke(null, payload);
-            if (throwable instanceof Throwable t) {
-                return t.getMessage() != null ? t.getMessage() : t.getClass().getName();
-            }
-        } catch (ReflectiveOperationException ignored) {
-            // never throw out of the collector
-        }
-        return null;
-    }
-
-    /**
-     * Calls the boxed {@code kotlin.Result}'s {@code unbox-impl()} to obtain its raw payload (the
-     * success value, or a {@code Result.Failure} wrapper for a failure). Returns null if the value
-     * cannot be unboxed; never throws.
-     */
-    private static Object unboxPayload(Object kotlinResult) {
-        if (kotlinResult == null) {
-            return null;
-        }
-        try {
-            Method unbox = kotlinResult.getClass().getMethod("unbox-impl");
-            return unbox.invoke(kotlinResult);
+            return (Throwable) Class.forName("kotlin.Result")
+                    .getMethod("exceptionOrNull-impl", Object.class)
+                    .invoke(null, payload);
         } catch (ReflectiveOperationException e) {
             return null;
         }
     }
 
-    /**
-     * Tests whether an unboxed {@code kotlin.Result} payload represents a failure via the static
-     * {@code isFailure-impl(Object)} accessor. Returns false if it cannot be determined; never throws.
-     */
-    private static boolean isFailurePayload(Object payload) {
-        try {
-            Class<?> result = Class.forName("kotlin.Result");
-            Method isFailure = result.getMethod("isFailure-impl", Object.class);
-            Object value = isFailure.invoke(null, payload);
-            return Boolean.TRUE.equals(value);
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
+    private static String messageOf(Throwable failure) {
+        String message = failure.getMessage();
+        return message != null && !message.isBlank()
+                ? message
+                : failure.getClass().getName();
     }
 }

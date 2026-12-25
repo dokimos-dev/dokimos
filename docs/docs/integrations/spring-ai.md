@@ -700,7 +700,7 @@ When a tool throws, its call is recorded with the result `{"error": "<message>"}
 
 ### Convert messages you already have
 
-If you run the tool loop yourself, you already hold the messages. `toAgentTrace` builds the trace from the `AssistantMessage` and its `ToolResponseMessage`s, and matches results to calls by tool-call id. `toToolDefinitions` converts the Spring AI tool definitions.
+If you run the tool loop yourself, you already hold the messages. `toAgentTrace` builds the trace from the `AssistantMessage` and its `ToolResponseMessage`s, and matches results to calls by tool-call id. If the model provider sends no ids, it uses the tool name and the order. `toToolDefinitions` converts the Spring AI tool definitions.
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">
@@ -725,7 +725,22 @@ val testCase = trace.toTestCase("What's the weather in Paris?", tools)
   </TabItem>
 </Tabs>
 
-`toAgentTrace(message)` without tool responses builds a trace from the tool calls alone. Use it when you only check which tools the agent chose.
+`toAgentTrace(message)` without tool responses builds a trace from the tool calls alone. Use it when you only check which tools the agent chose. `ToolErrorEvaluator` counts calls without a result as failed.
+
+When a tool throws, Spring AI sends the message of the exception to the model as a normal result. The messages do not say that the tool failed, so `ToolErrorEvaluator` counts the call as successful. To change that, return the message as JSON with an `error` field:
+
+```java
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.ai.model.tool.ToolCallingManager;
+
+ObjectMapper mapper = new ObjectMapper();
+ToolCallingManager toolCallingManager = ToolCallingManager.builder()
+    .toolExecutionExceptionProcessor(e ->
+        mapper.createObjectNode().put("error", String.valueOf(e.getMessage())).toString())
+    .build();
+```
+
+Use this manager in your tool loop. The processor also handles checked exceptions, which stop the run by default. If you create a tool response yourself with Spring AI 2.1 or later, set `isError` on its `ToolResultPart` instead.
 
 ## Bridge Spring AI evaluators
 

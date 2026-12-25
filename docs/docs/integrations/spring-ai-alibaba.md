@@ -270,6 +270,31 @@ See [Agent Evaluation](../evaluation/agent-evaluation) for the full set of agent
 
 :::
 
+## Failed tool calls
+
+When a `@Tool` method throws, Spring AI Alibaba sends the message of the exception to the model as a normal result, so `ToolErrorEvaluator` counts the call as successful. To change that, return the message as JSON with an `error` field:
+
+```java
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+ObjectMapper mapper = new ObjectMapper();
+ReactAgent agent = ReactAgent.builder()
+    .name("assistant")
+    .model(chatModel)
+    .tools(toolCallbacks)
+    .toolExecutionExceptionProcessor(e ->
+        mapper.createObjectNode().put("error", String.valueOf(e.getMessage())).toString())
+    .build();
+```
+
+Spring AI Alibaba handles other failures itself, for example a timeout or a `ToolCallback` that throws another exception. Since version 2.1 it marks these results as errors, and Dokimos counts them as failed. With version 1.1, use a predicate, because such a result starts with `Error: `:
+
+```java
+ToolErrorEvaluator toolError = ToolErrorEvaluator.builder()
+    .errorDetector(result -> result.startsWith("Error: "))
+    .build();
+```
+
 ## Judges and async tasks
 
 For judging and plain async execution, this module does not add its own `asJudge` or `asyncTask`. Spring AI Alibaba agents run on a standard Spring AI `ChatModel` or `ChatClient`, so use `SpringAiSupport.asJudge(...)` and `SpringAiSupport.asyncTask(...)` from the [Spring AI integration](./spring-ai) directly.

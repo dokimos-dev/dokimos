@@ -15,20 +15,23 @@ import dev.dokimos.core.TaskResult;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.evaluation.EvaluationRequest;
 import org.springframework.ai.evaluation.EvaluationResponse;
@@ -686,8 +689,8 @@ public final class SpringAiSupport {
      * Builds an {@link AgentTrace} from a Spring AI {@link AssistantMessage} and the
      * tool responses produced for it.
      *
-     * <p>Each tool call is matched to its result by tool-call id from the supplied
-     * {@link ToolResponseMessage}s, so the resulting trace carries both the agent's
+     * <p>Each tool call is matched to its result from the supplied {@link ToolResponseMessage}s as in
+     * {@link #toToolCalls(AssistantMessage, List)}, so the resulting trace carries both the agent's
      * tool calls and what those tools returned.
      *
      * <pre>{@code
@@ -719,7 +722,11 @@ public final class SpringAiSupport {
 
     /**
      * Extracts {@link ToolCall}s from a Spring AI {@link AssistantMessage}, attaching
-     * results from the supplied tool responses by tool-call id.
+     * results from the supplied tool responses by tool-call id. If ids are missing or repeated, results
+     * are matched by tool name and position.
+     *
+     * <p>Since Spring AI 2.1, a tool response can say that the tool failed. The metadata of such a call has
+     * {@code "error": true}. Spring AI itself does not set this flag when it runs a tool.
      *
      * @param message       the assistant message (may be null)
      * @param toolResponses the tool response messages (may be null)
@@ -729,14 +736,21 @@ public final class SpringAiSupport {
         if (message == null || message.getToolCalls() == null) {
             return List.of();
         }
-        Map<String, String> resultsById = resultsById(toolResponses);
-        return message.getToolCalls().stream()
-                .map(call -> ToolCall.builder()
-                        .name(call.name())
-                        .arguments(parseArguments(call.arguments()))
-                        .result(resultsById.get(call.id()))
-                        .build())
-                .toList();
+        List<ToolResult> results = toolResults(toolResponses);
+        List<ToolCall> toolCalls = new ArrayList<>();
+        for (AssistantMessage.ToolCall call : message.getToolCalls()) {
+            ToolResult result = takeResult(call, message.getToolCalls(), results);
+            ToolCall.Builder toolCall =
+                    ToolCall.builder().name(call.name()).arguments(parseArguments(call.arguments()));
+            if (result != null) {
+                toolCall.result(result.text());
+                if (result.failed()) {
+                    toolCall.metadata("error", true);
+                }
+            }
+            toolCalls.add(toolCall.build());
+        }
+        return List.copyOf(toolCalls);
     }
 
     /**
@@ -761,20 +775,88 @@ public final class SpringAiSupport {
                 .toList();
     }
 
-    private static Map<String, String> resultsById(List<ToolResponseMessage> toolResponses) {
+    /** What a tool returned. An id is an empty string if the model provider sent none. */
+    private record ToolResult(String id, String name, String text, boolean failed) {}
+
+    private static List<ToolResult> toolResults(List<ToolResponseMessage> toolResponses) {
         if (toolResponses == null) {
-            return Map.of();
+            return List.of();
         }
-        Map<String, String> byId = new LinkedHashMap<>();
+        List<ToolResult> results = new ArrayList<>();
         for (ToolResponseMessage message : toolResponses) {
             if (message.getResponses() == null) {
                 continue;
             }
+            // Spring AI builds the responses from the parts, so both have the same order
+            Iterator<?> parts = resultParts(message).iterator();
             for (ToolResponseMessage.ToolResponse response : message.getResponses()) {
-                byId.put(response.id(), response.responseData());
+                Object part = parts.hasNext() ? parts.next() : null;
+                String text = response.responseData();
+                results.add(new ToolResult(
+                        idOf(response.id()),
+                        response.name(),
+                        text != null ? text : mediaText(part),
+                        Boolean.TRUE.equals(read(part, "isError"))));
             }
         }
-        return byId;
+        return results;
+    }
+
+    /**
+     * Finds the result of a call by its id. Some providers send no ids or the same id twice. Then the first
+     * result with the same id and tool name belongs to the call, and it is removed for the next call.
+     */
+    private static ToolResult takeResult(
+            AssistantMessage.ToolCall call, List<AssistantMessage.ToolCall> calls, List<ToolResult> results) {
+        String id = idOf(call.id());
+        long callsWithId =
+                calls.stream().filter(other -> idOf(other.id()).equals(id)).count();
+        ToolResult found = null;
+        for (ToolResult result : results) {
+            if (!result.id().equals(id)) {
+                continue;
+            }
+            if (!id.isEmpty() && callsWithId == 1) {
+                found = result;
+            } else if (result.name() == null || result.name().equals(call.name())) {
+                results.remove(result);
+                return result;
+            }
+        }
+        return found;
+    }
+
+    private static String idOf(String id) {
+        return id == null || id.isBlank() ? "" : id;
+    }
+
+    /** Returns the {@code ToolResultPart}s of the message, which exist since Spring AI 2.1, or an empty list. */
+    private static List<?> resultParts(ToolResponseMessage message) {
+        return read(message, "getResults") instanceof List<?> parts ? parts : List.of();
+    }
+
+    /** Describes a result without any text, for example as {@code [image]}, or returns null if it is empty. */
+    private static String mediaText(Object resultPart) {
+        if (!(read(resultPart, "content") instanceof List<?> content) || content.isEmpty()) {
+            return null;
+        }
+        return content.stream()
+                .map(part -> read(part, "media") instanceof Media media
+                        ? "[" + media.getMimeType().getType() + "]"
+                        : "[unknown]")
+                .collect(Collectors.joining("\n"));
+    }
+
+    /** Calls a method that the oldest supported Spring AI version does not have. */
+    private static Object read(Object target, String method) {
+        if (target == null) {
+            return null;
+        }
+        try {
+            return target.getClass().getMethod(method).invoke(target);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
     }
 
     /** Renders a tool failure the way {@code ToolErrorEvaluator} detects it. */

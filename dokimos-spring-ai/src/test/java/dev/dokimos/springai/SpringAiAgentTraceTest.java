@@ -2,6 +2,7 @@ package dev.dokimos.springai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,12 +14,19 @@ import dev.dokimos.core.evaluators.agents.ArgMatchMode;
 import dev.dokimos.core.evaluators.agents.ArgumentMatcher;
 import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolTrajectoryEvaluator;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.content.Media;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.MimeTypeUtils;
 
 class SpringAiAgentTraceTest {
 
@@ -76,6 +84,79 @@ class SpringAiAgentTraceTest {
         AgentTrace trace = SpringAiSupport.toAgentTrace(message, List.of(results));
 
         assertThat(trace.toolCalls().get(0).result()).isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "same"})
+    @DisplayName("results of calls without their own id are matched by tool name and position")
+    void missingOrRepeatedIds(String id) {
+        AssistantMessage message =
+                message("done", List.of(call(id, "a", "{}"), call(id, "b", "{}"), call(id, "a", "{}")));
+        ToolResponseMessage results = responses(
+                new ToolResponseMessage.ToolResponse(id, "a", "a1"),
+                new ToolResponseMessage.ToolResponse(id, "b", "b1"),
+                new ToolResponseMessage.ToolResponse(id, "a", "a2"));
+
+        assertThat(SpringAiSupport.toToolCalls(message, List.of(results)))
+                .extracting(ToolCall::result)
+                .containsExactly("a1", "b1", "a2");
+    }
+
+    @Test
+    @DisplayName("without ids, the last results belong to the message if there are results of earlier turns")
+    void missingIdsWithEarlierResults() {
+        AssistantMessage message = message("done", List.of(call("", "a", "{}"), call("", "a", "{}")));
+        ToolResponseMessage earlier = responses(new ToolResponseMessage.ToolResponse("", "a", "old"));
+        ToolResponseMessage results = responses(
+                new ToolResponseMessage.ToolResponse("", "a", "a1"),
+                new ToolResponseMessage.ToolResponse("", "a", "a2"));
+
+        assertThat(SpringAiSupport.toToolCalls(message, List.of(earlier, results)))
+                .extracting(ToolCall::result)
+                .containsExactly("a1", "a2");
+    }
+
+    @Test
+    @DisplayName("a response that says the tool failed marks the call, and a result without text is described")
+    void readsToolResultParts() throws Exception {
+        assumeTrue(isSpringAi21(), "Tool results have parts since Spring AI 2.1");
+        AssistantMessage message = message("done", List.of(call("c1", "weather", "{}"), call("c2", "chart", "{}")));
+        Media image = new Media(MimeTypeUtils.IMAGE_PNG, URI.create("https://example.com/chart.png"));
+        ToolResponseMessage results = responsesFromParts(
+                resultPart("c1", "weather", part("TextPart", String.class, "no such city"), true),
+                resultPart("c2", "chart", part("MediaPart", Media.class, image), false));
+
+        List<ToolCall> calls = SpringAiSupport.toToolCalls(message, List.of(results));
+
+        assertThat(calls.get(0).result()).isEqualTo("no such city");
+        assertThat(calls.get(0).metadata()).isEqualTo(Map.of("error", true));
+        assertThat(calls.get(1).result()).isEqualTo("[image]");
+        assertThat(calls.get(1).metadata()).isEmpty();
+    }
+
+    // The module compiles against Spring AI 1.x, so the tests create the parts by reflection.
+
+    private static final String PARTS = "org.springframework.ai.chat.messages.part.";
+
+    private static boolean isSpringAi21() {
+        return ClassUtils.isPresent(PARTS + "ToolResultPart", null);
+    }
+
+    private static Object part(String type, Class<?> contentType, Object content) throws Exception {
+        return Class.forName(PARTS + type).getMethod("of", contentType).invoke(null, content);
+    }
+
+    private static Object resultPart(String id, String name, Object content, boolean isError) throws Exception {
+        return Class.forName(PARTS + "ToolResultPart")
+                .getConstructors()[0]
+                .newInstance(id, name, List.of(content), isError, null, Map.of());
+    }
+
+    private static ToolResponseMessage responsesFromParts(Object... parts) throws Exception {
+        ToolResponseMessage.Builder builder = ToolResponseMessage.builder();
+        builder.getClass().getMethod("results", List.class).invoke(builder, List.of(parts));
+        return builder.build();
     }
 
     @Test

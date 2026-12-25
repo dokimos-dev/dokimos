@@ -8,6 +8,7 @@ import com.google.adk.agents.NodeViewAgent;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.apps.App;
 import com.google.adk.events.Event;
+import com.google.adk.events.EventActions;
 import com.google.adk.models.BaseLlm;
 import com.google.adk.models.LlmRequest;
 import com.google.adk.models.LlmResponse;
@@ -19,6 +20,7 @@ import com.google.adk.tools.BaseTool;
 import com.google.adk.workflow.Edge;
 import com.google.adk.workflow.Node;
 import com.google.adk.workflow.NodeInfo;
+import com.google.adk.workflow.RequestInput;
 import com.google.adk.workflow.Route;
 import com.google.adk.workflow.Workflow;
 import com.google.genai.types.Content;
@@ -49,11 +51,14 @@ import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.conversation.ConversationTrajectory;
 import dev.dokimos.core.conversation.ConversationalApplication;
 import dev.dokimos.core.conversation.Message;
+import dev.dokimos.core.internal.ToolErrors;
 import io.reactivex.rxjava3.core.Flowable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -97,6 +102,11 @@ public final class AdkSupport {
     private static final String DEFAULT_APP_NAME = "dokimos_eval";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private static final List<String> ERROR_KEYS = List.of("error", "errorMessage", "error_message");
+
+    /** The {@code response_type} that ADK's {@code ReflectAndRetryToolPlugin} gives a failed call. */
+    private static final String RETRY_PLUGIN_RESPONSE_TYPE = "ERROR_HANDLED_BY_REFLECT_AND_RETRY_PLUGIN";
 
     private AdkSupport() {}
 
@@ -934,7 +944,12 @@ public final class AdkSupport {
      * Each model event containing {@link FunctionCall}s is matched against the
      * {@link FunctionResponse}s in the current turn window (up to the next event containing
      * {@link FunctionCall}s), first by call {@code id} when present and non-empty, and then
-     * by tool {@code name} in order for calls without an {@code id}.
+     * by tool {@code name} in order for calls without an {@code id}. When a call gets a second
+     * response, for example after an approval, the last one counts.
+     * <p>
+     * A call that waits for an approval, a sign-in or a later answer has {@code "pending"} set to
+     * {@code true} in its metadata instead of {@code "error"}. The function calls that ADK adds
+     * itself to ask the user are left out.
      *
      * @param events the ADK events in chronological order (may be null or empty)
      * @return the extracted tool calls in order, never null
@@ -950,6 +965,7 @@ public final class AdkSupport {
             List<FunctionResponse> responses = cleanEvents.get(i).functionResponses();
             usedResponse[i] = new boolean[responses != null ? responses.size() : 0];
         }
+        Map<String, List<Integer>> eventsById = eventsById(cleanEvents);
 
         List<ToolCall> result = new ArrayList<>();
         for (int i = 0; i < cleanEvents.size(); i++) {
@@ -959,7 +975,7 @@ public final class AdkSupport {
                 continue;
             }
             for (FunctionCall call : calls) {
-                if (call == null) {
+                if (call == null || isRequestToUser(call)) {
                     continue;
                 }
                 String name = call.name().orElse("");
@@ -968,11 +984,32 @@ public final class AdkSupport {
                 }
                 String callId = call.id().orElse("");
                 FunctionResponse matchedResponse = null;
+                Event responseEvent = null;
 
-                // 1. Match by non-empty call ID across subsequent events (handles parallel branches)
+                // 1. Match by non-empty call ID across subsequent events (handles parallel branches).
+                // The last response wins, unless another call uses the same ID.
                 if (!callId.isBlank()) {
-                    for (int j = i; j < cleanEvents.size() && matchedResponse == null; j++) {
-                        List<FunctionResponse> responses = cleanEvents.get(j).functionResponses();
+                    boolean sharedId = calls.stream()
+                                    .filter(other -> other != null
+                                            && callId.equals(other.id().orElse("")))
+                                    .count()
+                            > 1;
+                    for (int j : eventsById.getOrDefault(callId, List.of())) {
+                        if (j < i) {
+                            continue;
+                        }
+                        if (sharedId && matchedResponse != null) {
+                            break;
+                        }
+                        Event next = cleanEvents.get(j);
+                        if (j > i && hasCall(next, callId)) {
+                            if (sameExecutionStream(event, next)) {
+                                break;
+                            }
+                            sharedId = true;
+                            continue;
+                        }
+                        List<FunctionResponse> responses = next.functionResponses();
                         if (responses == null || responses.isEmpty()) {
                             continue;
                         }
@@ -984,6 +1021,7 @@ public final class AdkSupport {
                             if (candidate != null
                                     && callId.equals(candidate.id().orElse(""))) {
                                 matchedResponse = candidate;
+                                responseEvent = next;
                                 usedResponse[j][r] = true;
                                 break;
                             }
@@ -1011,8 +1049,11 @@ public final class AdkSupport {
                             }
                             FunctionResponse candidate = responses.get(r);
                             if (candidate != null
-                                    && name.equals(candidate.name().orElse(""))) {
+                                    && name.equals(candidate.name().orElse(""))
+                                    && (callId.isBlank()
+                                            || candidate.id().orElse("").isBlank())) {
                                 matchedResponse = candidate;
+                                responseEvent = next;
                                 usedResponse[j][r] = true;
                                 break;
                             }
@@ -1020,7 +1061,7 @@ public final class AdkSupport {
                     }
                 }
 
-                result.add(toToolCall(call, matchedResponse, event));
+                result.add(toToolCall(call, matchedResponse, event, isPending(callId, event, responseEvent)));
             }
         }
 
@@ -1042,7 +1083,7 @@ public final class AdkSupport {
      */
     public static ToolCall toToolCall(FunctionCall call, FunctionResponse response) {
         Objects.requireNonNull(call, "call must not be null");
-        return toToolCall(call, response, null);
+        return toToolCall(call, response, null, false);
     }
 
     // -------------------------------------------------------------------------
@@ -1420,12 +1461,71 @@ public final class AdkSupport {
         if (map == null || map.isEmpty()) {
             return false;
         }
-        Object err = map.get("error");
-        if (err != null && !Boolean.FALSE.equals(err) && !err.toString().isBlank()) {
+        for (String key : ERROR_KEYS) {
+            if (ToolErrors.isErrorValue(map.get(key))) {
+                return true;
+            }
+        }
+        if (ToolErrors.isSet(map.get("isError")) || ToolErrors.isSet(map.get("is_error"))) {
             return true;
         }
         Object status = map.get("status");
-        return status != null && "error".equalsIgnoreCase(status.toString());
+        return (status != null && "error".equalsIgnoreCase(status.toString()))
+                || RETRY_PLUGIN_RESPONSE_TYPE.equals(map.get("response_type"));
+    }
+
+    /**
+     * Returns whether ADK added this function call itself to ask the user for something. A model can
+     * call a tool with the name {@code adk_request_input} too, but only ADK sends an interrupt ID.
+     */
+    static boolean isRequestToUser(FunctionCall call) {
+        String name = call.name().orElse("");
+        return name.equals("adk_request_confirmation")
+                || name.equals("adk_request_credential")
+                || (name.equals(RequestInput.FUNCTION_CALL_NAME)
+                        && call.args().orElse(Map.of()).containsKey("interruptId"));
+    }
+
+    /** Returns whether the tool asked for an approval or a sign-in, so its response is a placeholder. */
+    static boolean isWaitingForUser(EventActions actions, String callId) {
+        return actions != null
+                && (actions.requestedToolConfirmations().containsKey(callId)
+                        || actions.requestedAuthConfigs().containsKey(callId));
+    }
+
+    private static boolean isPending(String callId, Event callEvent, Event responseEvent) {
+        if (responseEvent != null) {
+            return isWaitingForUser(responseEvent.actions(), callId);
+        }
+        return callEvent.longRunningToolIds().orElse(Set.of()).contains(callId);
+    }
+
+    /** Maps each call ID to the positions of the events that have a call or a response with it. */
+    private static Map<String, List<Integer>> eventsById(List<Event> events) {
+        Map<String, List<Integer>> positions = new HashMap<>();
+        for (int i = 0; i < events.size(); i++) {
+            Set<String> ids = new HashSet<>();
+            if (events.get(i).functionCalls() != null) {
+                events.get(i).functionCalls().stream()
+                        .filter(Objects::nonNull)
+                        .forEach(call -> ids.add(call.id().orElse("")));
+            }
+            if (events.get(i).functionResponses() != null) {
+                events.get(i).functionResponses().stream()
+                        .filter(Objects::nonNull)
+                        .forEach(response -> ids.add(response.id().orElse("")));
+            }
+            for (String id : ids) {
+                positions.computeIfAbsent(id, key -> new ArrayList<>()).add(i);
+            }
+        }
+        return positions;
+    }
+
+    private static boolean hasCall(Event event, String callId) {
+        return event.functionCalls() != null
+                && event.functionCalls().stream()
+                        .anyMatch(call -> callId.equals(call.id().orElse("")));
     }
 
     static Runner runnerFor(Node node) {
@@ -1776,7 +1876,7 @@ public final class AdkSupport {
         return true;
     }
 
-    private static ToolCall toToolCall(FunctionCall call, FunctionResponse response, Event callEvent) {
+    private static ToolCall toToolCall(FunctionCall call, FunctionResponse response, Event callEvent, boolean pending) {
         String name = call.name().orElse("");
         Map<String, Object> args = call.args().orElse(Map.of());
         String result = serializeFunctionResponse(response);
@@ -1788,7 +1888,9 @@ public final class AdkSupport {
                 && !response.id().get().isBlank()) {
             builder.metadata("id", response.id().get());
         }
-        if (response != null && response.response().isPresent()) {
+        if (pending) {
+            builder.metadata("pending", true);
+        } else if (response != null && response.response().isPresent()) {
             builder.metadata("error", isErrorMap(response.response().get()));
         }
         if (callEvent != null) {

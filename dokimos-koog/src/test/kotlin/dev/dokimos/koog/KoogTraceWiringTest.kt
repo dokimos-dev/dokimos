@@ -1,6 +1,8 @@
 package dev.dokimos.koog
 
 import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.core.agent.AIAgentService
+import ai.koog.agents.core.agent.createAgentTool
 import ai.koog.agents.core.tools.ToolException
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.core.tools.annotations.LLMDescription
@@ -14,6 +16,7 @@ import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import ai.koog.agents.core.tools.Tool as KoogTool
 
 /** Runs a real agent with a mocked model, because [collectAgentTrace] finds Koog's methods by name. */
 class KoogTraceWiringTest {
@@ -96,6 +99,72 @@ class KoogTraceWiringTest {
 
         assertThat(call.name()).isEqualTo("getHumidity")
         assertThat(call.metadata()).containsEntry("error", true)
+    }
+
+    @Tool
+    @LLMDescription("Returns the note of a booking")
+    fun findNote(booking: String): String? = null.takeIf { booking.isNotEmpty() }
+
+    @Test
+    fun `collectAgentTrace records a tool that returns null as a success`() {
+        val collector = KoogTraceCollector()
+        val agent = AIAgent(
+            promptExecutor = getMockExecutor {
+                mockLLMAnswer("There is no note.").asDefaultResponse
+                mockLLMToolCall(::findNote, "42") onRequestEquals "Is there a note?"
+            },
+            llmModel = mockk<LLModel>(relaxed = true),
+            toolRegistry = ToolRegistry { tool(::findNote.asTool()) },
+        ) {
+            install(EventHandler) { collectAgentTrace(collector) }
+        }
+
+        val trace = collector.toAgentTrace(agent.runBlocking("Is there a note?"))
+
+        assertThat(trace.toolCalls().single().result()).isEqualTo("null")
+        val result = ToolErrorEvaluator.builder().build().evaluate(trace.toTestCase("Is there a note?", listOf()))
+        assertThat(result.score()).isEqualTo(1.0)
+    }
+
+    @Test
+    fun `collectAgentTrace marks an agent used as a tool that fails`() {
+        // One step is not enough to finish, so the inner agent throws.
+        val helper = AIAgentService(
+            promptExecutor = getMockExecutor {
+                mockLLMAnswer("Hi.").asDefaultResponse
+            },
+            llmModel = mockk<LLModel>(relaxed = true),
+            maxIterations = 1,
+        )
+            .createAgentTool<String, String>("helper", "Answers questions")
+
+        @Suppress("UNCHECKED_CAST")
+        val tool = helper as KoogTool<Any?, Any?>
+        val collector = KoogTraceCollector()
+        val agent = AIAgent(
+            promptExecutor = getMockExecutor {
+                mockLLMAnswer("I do not know.").asDefaultResponse
+                mockLLMToolCall(tool, agentToolInput("hi")) onRequestEquals "Ask the helper"
+            },
+            llmModel = mockk<LLModel>(relaxed = true),
+            toolRegistry = ToolRegistry { tool(tool) },
+        ) {
+            install(EventHandler) { collectAgentTrace(collector) }
+        }
+
+        val call = collector.toAgentTrace(agent.runBlocking("Ask the helper")).toolCalls().single()
+
+        assertThat(call.result()).contains("\"successful\":false")
+        assertThat(call.metadata()).containsEntry("error", true)
+    }
+
+    /** Since version 0.7, Koog wraps the input of an agent used as a tool. */
+    private fun agentToolInput(input: String): Any = try {
+        Class.forName("ai.koog.agents.core.agent.AIAgentTool\$AgentToolInput")
+            .getConstructor(Any::class.java)
+            .newInstance(input)
+    } catch (e: ClassNotFoundException) {
+        input
     }
 
     @Test

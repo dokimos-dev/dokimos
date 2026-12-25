@@ -355,6 +355,26 @@ collector.reset()
   </TabItem>
 </Tabs>
 
+### Failed and waiting tool calls
+
+[`ToolErrorEvaluator`](../evaluation/agent-evaluation#toolerrorevaluator) reads two entries in the metadata of a `ToolCall`. Dokimos sets `error` to `true` when the response of the tool matches one of these conditions:
+
+- It has an `error`, `errorMessage` or `error_message` entry that is not empty, `false` or zero.
+- It has `isError` or `is_error` set to `true`, as MCP tools report it.
+- It has `status` set to `error`. Upper and lower case are the same. Other values, such as `failed`, do not count.
+- It comes from `ReflectAndRetryToolPlugin`, which answers a failed call with advice for the model.
+
+ADK for Kotlin puts the return value of a `@Tool` function under the key `result`. If `result` is the only key and holds a map or an object, Dokimos looks inside it. So a `@Tool` function that returns a support ticket with `status` set to `error` counts as failed too. Use another name for such a field.
+
+A call that waits for an approval, a sign-in or a later answer has `pending` set to `true` instead of `error`. The evaluator leaves it out of the score. After the user answers, the last response counts. A rejected call counts as failed. The calls that ADK adds itself to ask the user, such as `adk_request_confirmation`, are not in the trace.
+
+ADK does not report every failure:
+
+- If a tool throws and no callback handles the exception, `toAgentTrace(agent, input)` throws it too. `AdkTraceCollector` still has the failed call and the results of parallel calls. A trace built from the session events can show a call of a long-running or approved tool as waiting, because the events do not contain the exception. It also keeps the failure when a callback replaces the exception with a result. In ADK for Java, a `FunctionTool` turns an exception that its method throws directly into an error response.
+- If an agent inside an `AgentTool` or a `SINGLE_TURN` sub-agent fails, ADK can return the error message as a normal result. Add an `errorDetector` to `ToolErrorEvaluator` to find such messages.
+- A tool that is a node of a workflow is not a tool call in the events. Only the `AdkTraceCollector` for Java records it.
+- In a live run, a streaming tool first answers that it is running. A later error of the stream is not in the trace.
+
 ## Evaluate RAG pipelines
 
 ADK agents retrieve grounding context in two ways:

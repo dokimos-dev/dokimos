@@ -11,24 +11,32 @@ import com.embabel.agent.api.event.AgentProcessEvent;
 import com.embabel.agent.api.event.AgentProcessFailedEvent;
 import com.embabel.agent.api.event.ToolCallRequestEvent;
 import com.embabel.agent.api.event.ToolCallResponseEvent;
+import com.embabel.agent.core.AgentProcess;
+import com.embabel.agent.core.ReplanRequestedException;
+import com.embabel.agent.core.hitl.Awaitable;
+import com.embabel.agent.core.hitl.AwaitableResponseException;
+import com.embabel.common.ai.model.LlmOptions;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.OutputType;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
+import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolTrajectoryEvaluator;
 import java.lang.reflect.Method;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.mockito.stubbing.Answer;
 
 /**
- * Unit tests for {@link EmbabelTraceCollector}. Embabel's event classes are final Kotlin classes
- * with internal constructors, so they are mocked via the inline mock-maker. The name-mangled
- * {@code getResult-d1pmJ48()} accessor is stubbed with a custom {@link Answer} that returns a real
- * boxed {@code kotlin.Result} built from Java.
+ * Unit tests for {@link EmbabelTraceCollector}. The tool events are real, because a mock can return a
+ * result in another form than Embabel does. The events of the whole process are mocked.
  */
 class EmbabelTraceCollectorTest {
 
@@ -36,9 +44,9 @@ class EmbabelTraceCollectorTest {
     void happyPathCapturesToolCallsInOrder() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
 
-        collector.onProcessEvent(responseEvent(
-                "searchHotels", "{\"area\":\"EU\",\"nights\":3}", successResult("found 5 hotels"), 12L, "book"));
-        collector.onProcessEvent(responseEvent("bookHotel", "{\"id\":42}", successResult("booked"), 8L, "book"));
+        collector.onProcessEvent(
+                responseEvent("searchHotels", "{\"area\":\"EU\",\"nights\":3}", "found 5 hotels", 12L, "book"));
+        collector.onProcessEvent(responseEvent("bookHotel", "{\"id\":42}", "booked", 8L, "book"));
 
         List<ToolCall> calls = collector.toolCalls();
         assertThat(calls).hasSize(2);
@@ -65,7 +73,7 @@ class EmbabelTraceCollectorTest {
         collector.onProcessEvent(responseEvent(
                 "searchHotels",
                 "{\"area\":\"EU\",\"nights\":3}",
-                successResult("{\"id\":\"H1\",\"name\":\"Grand\",\"price\":120}"),
+                "{\"id\":\"H1\",\"name\":\"Grand\",\"price\":120}",
                 4L,
                 "search"));
 
@@ -82,8 +90,7 @@ class EmbabelTraceCollectorTest {
     @Test
     void jsonArrayResultReadsBackAsTypedListViaOutputType() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
-        collector.onProcessEvent(
-                responseEvent("listHotels", "{}", successResult("[{\"id\":\"H1\"},{\"id\":\"H2\"}]"), 2L, "search"));
+        collector.onProcessEvent(responseEvent("listHotels", "{}", "[{\"id\":\"H1\"},{\"id\":\"H2\"}]", 2L, "search"));
 
         ToolCall call = collector.toolCalls().get(0);
         List<HotelRef> hotels = call.resultAs(new OutputType<List<HotelRef>>() {});
@@ -94,24 +101,78 @@ class EmbabelTraceCollectorTest {
     void failureResultSetsErrorMetadataAndNoThrow() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
 
-        assertThatCode(() -> collector.onProcessEvent(responseEvent(
-                        "searchHotels", "{}", failureResult(new IllegalStateException("upstream down")), 5L, "search")))
+        assertThatCode(() -> collector.onProcessEvent(
+                        responseEvent("searchHotels", "{}", new IllegalStateException("upstream down"), 5L, "search")))
                 .doesNotThrowAnyException();
 
         ToolCall call = collector.toolCalls().get(0);
-        assertThat(call.result()).isNull();
-        assertThat(call.metadata()).containsEntry("error", "upstream down");
+        assertThat(call.result()).isEqualTo("{\"error\":\"upstream down\"}");
+        assertThat(call.metadata()).containsEntry("error", true);
+    }
+
+    @Test
+    void failureWithoutMessageNamesTheException() {
+        EmbabelTraceCollector collector = new EmbabelTraceCollector();
+        collector.onProcessEvent(responseEvent("searchHotels", "{}", new IllegalStateException(" "), 5L, "search"));
+
+        ToolCall call = collector.toolCalls().get(0);
+        assertThat(call.result()).isEqualTo("{\"error\":\"java.lang.IllegalStateException\"}");
+        assertThat(call.metadata()).containsEntry("error", true);
+    }
+
+    @Test
+    void controlFlowSignalsAreNotFailures() {
+        EmbabelTraceCollector collector = new EmbabelTraceCollector();
+        collector.onProcessEvent(
+                responseEvent("searchHotels", "{}", new ReplanRequestedException("need dates"), 5L, "search"));
+        collector.onProcessEvent(
+                responseEvent("bookHotel", "{}", new AwaitableResponseException(mock(Awaitable.class)), 5L, "book"));
+
+        ToolCall replan = collector.toolCalls().get(0);
+        assertThat(replan.result()).isEqualTo("need dates");
+        assertThat(replan.metadata()).doesNotContainKeys("error", "pending");
+        ToolCall waiting = collector.toolCalls().get(1);
+        assertThat(waiting.metadata()).containsEntry("pending", true).doesNotContainKey("error");
+        EvalTestCase testCase = collector.trace().toTestCase("book me a hotel", List.of());
+        assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
+                .isEqualTo(1.0);
+    }
+
+    @Test
+    void callsThatFinishAtTheSameTimeAreAllRecorded() throws InterruptedException {
+        EmbabelTraceCollector collector = new EmbabelTraceCollector();
+        ToolCallResponseEvent event = responseEvent("searchHotels", "{}", "ok", 1L, "search");
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(8);
+        for (int i = 0; i < 8; i++) {
+            threads.execute(() -> {
+                try {
+                    start.await();
+                } catch (InterruptedException e) {
+                    return;
+                }
+                for (int call = 0; call < 5_000; call++) {
+                    collector.onProcessEvent(event);
+                }
+            });
+        }
+        start.countDown();
+        threads.shutdown();
+        while (!threads.awaitTermination(1, TimeUnit.MILLISECONDS)) {
+            collector.trace();
+        }
+
+        assertThat(collector.toolCalls()).hasSize(40_000);
     }
 
     @Test
     void blankAndMalformedInputYieldEmptyArguments() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
 
-        collector.onProcessEvent(responseEvent("a", "   ", successResult("ok"), 1L, "x"));
-        collector.onProcessEvent(responseEvent("b", "not json", successResult("ok"), 1L, "x"));
-        collector.onProcessEvent(responseEvent("c", null, successResult("ok"), 1L, "x"));
+        collector.onProcessEvent(responseEvent("a", "   ", "ok", 1L, "x"));
+        collector.onProcessEvent(responseEvent("b", "not json", "ok", 1L, "x"));
 
-        assertThat(collector.toolCalls()).hasSize(3);
+        assertThat(collector.toolCalls()).hasSize(2);
         assertThat(collector.toolCalls())
                 .allSatisfy(c -> assertThat(c.arguments()).isEmpty());
     }
@@ -171,9 +232,9 @@ class EmbabelTraceCollectorTest {
     @Test
     void toToolDefinitionsSynthesizesEmptySchemaDefinitions() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
-        collector.onProcessEvent(responseEvent("searchHotels", "{}", successResult("ok"), 1L, "x"));
-        collector.onProcessEvent(responseEvent("bookHotel", "{}", successResult("ok"), 1L, "x"));
-        collector.onProcessEvent(responseEvent("searchHotels", "{}", successResult("ok"), 1L, "x"));
+        collector.onProcessEvent(responseEvent("searchHotels", "{}", "ok", 1L, "x"));
+        collector.onProcessEvent(responseEvent("bookHotel", "{}", "ok", 1L, "x"));
+        collector.onProcessEvent(responseEvent("searchHotels", "{}", "ok", 1L, "x"));
 
         List<ToolDefinition> defs = EmbabelSupport.toToolDefinitions(collector);
         assertThat(defs).hasSize(2);
@@ -187,9 +248,8 @@ class EmbabelTraceCollectorTest {
     @Test
     void roundTripThroughRealEvaluators() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
-        collector.onProcessEvent(
-                responseEvent("searchHotels", "{\"area\":\"EU\"}", successResult("found"), 3L, "search"));
-        collector.onProcessEvent(responseEvent("bookHotel", "{\"id\":42}", successResult("booked"), 2L, "book"));
+        collector.onProcessEvent(responseEvent("searchHotels", "{\"area\":\"EU\"}", "found", 3L, "search"));
+        collector.onProcessEvent(responseEvent("bookHotel", "{\"id\":42}", "booked", 2L, "book"));
 
         AgentTrace trace = collector.trace();
         List<ToolDefinition> tools = EmbabelSupport.toToolDefinitions(collector);
@@ -217,7 +277,7 @@ class EmbabelTraceCollectorTest {
     void reusedCollectorDoesNotLeakAcrossRunsAfterReset() {
         EmbabelTraceCollector collector = new EmbabelTraceCollector();
 
-        collector.onProcessEvent(responseEvent("searchHotels", "{}", successResult("a"), 1L, "x"));
+        collector.onProcessEvent(responseEvent("searchHotels", "{}", "a", 1L, "x"));
         AgentProcessCompletedEvent firstDone = mock(AgentProcessCompletedEvent.class);
         when(firstDone.getResult()).thenReturn("run one");
         collector.onProcessEvent(firstDone);
@@ -229,7 +289,7 @@ class EmbabelTraceCollectorTest {
         assertThat(collector.observedToolNames()).isEmpty();
         assertThat(collector.trace().finalResponse()).isNull();
 
-        collector.onProcessEvent(responseEvent("bookHotel", "{}", successResult("b"), 1L, "x"));
+        collector.onProcessEvent(responseEvent("bookHotel", "{}", "b", 1L, "x"));
         assertThat(collector.toolCalls()).hasSize(1);
         assertThat(collector.toolCalls().get(0).name()).isEqualTo("bookHotel");
         assertThat(collector.observedToolNames()).containsExactly("bookHotel");
@@ -238,50 +298,26 @@ class EmbabelTraceCollectorTest {
     // --- helpers ---------------------------------------------------------------------------------
 
     /**
-     * Builds a mocked {@link ToolCallResponseEvent}. The name-mangled {@code getResult-d1pmJ48()}
-     * accessor cannot be stubbed with {@code when(...)} (it is not a valid Java identifier), so a
-     * custom default {@link Answer} returns the supplied boxed {@code kotlin.Result} for that method
-     * and delegates the rest to Mockito's normal stubbing.
+     * Builds the event that Embabel publishes after a tool ran. The result is the text that the tool
+     * returned, or the exception that it threw. Kotlin mangles the name of {@code responseEvent}, so Java
+     * can only call it by reflection.
      */
-    private static ToolCallResponseEvent responseEvent(
-            String toolName, String toolInput, Object boxedResult, long runningTimeMillis, String actionName) {
-        ToolCallRequestEvent request = mock(ToolCallRequestEvent.class);
-        lenient().when(request.getTool()).thenReturn(toolName);
-        lenient().when(request.getToolInput()).thenReturn(toolInput);
-        lenient().when(request.getCorrelationId()).thenReturn("corr-" + toolName);
-        when(request.getAction()).thenReturn(null);
-
-        Answer<Object> mangledResultAnswer = invocation -> {
-            Method method = invocation.getMethod();
-            if (method.getName().startsWith("getResult-")) {
-                return boxedResult;
-            }
-            return org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation);
-        };
-        ToolCallResponseEvent response = mock(ToolCallResponseEvent.class, mangledResultAnswer);
-        lenient().when(response.getRequest()).thenReturn(request);
-        lenient().when(response.getRunningTime()).thenReturn(Duration.ofMillis(runningTimeMillis));
-        return response;
-    }
-
-    /** Builds a real boxed {@code kotlin.Result} success carrying {@code value}, via reflection. */
-    private static Object successResult(Object value) {
+    static ToolCallResponseEvent responseEvent(
+            String toolName, String toolInput, Object result, long runningTimeMillis, String actionName) {
+        ToolCallRequestEvent request = new ToolCallRequestEvent(
+                mock(AgentProcess.class), null, toolName, null, toolInput, new LlmOptions(), "corr-" + toolName);
         try {
-            Method box = Class.forName("kotlin.Result").getMethod("box-impl", Object.class);
-            return box.invoke(null, value);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /** Builds a real boxed {@code kotlin.Result} failure wrapping {@code throwable}, via reflection. */
-    private static Object failureResult(Throwable throwable) {
-        try {
-            Object failurePayload = Class.forName("kotlin.ResultKt")
-                    .getMethod("createFailure", Throwable.class)
-                    .invoke(null, throwable);
-            Method box = Class.forName("kotlin.Result").getMethod("box-impl", Object.class);
-            return box.invoke(null, failurePayload);
+            Object kotlinResult = result instanceof Throwable failure
+                    ? Class.forName("kotlin.ResultKt")
+                            .getMethod("createFailure", Throwable.class)
+                            .invoke(null, failure)
+                    : result;
+            Method responseEvent = Arrays.stream(ToolCallRequestEvent.class.getMethods())
+                    .filter(method -> method.getName().startsWith("responseEvent"))
+                    .findFirst()
+                    .orElseThrow();
+            return (ToolCallResponseEvent)
+                    responseEvent.invoke(request, kotlinResult, Duration.ofMillis(runningTimeMillis));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

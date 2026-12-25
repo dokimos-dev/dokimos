@@ -19,6 +19,7 @@ import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,10 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 import reactor.core.publisher.Flux;
 
 /** Runs real tools through a real {@link ChatClient}. Only the model's replies are scripted. */
@@ -210,6 +214,36 @@ class SpringAiTraceCollectorTest {
         assertThat(trace.finalResponse()).isEqualTo("answer for Paris");
         EvalResult result = ToolErrorEvaluator.builder().build().evaluate(trace.toTestCase("broken Paris"));
         assertThat(result.success()).isFalse();
+    }
+
+    @Test
+    void shouldRecordAToolThatThrowsACheckedException() {
+        // Java does not allow this in a ToolCallback, but Kotlin does
+        ToolCallback tool = mock(ToolCallback.class);
+        when(tool.getToolDefinition())
+                .thenReturn(DefaultToolDefinition.builder()
+                        .name("time")
+                        .description("Current time")
+                        .inputSchema("{}")
+                        .build());
+        when(tool.getToolMetadata()).thenReturn(ToolMetadata.builder().build());
+        when(tool.call(any(), any())).thenAnswer(invocation -> {
+            throw new IOException("clock is unreachable");
+        });
+        ChatClient withTool = ChatClient.builder(new ScriptedModel())
+                .defaultToolCallbacks(tool)
+                .build();
+        SpringAiTraceCollector collector = new SpringAiTraceCollector();
+
+        assertThatThrownBy(() -> withTool.prompt()
+                        .user("missing Paris")
+                        .advisors(collector)
+                        .call()
+                        .content())
+                .isInstanceOf(IOException.class);
+
+        assertThat(collector.trace().toolCalls()).singleElement().satisfies(call -> assertThat(call.metadata())
+                .containsEntry("error", true));
     }
 
     @Test

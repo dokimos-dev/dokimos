@@ -7,10 +7,13 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ToolErrorEvaluatorTest {
 
@@ -250,5 +253,82 @@ class ToolErrorEvaluatorTest {
                 .evaluate(of(
                         List.of(withResult("a", "{\"error\":false,\"data\":1}"), withResult("b", "{\"error\":true}"))));
         assertThat(result.score()).isEqualTo(0.5);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"\"", "\" \"", "[]", "{}", "0", "false", "\"false\"", "null"})
+    @DisplayName("an empty JSON error field is not an error")
+    void emptyJsonErrorField(String value) {
+        var call = withResult("a", "{\"error\":" + value + ",\"data\":1}");
+        assertThat(score(call)).isEqualTo(1.0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"boom\"", "[\"boom\"]", "{\"code\":1}", "500", "true"})
+    @DisplayName("any other JSON error field is an error")
+    void filledJsonErrorField(String value) {
+        assertThat(score(withResult("a", "{\"error\":" + value + "}"))).isEqualTo(0.0);
+    }
+
+    @Test
+    @DisplayName("an MCP result with isError is an error")
+    void mcpIsError() {
+        assertThat(score(
+                        withResult("a", "{\"content\":[],\"isError\":true}"),
+                        withResult("b", "{\"content\":[],\"isError\":false}")))
+                .isEqualTo(0.5);
+    }
+
+    @Test
+    @DisplayName("an error in the metadata can have any type except a number")
+    void errorMetadataOfAnyType() {
+        var exception = ToolCall.builder()
+                .name("a")
+                .result("x")
+                .metadata("error", new IllegalStateException("boom"))
+                .build();
+        var details = ToolCall.builder()
+                .name("b")
+                .result("x")
+                .metadata("error", Map.of("code", 1))
+                .build();
+        var none = ToolCall.builder()
+                .name("c")
+                .result("x")
+                .metadata("error", List.of())
+                .build();
+        var rate =
+                ToolCall.builder().name("d").result("x").metadata("error", 0.02).build();
+        assertThat(score(exception, details, none, rate)).isEqualTo(0.5);
+    }
+
+    @Test
+    @DisplayName("a pending call is left out of the score")
+    void pendingCall() {
+        var pending =
+                ToolCall.builder().name("refund").metadata("pending", true).build();
+        var result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(of(List.of(pending, withResult("a", "done"), withResult("b", "{\"error\":\"boom\"}"))));
+
+        assertThat(result.score()).isEqualTo(0.5);
+        assertThat(result.reason()).isEqualTo("1/2 tool calls succeeded. Left out 1 waiting for an answer.");
+        assertThat(score(pending)).isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("a dataset can contain an error entry that is null")
+    void nullErrorMetadataFromMaps() {
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("error", null);
+        var testCase = EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(Map.of("name", "a", "result", "done", "metadata", metadata)))
+                .build();
+        assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
+                .isEqualTo(1.0);
+    }
+
+    private static double score(ToolCall... calls) {
+        return ToolErrorEvaluator.builder().build().evaluate(of(List.of(calls))).score();
     }
 }

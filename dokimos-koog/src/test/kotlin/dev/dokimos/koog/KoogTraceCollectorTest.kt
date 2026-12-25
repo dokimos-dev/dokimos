@@ -9,10 +9,13 @@ import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator
 import dev.dokimos.core.evaluators.agents.ToolTrajectoryEvaluator
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 class KoogTraceCollectorTest {
 
@@ -92,13 +95,54 @@ class KoogTraceCollectorTest {
     }
 
     @Test
-    fun `a JSON-null result and a kotlin-null result both become a null result`() {
+    fun `a JSON-null result becomes the text null and an absent result a null result`() {
         val collector = KoogTraceCollector()
         collector.record("a", buildJsonObject {}, JsonNull)
         collector.record("b", buildJsonObject {}, null)
 
-        assertThat(collector.toAgentTrace().toolCalls()[0].result()).isNull()
+        assertThat(collector.toAgentTrace().toolCalls()[0].result()).isEqualTo("null")
         assertThat(collector.toAgentTrace().toolCalls()[1].result()).isNull()
+    }
+
+    @Test
+    fun `a completed call of an MCP tool that reports an error is marked as failed`() {
+        val content = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("text", "no such city")
+                    put("type", "text")
+                },
+            )
+        }
+        val collector = KoogTraceCollector()
+        for (isError in listOf(true, false)) {
+            val result = buildJsonObject {
+                put("content", content)
+                put("isError", isError)
+            }
+            collector.record("weather", buildJsonObject {}, result)
+        }
+
+        val (failed, succeeded) = collector.toAgentTrace().toolCalls()
+        assertThat(failed.metadata()).containsEntry("error", true)
+        assertThat(failed.result()).contains("no such city")
+        assertThat(succeeded.metadata()).isEmpty()
+    }
+
+    @Test
+    fun `calls that finish at the same time are all recorded`() {
+        val collector = KoogTraceCollector()
+        val start = CountDownLatch(1)
+        val threads = List(8) {
+            thread {
+                start.await()
+                repeat(5_000) { collector.record("t", null, JsonPrimitive("ok")) }
+            }
+        }
+        start.countDown()
+        while (threads.any { it.isAlive }) collector.toAgentTrace()
+
+        assertThat(collector.toAgentTrace().toolCalls()).hasSize(40_000)
     }
 
     @Test
@@ -214,7 +258,7 @@ class KoogTraceCollectorTest {
         val calls = collector.toAgentTrace().toolCalls()
         assertThat(calls[0].result()).isEqualTo("hello")
         assertThat(calls[1].result()).isEqualTo("{\"ok\":true}")
-        assertThat(calls[2].result()).isNull()
+        assertThat(calls[2].result()).isEqualTo("null")
     }
 
     /**

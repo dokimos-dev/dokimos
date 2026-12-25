@@ -101,7 +101,9 @@ AgentTrace trace = traceBuilder.build();
 
 The code uses version 5 of the SDK. With version 4, call `choices()`, `message()`, `function()`, `name()` and `id()` instead of the methods that end in `OrThrow`.
 
-For a single response, capture the whole thing at once with `OpenAiSupport.toAgentTrace(message, id -> resultFor(id))`, which pulls the final text and every function tool call. A `resultLookup` that returns `null` is fine when you have not executed the tools.
+For a single response, capture the whole thing at once with `OpenAiSupport.toAgentTrace(message, id -> resultFor(id))`, which pulls the final text and every function tool call. A `resultLookup` that returns `null` is fine when you have not executed the tools, but `ToolErrorEvaluator` counts calls without a result as failed.
+
+OpenAI does not know whether your tool failed. If it did, pass a result like `{"error": "<message>"}`, so that `ToolErrorEvaluator` finds it.
 
 ## Convert the tool definitions
 

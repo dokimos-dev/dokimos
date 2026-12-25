@@ -4,8 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.google.adk.kt.agents.BaseAgent
 import com.google.adk.kt.agents.LlmAgent
+import com.google.adk.kt.annotations.ExperimentalAuthApi
 import com.google.adk.kt.apps.App
 import com.google.adk.kt.events.Event
+import com.google.adk.kt.events.EventActions
 import com.google.adk.kt.models.LlmRequest
 import com.google.adk.kt.models.LlmResponse
 import com.google.adk.kt.models.Model
@@ -24,6 +26,7 @@ import com.google.adk.kt.types.Schema
 import com.google.adk.kt.types.UsageMetadata
 import com.google.adk.kt.workflow.Node
 import com.google.adk.kt.workflow.NodeInfo
+import com.google.adk.kt.workflow.RequestInput
 import com.google.adk.kt.workflow.Route
 import com.google.adk.kt.workflow.Workflow
 import dev.dokimos.core.AsyncTask
@@ -41,6 +44,7 @@ import dev.dokimos.core.agents.ToolDefinition
 import dev.dokimos.core.conversation.ConversationTrajectory
 import dev.dokimos.core.conversation.ConversationalApplication
 import dev.dokimos.core.conversation.Message
+import dev.dokimos.core.internal.ToolErrors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,7 +92,10 @@ object AdkSupport {
     private const val DEFAULT_APP_NAME: String = "dokimos_eval"
     private val DEFAULT_ASYNC_SCOPE = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val MAPPER = ObjectMapper()
-    private val ERROR_KEYS = setOf("error", "errorMessage", "error_message")
+    private val ERROR_KEYS = listOf("error", "errorMessage", "error_message")
+
+    /** The `response_type` that ADK's `ReflectAndRetryToolPlugin` gives a failed call. */
+    private const val RETRY_PLUGIN_RESPONSE_TYPE = "ERROR_HANDLED_BY_REFLECT_AND_RETRY_PLUGIN"
     private val CONTEXT_MAP_KEYS = listOf(
         "response",
         "context",
@@ -702,7 +709,12 @@ object AdkSupport {
 
     /**
      * Extracts Dokimos [ToolCall]s from a list of ADK [Event]s, pairing each [FunctionCall] with
-     * its corresponding [FunctionResponse] by call ID or function name.
+     * its corresponding [FunctionResponse] by call ID or function name. When a call gets a second
+     * response, for example after an approval, the last one counts.
+     *
+     * A call that waits for an approval, a sign-in or a later answer has `pending` set to `true` in
+     * its metadata instead of `error`. The function calls that ADK adds itself to ask the user are
+     * left out.
      */
     @JvmStatic
     fun toToolCalls(events: List<Event>): List<ToolCall> {
@@ -712,6 +724,7 @@ object AdkSupport {
         val usedResponse = Array(cleanEvents.size) { idx ->
             BooleanArray(cleanEvents[idx].functionResponses().size)
         }
+        val eventsById = eventsById(cleanEvents)
         val result = ArrayList<ToolCall>()
 
         for (i in cleanEvents.indices) {
@@ -720,22 +733,33 @@ object AdkSupport {
             if (calls.isEmpty()) continue
 
             for (fc in calls) {
-                if (fc.name.isBlank()) continue
+                if (fc.name.isBlank() || isRequestToUser(fc)) continue
                 val fcId = fc.id
                 var matched: FunctionResponse? = null
+                var responseEvent: Event? = null
 
-                // 1. Match by non-empty call ID across subsequent events (handles parallel branches)
+                // 1. Match by non-empty call ID across subsequent events (handles parallel branches).
+                // The last response wins, unless another call uses the same ID.
                 if (!fcId.isNullOrBlank()) {
-                    for (j in i until cleanEvents.size) {
-                        val responses = cleanEvents[j].functionResponses()
+                    var sharedId = calls.count { it.id == fcId } > 1
+                    for (j in eventsById[fcId].orEmpty()) {
+                        if (j < i) continue
+                        if (sharedId && matched != null) break
+                        val next = cleanEvents[j]
+                        if (j > i && next.functionCalls().any { it.id == fcId }) {
+                            if (sameExecutionStream(event, next)) break
+                            sharedId = true
+                            continue
+                        }
+                        val responses = next.functionResponses()
                         for (r in responses.indices) {
                             if (!usedResponse[j][r] && fcId == responses[r].id) {
                                 matched = responses[r]
+                                responseEvent = next
                                 usedResponse[j][r] = true
                                 break
                             }
                         }
-                        if (matched != null) break
                     }
                 }
 
@@ -748,8 +772,10 @@ object AdkSupport {
                         }
                         val responses = next.functionResponses()
                         for (r in responses.indices) {
-                            if (!usedResponse[j][r] && fc.name == responses[r].name) {
+                            val noId = fcId.isNullOrBlank() || responses[r].id.isNullOrBlank()
+                            if (!usedResponse[j][r] && noId && fc.name == responses[r].name) {
                                 matched = responses[r]
+                                responseEvent = next
                                 usedResponse[j][r] = true
                                 break
                             }
@@ -760,6 +786,10 @@ object AdkSupport {
 
                 val toolCall = toToolCall(fc, matched)
                 val meta = LinkedHashMap<String, Any>(toolCall.metadata())
+                if (isPending(fcId, event, responseEvent)) {
+                    meta.remove("error")
+                    meta["pending"] = true
+                }
                 if (event.author.isNotBlank()) {
                     meta["author"] = event.author
                 }
@@ -790,6 +820,7 @@ object AdkSupport {
 
     /**
      * Converts an ADK [FunctionCall] and optional [FunctionResponse] into a Dokimos [ToolCall].
+     * The metadata has an `error` entry only when there is a response.
      */
     @JvmStatic
     fun toToolCall(functionCall: FunctionCall, functionResponse: FunctionResponse? = null): ToolCall {
@@ -801,16 +832,14 @@ object AdkSupport {
         }
 
         var resultStr: String? = null
-        var isError = false
         if (functionResponse != null) {
             val respMap = functionResponse.response
-            isError = isErrorMap(respMap)
+            metadata["error"] = isErrorMap(respMap)
             resultStr = serializeResult(respMap)
             if (!metadata.containsKey("id") && !functionResponse.id.isNullOrBlank()) {
                 metadata["id"] = functionResponse.id!!
             }
         }
-        metadata["error"] = isError
 
         return ToolCall.builder()
             .name(name)
@@ -1572,16 +1601,60 @@ object AdkSupport {
 
     internal fun isErrorMap(map: Map<String, Any?>?): Boolean {
         if (map.isNullOrEmpty()) return false
-        for (key in ERROR_KEYS) {
-            val v = map[key]
-            if (v != null && v != false && v.toString().isNotBlank()) {
-                return true
-            }
-        }
-        val status = map["status"]
-        // Only the value that ADK recommends. Others, such as "failed", can be the status of a payment.
-        return status is String && status.equals("error", ignoreCase = true)
+        // ADK puts the return value of a @Tool function under this single key.
+        val wrapped = if (map.size == 1) asMap(map[BaseTool.RESULT_KEY]) else null
+        return hasErrorEntry(wrapped ?: map)
     }
+
+    private fun hasErrorEntry(map: Map<*, *>): Boolean = ERROR_KEYS.any { ToolErrors.isErrorValue(map[it]) } ||
+        ToolErrors.isSet(map["isError"]) ||
+        ToolErrors.isSet(map["is_error"]) ||
+        // Only the value that ADK recommends. Others, such as "failed", can be the status of a payment.
+        map["status"]?.toString().equals("error", ignoreCase = true) ||
+        map["response_type"] == RETRY_PLUGIN_RESPONSE_TYPE
+
+    /** Reads an object that a Java `@Tool` method returned as a map, like [serializeResult] writes it. */
+    private fun asMap(value: Any?): Map<*, *>? = when (value) {
+        is Map<*, *> -> value
+        null, is CharSequence, is Number, is Boolean, is Iterable<*> -> null
+        else -> try {
+            MAPPER.convertValue(value, Map::class.java)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /**
+     * Whether ADK added this function call itself to ask the user for something. A model can call
+     * `RequestInputTool` with the same name, but only ADK sends an interrupt ID.
+     */
+    internal fun isRequestToUser(call: FunctionCall): Boolean = when (call.name) {
+        FunctionCall.REQUEST_CONFIRMATION_FUNCTION_CALL_NAME, "adk_request_credential" -> true
+        RequestInput.FUNCTION_CALL_NAME -> "interruptId" in call.args
+        else -> false
+    }
+
+    /** Whether the tool asked for an approval or a sign-in, so its response is a placeholder. */
+    @OptIn(ExperimentalAuthApi::class)
+    internal fun isWaitingForUser(actions: EventActions, callId: String?): Boolean =
+        callId != null && (callId in actions.requestedToolConfirmations || callId in actions.requestedAuthConfigs)
+
+    /** Maps each call ID to the positions of the events that have a call or a response with it. */
+    private fun eventsById(events: List<Event>): Map<String, List<Int>> {
+        val positions = HashMap<String, MutableList<Int>>()
+        events.forEachIndexed { i, event ->
+            val ids = event.functionCalls().map { it.id } + event.functionResponses().map { it.id }
+            ids.filterNotNull().distinct().forEach { positions.getOrPut(it) { ArrayList() }.add(i) }
+        }
+        return positions
+    }
+
+    private fun isPending(callId: String?, callEvent: Event, responseEvent: Event?): Boolean =
+        if (responseEvent != null) {
+            isWaitingForUser(responseEvent.actions, callId)
+        } else {
+            callId != null && callId in callEvent.longRunningToolIds
+        }
 
     internal fun serializeResult(value: Any?): String {
         if (value == null) return ""

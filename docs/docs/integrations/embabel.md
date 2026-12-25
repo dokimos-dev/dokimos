@@ -45,7 +45,7 @@ You also need the Embabel agent API on your classpath:
 <dependency>
     <groupId>com.embabel.agent</groupId>
     <artifactId>embabel-agent-api</artifactId>
-    <version>0.4.0</version>
+    <version>1.5.6</version>
 </dependency>
 ```
 
@@ -53,7 +53,7 @@ You also need the Embabel agent API on your classpath:
 
 ```groovy
 implementation "dev.dokimos:dokimos-embabel:${dokimosVersion}"
-implementation 'com.embabel.agent:embabel-agent-api:0.4.0'
+implementation 'com.embabel.agent:embabel-agent-api:1.5.6'
 ```
 
 ## Capture a trace
@@ -66,16 +66,18 @@ The flow is three steps: create a collector, attach it to your run, run the agen
   <TabItem value="java" label="Java">
 
 ```java
-import com.embabel.agent.api.common.autonomy.AgentInvocation;
+import com.embabel.agent.api.invocation.AgentInvocation;
+import com.embabel.agent.core.ProcessOptions;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.embabel.EmbabelSupport;
 import dev.dokimos.embabel.EmbabelTraceCollector;
+import java.util.List;
 
 // 1. Attach a collector to an invocation builder
-AgentInvocation.Builder<String> builder = AgentInvocation.builder(agentPlatform)
-    .options(ProcessOptions.DEFAULT);
+AgentInvocation.Builder builder = AgentInvocation.builder(agentPlatform)
+    .options(new ProcessOptions());
 EmbabelTraceCollector collector = EmbabelSupport.attach(builder);
 
 // 2. Run the agent as usual
@@ -93,7 +95,8 @@ EvalTestCase testCase = trace.toTestCase(userInput, tools);
   <TabItem value="kotlin" label="Kotlin">
 
 ```kotlin
-import com.embabel.agent.api.common.autonomy.AgentInvocation
+import com.embabel.agent.api.invocation.AgentInvocation
+import com.embabel.agent.core.ProcessOptions
 import dev.dokimos.core.EvalTestCase
 import dev.dokimos.core.agents.AgentTrace
 import dev.dokimos.core.agents.ToolDefinition
@@ -102,7 +105,7 @@ import dev.dokimos.embabel.EmbabelTraceCollector
 
 // 1. Attach a collector to an invocation builder
 val builder = AgentInvocation.builder(agentPlatform)
-    .options(ProcessOptions.DEFAULT)
+    .options(ProcessOptions())
 val collector: EmbabelTraceCollector = EmbabelSupport.attach(builder)
 
 // 2. Run the agent as usual
@@ -132,7 +135,7 @@ import dev.dokimos.embabel.EmbabelTraceCollector;
 EmbabelTraceCollector collector = new EmbabelTraceCollector();
 
 // Returns a ProcessOptions with the collector wired in as a listener
-ProcessOptions options = EmbabelSupport.attach(ProcessOptions.DEFAULT, collector);
+ProcessOptions options = EmbabelSupport.attach(new ProcessOptions(), collector);
 ```
 
   </TabItem>
@@ -146,7 +149,7 @@ import dev.dokimos.embabel.EmbabelTraceCollector
 val collector = EmbabelTraceCollector()
 
 // Returns a ProcessOptions with the collector wired in as a listener
-val options: ProcessOptions = EmbabelSupport.attach(ProcessOptions.DEFAULT, collector)
+val options: ProcessOptions = EmbabelSupport.attach(ProcessOptions(), collector)
 ```
 
   </TabItem>
@@ -272,6 +275,12 @@ Beyond `trace()`, the collector exposes the raw observations. Use these to debug
 - `collector.observedToolNames()` returns the distinct tool names seen, in order.
 - `collector.trace()` assembles the full `AgentTrace`.
 
+## Failed tool calls
+
+When a tool fails, its call is recorded with the result `{"error": "<message>"}`, and `ToolErrorEvaluator` counts it as failed. This needs Embabel 1.5.3 or later. Before that version, Embabel turns an exception in an `@LlmTool` method or an MCP tool into a normal text result, so the call counts as successful.
+
+A tool that asks the agent to plan again or to stop did not fail. A tool that waits for a person is left out of the score. A call to a tool that does not exist, or that runs into the timeout of parallel tools, is not in the trace, because Embabel sends no event for it in time.
+
 ## Cost, tokens, and latency
 
 The same collector captures metrics. After the run, call `collector.callMetrics(model, priceTable)` to get a `CallMetrics` (`tokensIn`, `tokensOut`, `costUsd`, `latencyMs` — any may be null), or `collector.callMetrics()` for tokens and latency only. Feed it into a `MeasuredTask`'s `TaskResult` so the run detail shows Total Tokens, Total Cost, and Avg Latency.
@@ -294,7 +303,7 @@ Two limitations follow from how Embabel reports events. Keep them in mind when y
 
 :::note Single-run collector
 
-A collector captures one run. It is not thread-safe, and reusing it without clearing it appends a second run's calls onto the first. Call `collector.reset()` before reusing it, or create a fresh `EmbabelTraceCollector` per run.
+A collector captures one run. The tools of that run can finish in parallel, but reusing the collector without clearing it appends a second run's calls onto the first. Call `collector.reset()` before reusing it, or create a fresh `EmbabelTraceCollector` per run.
 
 ```java
 collector.reset(); // clears tool calls and observed names before the next run

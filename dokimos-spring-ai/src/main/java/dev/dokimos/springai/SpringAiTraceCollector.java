@@ -287,7 +287,7 @@ public final class SpringAiTraceCollector implements CallAdvisor, StreamAdvisor 
             String result;
             try {
                 result = toolContext == null ? delegate.call(toolInput) : delegate.call(toolInput, toolContext);
-            } catch (RuntimeException | Error e) {
+            } catch (Throwable e) {
                 record(call.result(SpringAiSupport.toolErrorResult(e))
                         .metadata("error", true)
                         .build());

@@ -18,6 +18,9 @@ import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.Content;
+import dev.langchain4j.data.message.ImageContent;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
@@ -207,10 +210,9 @@ class LangChain4jAgentTraceTest {
         }
     }
 
-    @Test
-    @DisplayName("a tool that throws is recorded as a failed call")
-    void recordsFailedToolCall() {
-        ChatModel model = new ChatModel() {
+    /** Calls the tool once, then answers. */
+    private static ChatModel modelThatCalls(String tool) {
+        return new ChatModel() {
             @Override
             public ChatResponse doChat(ChatRequest request) {
                 boolean toolRan = request.messages().stream().anyMatch(ToolExecutionResultMessage.class::isInstance);
@@ -218,14 +220,19 @@ class LangChain4jAgentTraceTest {
                         ? AiMessage.from("Sorry, that did not work.")
                         : AiMessage.from(ToolExecutionRequest.builder()
                                 .id("c1")
-                                .name("lookup")
+                                .name(tool)
                                 .arguments("{\"arg0\":\"42\",\"id\":\"42\"}")
                                 .build());
                 return ChatResponse.builder().aiMessage(message).build();
             }
         };
+    }
+
+    @Test
+    @DisplayName("a tool that throws is recorded as a failed call")
+    void recordsFailedToolCall() {
         Assistant assistant = AiServices.builder(Assistant.class)
-                .chatModel(model)
+                .chatModel(modelThatCalls("lookup"))
                 .tools(new FailingTool())
                 .build();
 
@@ -237,5 +244,31 @@ class LangChain4jAgentTraceTest {
         EvalTestCase testCase = trace.toTestCase("Look up booking 42", List.of());
         assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
                 .isEqualTo(0.0);
+    }
+
+    static class ChartTool {
+        @Tool("Draws a chart")
+        List<Content> chart(String id) {
+            return List.of(TextContent.from("Sales"), ImageContent.from("aGk=", "image/png"));
+        }
+    }
+
+    @Test
+    @DisplayName("a result with an image is recorded with a placeholder")
+    void recordsResultWithImage() {
+        Assistant assistant = AiServices.builder(Assistant.class)
+                .chatModel(modelThatCalls("chart"))
+                .tools(new ChartTool())
+                .build();
+
+        AgentTrace trace = LangChain4jSupport.toAgentTrace(assistant.chat("Draw the sales"));
+
+        // Before version 1.13, LangChain4j turns the contents into JSON
+        assertThat(trace.toolCalls().get(0).result())
+                .satisfiesAnyOf(result -> assertThat(result).isEqualTo("Sales\n[image]"), result -> assertThat(result)
+                        .startsWith("[ {"));
+        EvalTestCase testCase = trace.toTestCase("Draw the sales", List.of());
+        assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
+                .isEqualTo(1.0);
     }
 }

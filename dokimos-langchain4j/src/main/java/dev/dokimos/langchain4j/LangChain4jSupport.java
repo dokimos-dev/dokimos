@@ -14,6 +14,8 @@ import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
+import dev.langchain4j.data.message.ContentType;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
@@ -32,11 +34,13 @@ import dev.langchain4j.service.tool.ToolExecution;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Utilities for integrating with LangChain4j.
@@ -735,7 +739,8 @@ public final class LangChain4jSupport {
 
     /**
      * Converts a single LangChain4j {@link ToolExecution} to a {@link ToolCall}. If the tool failed, the metadata
-     * has {@code "error": true}.
+     * has {@code "error": true}. In a result with several parts or with other content than text, such as an image,
+     * every part that is not text becomes a placeholder like {@code [image]}.
      *
      * @param execution the tool execution
      * @return the tool call
@@ -745,11 +750,39 @@ public final class LangChain4jSupport {
         ToolCall.Builder call = ToolCall.builder()
                 .name(request.name())
                 .arguments(parseArguments(request.arguments()))
-                .result(execution.result());
+                .result(resultText(execution));
         if (execution.hasFailed()) {
             call.metadata("error", true);
         }
         return call.build();
+    }
+
+    private static String resultText(ToolExecution execution) {
+        try {
+            return execution.result();
+        } catch (IllegalStateException e) {
+            // Since version 1.13, LangChain4j throws unless the result is a single text
+            return contentsText(execution);
+        }
+    }
+
+    /** Calls {@code resultContents()} by reflection, because the oldest supported version does not have it. */
+    private static String contentsText(ToolExecution execution) {
+        try {
+            List<?> contents =
+                    (List<?>) ToolExecution.class.getMethod("resultContents").invoke(execution);
+            return contents.stream().map(LangChain4jSupport::describe).collect(Collectors.joining("\n"));
+        } catch (ReflectiveOperationException e) {
+            return "[unknown]";
+        }
+    }
+
+    private static String describe(Object content) {
+        if (content instanceof TextContent text) {
+            return text.text();
+        }
+        ContentType type = ((dev.langchain4j.data.message.Content) content).type();
+        return "[" + type.name().toLowerCase(Locale.ROOT) + "]";
     }
 
     /**

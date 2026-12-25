@@ -2,13 +2,13 @@ package dev.dokimos.core.evaluators.agents;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.BooleanNode;
 import dev.dokimos.core.BaseEvaluator;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import dev.dokimos.core.internal.ToolErrors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,12 +23,16 @@ import java.util.function.Predicate;
  *   <li>the metadata has the key {@code "error"} with the value {@code true} or an error message. The
  *       integrations set it when the framework reports that a tool failed;</li>
  *   <li>the result is {@code null} or blank (when {@code treatBlankAsError}, the default);</li>
- *   <li>the result is a JSON object with a top-level {@code "error"} field that is not {@code null} or
- *       {@code false} (when {@code detectJsonErrorField}, the default);</li>
+ *   <li>the result is a JSON object with a top-level {@code "error"} field that is not empty,
+ *       {@code false} or zero, or with {@code "isError": true}, as MCP tools report it (when
+ *       {@code detectJsonErrorField}, the default);</li>
  *   <li>a custom {@link Predicate} supplied via {@link Builder#errorDetector(Predicate)} matches.</li>
  * </ul>
- * The score is the fraction of tool calls that did not fail. An empty tool-call list
- * scores {@code 1.0}, consistent with the other agent evaluators.
+ * A call whose metadata has {@code "pending"} set to {@code true} is left out, because it waits for an
+ * approval, an input or a later answer. The integrations set it when the framework reports such a call.
+ * <p>
+ * The score is the fraction of the other tool calls that did not fail. Without any call to inspect it is
+ * {@code 1.0}, consistent with the other agent evaluators.
  */
 public class ToolErrorEvaluator extends BaseEvaluator {
 
@@ -76,15 +80,33 @@ public class ToolErrorEvaluator extends BaseEvaluator {
 
         List<Map<String, Object>> perCall = new ArrayList<>();
         int succeeded = 0;
+        int pending = 0;
         for (ToolCall call : toolCalls) {
+            if (ToolErrors.isSet(call.metadata().get("pending"))) {
+                pending++;
+                perCall.add(Map.of(
+                        "toolName",
+                        call.name(),
+                        "errored",
+                        false,
+                        "pending",
+                        true,
+                        "reason",
+                        "Waiting for an answer."));
+                continue;
+            }
             String reason = errorReason(call);
             boolean errored = reason != null;
             if (!errored) succeeded++;
             perCall.add(Map.of("toolName", call.name(), "errored", errored, "reason", errored ? reason : ""));
         }
 
-        double score = (double) succeeded / toolCalls.size();
-        String reason = "%d/%d tool calls succeeded.".formatted(succeeded, toolCalls.size());
+        int finished = toolCalls.size() - pending;
+        double score = finished == 0 ? 1.0 : (double) succeeded / finished;
+        String reason = "%d/%d tool calls succeeded.".formatted(succeeded, finished);
+        if (pending > 0) {
+            reason += " Left out %d waiting for an answer.".formatted(pending);
+        }
         return EvalResult.builder()
                 .name(name)
                 .score(score)
@@ -99,11 +121,9 @@ public class ToolErrorEvaluator extends BaseEvaluator {
      */
     private String errorReason(ToolCall call) {
         Object mark = call.metadata().get("error");
-        if (Boolean.TRUE.equals(mark)) {
-            return "The call was marked as failed.";
-        }
-        if (mark instanceof String message && !message.isBlank() && !message.equalsIgnoreCase("false")) {
-            return "The call failed: " + message;
+        // A number can be a measured value, such as an error rate
+        if (!(mark instanceof Number) && ToolErrors.isErrorValue(mark)) {
+            return Boolean.TRUE.equals(mark) ? "The call was marked as failed." : "The call failed: " + mark;
         }
         String result = call.result();
         if (result == null || result.isBlank()) {
@@ -115,8 +135,14 @@ public class ToolErrorEvaluator extends BaseEvaluator {
         if (detectJsonErrorField) {
             try {
                 JsonNode node = OBJECT_MAPPER.readTree(result);
-                if (node.isObject() && node.hasNonNull("error") && !BooleanNode.FALSE.equals(node.get("error"))) {
-                    return "Result contains a top-level 'error' field: " + node.get("error");
+                if (node.isObject()) {
+                    JsonNode error = node.get("error");
+                    if (error != null && ToolErrors.isErrorValue(OBJECT_MAPPER.convertValue(error, Object.class))) {
+                        return "Result contains a top-level 'error' field: " + error;
+                    }
+                    if (node.path("isError").asBoolean()) {
+                        return "Result contains \"isError\": true.";
+                    }
                 }
             } catch (Exception ignored) {
                 // Not JSON: nothing to detect here.
@@ -193,7 +219,8 @@ public class ToolErrorEvaluator extends BaseEvaluator {
         }
 
         /**
-         * Controls whether a JSON object with a top-level {@code "error"} field counts as an error.
+         * Controls whether a JSON object with a top-level {@code "error"} field or with
+         * {@code "isError": true} counts as an error.
          *
          * @param detectJsonErrorField true to detect JSON error fields (default true)
          * @return this builder

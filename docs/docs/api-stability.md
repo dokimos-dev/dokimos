@@ -62,7 +62,7 @@ The web UI can change in any release. The MCP server is not covered by this page
 
 ## Supported versions
 
-Dokimos needs Java 17 or later, and `dokimos-embabel` needs Java 21 or later. CI tests Java 17, 21 and 25. The Kotlin modules are built with Kotlin 2.3, and a minor release can move to a newer version.
+Dokimos needs Java 17 or later, and `dokimos-embabel` needs Java 21 or later. CI tests Java 17, 21 and 25. The Kotlin modules are built with Kotlin 2.3, so your project needs Kotlin 2.2 or later. A minor release can move to a newer version.
 
 You bring your own framework. CI tests each module with the oldest and the newest version in this table, and with some in between:
 

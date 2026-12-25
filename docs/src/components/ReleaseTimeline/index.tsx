@@ -7,6 +7,31 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.1.0",
+    date: "December 2026",
+    lead: "Support for version 5 of the OpenAI Java SDK.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "OpenAI Java SDK 5",
+            body: "The dokimos-openai module now works with version 5 of the SDK, and still with version 4 from 4.11.0 on.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Kotlin code in the JUnit tutorial",
+            body: "The helper that calls the model did not compile.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "December 2026",
     lead: "The first stable release. The code is the same as in 0.37.3, so you only need the new version number.",

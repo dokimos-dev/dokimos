@@ -7,6 +7,26 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.1.1",
+    date: "December 2026",
+    lead: "ToolErrorEvaluator finds failed tool calls that it missed before, so scores can change.",
+    groups: [
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Failed tool calls",
+            body: "Tools that throw with LangChain4j, and tools that return an error status with Google ADK, now count as failed.",
+          },
+          {
+            title: "Koog traces",
+            body: "Failed tool calls are now part of the trace. Before, they were missing.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.1.0",
     date: "December 2026",
     lead: "Support for version 5 of the OpenAI Java SDK.",

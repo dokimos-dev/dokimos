@@ -329,6 +329,40 @@ println("Faithfulness: ${result.averageScore("Faithfulness")}")
 
 `FaithfulnessEvaluator` then checks the answer against what was actually retrieved.
 
+## Record tool calls
+
+If your AI Service returns a `Result`, `toAgentTrace` turns its tool calls into a trace for the [agent evaluators](../evaluation/agent-evaluation):
+
+```java
+import dev.dokimos.core.EvalResult;
+import dev.dokimos.core.agents.AgentTrace;
+import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
+import dev.dokimos.langchain4j.LangChain4jSupport;
+import dev.langchain4j.service.Result;
+
+Result<String> answer = assistant.chat(question);
+AgentTrace trace = LangChain4jSupport.toAgentTrace(answer);
+
+EvalResult result = ToolErrorEvaluator.builder().build().evaluate(trace.toTestCase(question));
+```
+
+For a streaming service, convert each call in `onToolExecuted` with `LangChain4jSupport.toToolCall(execution)`.
+
+A call counts as failed when LangChain4j reports a failure, also if your own error handler wrote the message for the model. Calls that a policy or a person rejected never ran, so they are not in the trace.
+
+By default, LangChain4j stops with an exception when the model calls a tool that does not exist. If you set a `hallucinatedToolNameStrategy`, such a call counts as successful unless the strategy marks its message as an error. This needs LangChain4j 1.23 or later:
+
+```java
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
+
+.hallucinatedToolNameStrategy(request -> ToolExecutionResultMessage.builder()
+    .id(request.id())
+    .toolName(request.name())
+    .text("There is no tool with this name")
+    .isError(true)
+    .build())
+```
+
 ## Async tasks
 
 Each RAG example is an independent, blocking model or assistant call. Async tasks let the experiment keep many of those calls in flight at once instead of blocking one thread per example. Wire them with `Experiment.builder().asyncTask(...)` and cap how many run at once with `parallelism(...)`.

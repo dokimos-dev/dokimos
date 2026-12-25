@@ -115,7 +115,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
                 observedModelId = event.modelVersion
             }
             for (call in event.functionCalls()) {
-                if (call.name.isNotBlank()) {
+                if (call.name.isNotBlank() && !AdkSupport.isRequestToUser(call)) {
                     observedToolNames.add(call.name)
                 }
             }
@@ -152,7 +152,11 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         hasObservedActivity = true
         recordTool(tool)
         val metadata = LinkedHashMap<String, Any>()
-        metadata["error"] = AdkSupport.isErrorMap(result)
+        if (AdkSupport.isWaitingForUser(context.actions, context.functionCallId)) {
+            metadata["pending"] = true
+        } else {
+            metadata["error"] = AdkSupport.isErrorMap(result)
+        }
         context.functionCallId?.let { metadata["id"] = it }
         callbackToolCalls.add(
             ToolCall.builder()
@@ -217,7 +221,8 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     /**
      * Returns the [ToolCall]s observed so far. Extracts matched calls/responses from [events] in
      * turn order, backfilling any missing results or error metadata from tool callbacks, and
-     * falling back to tool callbacks when no tool-call events were emitted.
+     * falling back to tool callbacks when no tool-call events were emitted. A call whose tool threw
+     * stays failed when another callback replaced the exception with a result.
      */
     fun toolCalls(): List<ToolCall> = mergeCallbackResults(AdkSupport.toToolCalls(events), callbackToolCalls)
 
@@ -304,7 +309,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         }
         return AgentTrace.builder()
             .finalResponse("")
-            .toolCalls(callbackToolCalls.toList())
+            .toolCalls(joinCallbacks(callbackToolCalls))
             .metadata(if (latency != null) mapOf("latencyMs" to latency) else emptyMap())
             .build()
     }
@@ -411,56 +416,69 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     }
 
     private fun mergeCallbackResults(fromEvents: List<ToolCall>, fromCallbacks: List<ToolCall>): List<ToolCall> {
-        if (fromEvents.isEmpty()) return fromCallbacks.toList()
-        if (fromCallbacks.isEmpty()) return fromEvents
-        val callbacks = fromCallbacks.toList()
-        val usedCallback = BooleanArray(callbacks.size)
-        val merged = ArrayList<ToolCall>(fromEvents.size)
-        for (eventCall in fromEvents) {
-            var matchedCb: ToolCall? = null
-            val callId = eventCall.metadata()["id"] as? String
-            if (!callId.isNullOrBlank()) {
-                for (i in callbacks.indices) {
-                    if (!usedCallback[i] && callId == callbacks[i].metadata()["id"]) {
-                        matchedCb = callbacks[i]
-                        usedCallback[i] = true
-                        break
-                    }
-                }
-            }
-            if (matchedCb == null) {
-                for (i in callbacks.indices) {
-                    if (!usedCallback[i] && eventCall.name() == callbacks[i].name()) {
-                        matchedCb = callbacks[i]
-                        usedCallback[i] = true
-                        break
-                    }
-                }
-            }
-            if (eventCall.result() != null) {
-                merged.add(eventCall)
-            } else if (matchedCb != null) {
-                val combinedMeta = LinkedHashMap<String, Any>(eventCall.metadata())
-                combinedMeta.putAll(matchedCb.metadata())
-                merged.add(
-                    ToolCall.builder()
-                        .name(eventCall.name())
-                        .arguments(eventCall.arguments())
-                        .result(matchedCb.result())
-                        .metadata(combinedMeta)
-                        .build(),
-                )
-            } else {
-                merged.add(eventCall)
-            }
+        val callbacks = joinCallbacks(fromCallbacks)
+        val merged = fromEvents.mapTo(ArrayList()) { eventCall ->
+            takeCallback(callbacks, eventCall)?.let { mergeCallback(eventCall, it) } ?: eventCall
         }
-        for (i in callbacks.indices) {
-            if (!usedCallback[i]) {
-                merged.add(callbacks[i])
-            }
-        }
+        val eventIds = fromEvents.mapNotNullTo(HashSet()) { it.metadata()["id"] }
+        merged.addAll(callbacks.filter { it.metadata()["id"] !in eventIds })
         return merged.toList()
     }
+
+    /**
+     * Joins the callbacks of one call. ADK reports a call twice when another callback replaces an
+     * exception with a result, and when the tool runs again after an approval.
+     */
+    private fun joinCallbacks(callbacks: List<ToolCall>): MutableList<ToolCall> {
+        val joined = ArrayList<ToolCall>()
+        val lastById = HashMap<Any, ToolCall>()
+        val indexById = HashMap<Any, Int>()
+        for (callback in callbacks) {
+            val id = callback.metadata()["id"]
+            val last = id?.let { lastById.put(it, callback) }
+            if (last != null &&
+                last.name() == callback.name() &&
+                (last.isPending() || (last.hasThrown() && !callback.hasThrown()))
+            ) {
+                val index = indexById.getValue(id)
+                joined[index] = keepFailure(callback, joined[index])
+            } else {
+                id?.let { indexById[it] = joined.size }
+                joined.add(callback)
+            }
+        }
+        return joined
+    }
+
+    private fun takeCallback(callbacks: MutableList<ToolCall>, eventCall: ToolCall): ToolCall? {
+        val id = eventCall.metadata()["id"]
+        val callback = callbacks.firstOrNull {
+            val callbackId = it.metadata()["id"]
+            eventCall.name() == it.name() && (id == null || callbackId == null || id == callbackId)
+        }
+        callback?.let { callbacks.remove(it) }
+        return callback
+    }
+
+    private fun mergeCallback(eventCall: ToolCall, callback: ToolCall): ToolCall {
+        if (eventCall.result() != null && (!eventCall.isPending() || callback.isPending())) {
+            return keepFailure(eventCall, callback)
+        }
+        val metadata = eventCall.metadata() - "pending" + callback.metadata()
+        return ToolCall(eventCall.name(), eventCall.arguments(), callback.result(), metadata)
+    }
+
+    /** Returns [call], marked as failed if the tool threw according to [callback]. */
+    private fun keepFailure(call: ToolCall, callback: ToolCall): ToolCall {
+        val exceptionType = callback.metadata()["exceptionType"]
+        if (exceptionType == null || call.isPending()) return call
+        val metadata = mapOf("exceptionType" to exceptionType) + call.metadata() + ("error" to true)
+        return ToolCall(call.name(), call.arguments(), call.result(), metadata)
+    }
+
+    private fun ToolCall.hasThrown(): Boolean = "exceptionType" in metadata()
+
+    private fun ToolCall.isPending(): Boolean = "pending" in metadata()
 
     companion object {
         /** Default plugin name registered with ADK's [com.google.adk.kt.plugins.PluginManager]. */

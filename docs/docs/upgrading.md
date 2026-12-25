@@ -10,6 +10,10 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.1.0
+
+`ToolErrorEvaluator` now finds failed tool calls that it missed with LangChain4j, Koog and Google ADK, so its score can go down. With Koog, the scores of other agent evaluators can change too, because failed calls are now part of the trace. If these failures are expected, [write your baseline again](./evaluation/regression-gate#re-baseline-an-intended-change).
+
 ## From 1.0.0
 
 If your own tests mock objects of the OpenAI Java SDK and pass them to `OpenAiSupport`, build real objects instead. The module now reads other getters of the SDK. Nothing else changes for your Dokimos code.

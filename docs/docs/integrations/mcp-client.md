@@ -22,7 +22,7 @@ This module is new and may change in any minor release.
 
 ## Add the dependency
 
-The module needs Dokimos 1.2.0 or later. You also need the [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk), version 0.17.0 or later. If you use Spring AI or another framework with MCP support, leave out this dependency or use the version that the framework brings.
+The module needs Dokimos 1.2.0 or later. You also need the [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk), version 0.16.0 or later. If you use Spring AI or another framework with MCP support, leave out this dependency or use the version that the framework brings.
 
 ### Maven
 
@@ -62,7 +62,6 @@ import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.agents.ToolDescriptionReliabilityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
-import dev.dokimos.core.evaluators.agents.ToolNameReliabilityEvaluator;
 import dev.dokimos.mcp.client.McpServerConnection;
 import java.util.List;
 import java.util.Map;
@@ -87,17 +86,6 @@ class McpServerTest {
     }
 
     @Test
-    void toolsAreWellDescribed() {
-        EvalTestCase testCase = EvalTestCase.builder()
-                .metadata("tools", server.toolDefinitions())
-                .build();
-
-        assertEval(testCase,
-                ToolNameReliabilityEvaluator.builder().threshold(1.0).build(),
-                ToolDescriptionReliabilityEvaluator.builder().threshold(1.0).build());
-    }
-
-    @Test
     void callsSucceed() {
         List<ToolCall> calls = List.of(
                 server.callTool("get_weather", Map.of("city", "Paris")),
@@ -105,6 +93,15 @@ class McpServerTest {
 
         assertEval(EvalTestCase.builder().actualOutput("toolCalls", calls).build(),
                 ToolErrorEvaluator.builder().threshold(1.0).build());
+    }
+
+    @Test
+    void toolsAreWellDescribed() {
+        EvalTestCase testCase = EvalTestCase.builder()
+                .metadata("tools", server.toolDefinitions())
+                .build();
+
+        assertEval(testCase, ToolDescriptionReliabilityEvaluator.builder().threshold(0.75).build());
     }
 }
 ```
@@ -131,7 +128,7 @@ class McpServerTest {
 
             assertEval(
                 testCase,
-                ToolDescriptionReliabilityEvaluator.builder().threshold(1.0).build(),
+                ToolDescriptionReliabilityEvaluator.builder().threshold(0.75).build(),
                 ToolErrorEvaluator.builder().threshold(1.0).build(),
             )
         }
@@ -142,13 +139,19 @@ class McpServerTest {
   </TabItem>
 </Tabs>
 
-Without a judge, the evaluators apply only their fixed rules. For example, they check that every argument has a type and a description. They do not notice a tool without a description of its own. Add a judge to also check how clear the names and descriptions are:
+Without a judge, `ToolDescriptionReliabilityEvaluator` applies four fixed rules to each tool: every argument has a description, every argument has a `type`, there are at most 5 arguments, and at most 3 of them are optional. The score is the share of rules that pass, averaged over all tools.
+
+With a threshold of `0.75`, one rule per tool can fail. Raise it to `1.0` if your server can meet all of them. Some valid servers cannot. An argument that is defined with `anyOf` or `$ref` has no `type` of its own, so that rule fails. Many libraries generate `anyOf` for optional arguments.
+
+The fixed rules do not notice a tool without a description of its own. Add a judge to also check how clear the descriptions are:
 
 ```java
 ToolDescriptionReliabilityEvaluator.builder()
     .judge(judge)
     .build();
 ```
+
+`ToolNameReliabilityEvaluator` checks the names. It expects `snake_case`, so a tool called `getWeather` or `get-weather` loses points although MCP allows both. Use it if you follow that convention.
 
 A runnable version with a small server is in [the examples](https://github.com/dokimos-dev/dokimos/tree/master/dokimos-examples#15-mcp-server-evaluation).
 
@@ -167,9 +170,13 @@ McpServerConnection server = McpServerConnection.stdio(parameters, Duration.ofMi
 
 The server gets only basic variables of your test environment, such as `PATH` and `HOME`, so your API keys stay private. Add every other variable that it needs, as above.
 
+### If the server does not start
+
+The exception contains the last lines that the server printed to standard error. A common cause is a server that prints a banner or logs to standard output, which only protocol messages may use. `McpServerConnection` then throws and shows the line. The same happens when a tool prints during a call.
+
 ### Servers that use HTTP
 
-Create a client with the MCP Java SDK and pass it to `McpSupport`. You close this client yourself.
+Create a client with the MCP Java SDK and pass it to `McpSupport`. You close this client yourself. For a server that uses standard input and output, prefer `McpServerConnection`, because the transport of the SDK reports a broken connection only as timeouts.
 
 ```java
 McpSyncClient client = McpClient.sync(
@@ -181,7 +188,7 @@ ToolCall call = McpSupport.callTool(client, "get_weather", Map.of("city", "Paris
 
 ## What a recorded call contains
 
-The result of a `ToolCall` is the text that the tool returned. Content that is not text becomes a placeholder, such as `[image]`. If the tool returned nothing, the result is `[no content]`, or the structured content as JSON if there is some.
+The result of a `ToolCall` is the text that the tool returned. Content that is not text becomes a placeholder, such as `[image]`. If the tool returned no text, the result is the structured content as JSON, or `[no content]` if there is none.
 
 A failed call has `error: true` in its metadata, so `ToolErrorEvaluator` counts it. `errorType` says what went wrong:
 
@@ -192,9 +199,9 @@ A failed call has `error: true` in its metadata, so `ToolErrorEvaluator` counts 
 | `timeout` | The server did not answer in time. |
 | `crash` | The server process ended during the call. Only `McpServerConnection` can report this. |
 
-If the client cannot reach the server at all, the call throws an exception instead. This keeps an outage from looking like a bad tool.
+If the connection to the server fails or breaks, the call throws an exception instead, and so does every later call. This keeps an outage from looking like a bad tool.
 
-Some servers report a failure as a normal text. `ToolErrorEvaluator` finds it if the text is a JSON object with an `error` field. For everything else, give it an `errorDetector`.
+Some servers report a failure as a normal result. `ToolErrorEvaluator` therefore also counts a result that is a JSON object with an `error` field that is not empty, even if the server did not set `isError`. If `error` is a regular value in your results, such as an error rate, turn this off with `detectJsonErrorField(false)`. To find failures in other texts, set an `errorDetector`.
 
 ## Score the calls of an agent
 
@@ -214,4 +221,5 @@ If you use an agent framework, its [integration](../evaluation/agent-evaluation#
 ## Limits
 
 - The module uses the clients in `io.modelcontextprotocol.client`, which support protocol versions up to 2025-11-25. It does not support the clients in `io.modelcontextprotocol.modern`.
-- With SDK versions before 2.0, the input schema of a tool contains only the fields that those versions know, such as `properties` and `required`.
+- SDK versions before 2.0 read only a few fields of an input schema, such as `properties` and `required`. They reject some valid schemas, for example with an object in `additionalProperties`. One such tool makes loading all tools fail, so use version 2.0 or later for these servers.
+- If a server ends by itself, processes that it started may keep running.

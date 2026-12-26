@@ -29,7 +29,7 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Declared here, so that Maven does not pick the older annotations of SDK 0.17 to 1.x, which break Jackson. -->
+        <!-- Declared here, so that Maven does not pick the older annotations of SDK 0.16 to 1.x, which break Jackson. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-annotations</artifactId>

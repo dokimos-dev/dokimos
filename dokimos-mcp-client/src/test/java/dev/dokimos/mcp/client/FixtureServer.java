@@ -49,7 +49,14 @@ final class FixtureServer {
         }
         Files.writeString(Path.of(args[0]), String.join("\n", pids));
         switch (mode) {
-            case "exits" -> System.exit(3);
+            case "exits" -> {
+                for (int i = 1; i <= 100; i++) {
+                    System.err.println("line " + i + " " + "x".repeat(1_000));
+                }
+                System.err.println("Missing WEATHER_API_KEY");
+                System.exit(3);
+            }
+            case "banner" -> System.out.println("Server listening on stdio");
             case "silent" -> new CountDownLatch(1).await();
             // A hook that never ends makes the process survive everything except a kill
             case "stubborn" -> Runtime.getRuntime().addShutdownHook(new Thread(FixtureServer::waitForever));
@@ -133,7 +140,9 @@ final class FixtureServer {
                         "nextCursor",
                         "2");
             case "2" -> Map.of("tools", List.of(tool("fail", "Always fails", Map.of())), "nextCursor", "3");
-            default -> Map.of("tools", List.of(tool("image", "Returns an image", Map.of())));
+            // Some servers send an empty cursor with the last page
+            case "3" -> Map.of("tools", List.of(tool("image", "Returns an image", Map.of())), "nextCursor", "");
+            default -> throw new IllegalArgumentException(cursor);
         };
     }
 
@@ -172,7 +181,36 @@ final class FixtureServer {
                 content(
                         request,
                         text(String.join(",", new TreeSet<>(System.getenv().keySet()))));
+            case "blank" -> content(request, text(" \n"), text(""));
+            case "blank_structured" ->
+                result(request, Map.of("content", List.of(text("")), "structuredContent", Map.of("degrees", 21)));
+            case "blank_error" -> error(request, -32603, " ");
+            case "stray_line" -> {
+                System.out.println("DEBUG: handling the call");
+                content(request, text("ok"));
+            }
+            case "stray_json" -> {
+                System.out.println("{\"level\": \"debug\"}");
+                content(request, text("ok"));
+            }
+            case "empty_line" -> {
+                System.out.println();
+                content(request, text("ok"));
+            }
+            case "close_output" -> System.out.close();
+            case "close_errors" -> {
+                System.err.close();
+                content(request, text("ok"));
+            }
+            case "large" -> content(request, text("x".repeat(18_000_000)));
+            case "too_large" -> content(request, text("x".repeat(21_000_000)));
+            case "stop_reading" -> waitForever();
             case "hang" -> {}
+            case "crash_while_answering" -> {
+                System.out.print("{\"jsonrpc\": \"2.0\", ");
+                System.out.flush();
+                Runtime.getRuntime().halt(9);
+            }
             case "crash" -> Runtime.getRuntime().halt(9);
             case "answer_and_exit" -> {
                 // Large, so that the client still reads it when the process has ended

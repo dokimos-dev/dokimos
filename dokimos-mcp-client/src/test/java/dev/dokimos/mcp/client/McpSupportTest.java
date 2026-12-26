@@ -2,6 +2,7 @@ package dev.dokimos.mcp.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.agents.ToolCall;
@@ -39,6 +40,10 @@ class McpSupportTest {
         assertThat(McpSupport.toToolDefinition(tool).inputSchema())
                 .containsOnlyKeys("type", "properties", "required", "additionalProperties", "$defs")
                 .containsEntry("additionalProperties", false)
+                .extractingByKey("properties", MAP)
+                .extractingByKey("limit", MAP)
+                .containsEntry("default", null);
+        assertThat(McpSupport.toToolDefinition(tool).inputSchema())
                 .containsEntry("required", List.of("status"))
                 .containsEntry("$defs", Map.of("Status", Map.of("type", "string", "enum", List.of("open", "closed"))));
     }
@@ -51,6 +56,33 @@ class McpSupportTest {
 
             assertThat(call.metadata()).containsEntry("error", true).containsEntry("errorType", "tool");
         }
+    }
+
+    @Test
+    void aSchemaMayContainNull() throws Exception {
+        Tool tool = MAPPER.readValue(
+                "{\"name\": \"t\", \"inputSchema\": {\"type\": \"object\", \"required\": null}}", Tool.class);
+
+        assertThat(McpSupport.toToolDefinition(tool).inputSchema()).containsOnly(Map.entry("type", "object"));
+    }
+
+    @Test
+    void structuredResultsKeepNull() throws Exception {
+        ToolCall call = McpSupport.toToolCall(
+                "t", null, result("{\"content\": [], \"structuredContent\": {\"name\": null, \"rows\": [null]}}"));
+
+        assertThat(call.result()).isEqualTo("{\"name\":null,\"rows\":[null]}");
+    }
+
+    @Test
+    void acceptsContentWithMissingParts() throws Exception {
+        assertThat(McpSupport.toToolCall("t", null, result("{\"content\": [{\"type\": \"text\"}]}"))
+                        .result())
+                .isEqualTo("[no content]");
+        assertThat(McpSupport.toToolCall("t", null, result("{\"content\": [{\"type\": \"resource\"}]}"))
+                        .result())
+                // The SDK fills in an empty resource since version 2
+                .isIn("[resource]", "[no content]");
     }
 
     @Test
@@ -84,6 +116,21 @@ class McpSupportTest {
         assertThatThrownBy(() -> McpSupport.callTool(null, "t", Map.of())).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** On Windows, the names are written like {@code Path} and {@code SystemRoot}. */
+    @Test
+    void keepsBasicEnvironmentVariablesInAnyCase() {
+        Map<String, String> environment = StdioTransport.environment(
+                Map.of("Path", "a", "SystemRoot", "b", "HOME", "c", "OPENAI_API_KEY", "secret", "SHELL", "() { :; }"),
+                Map.of("TOKEN", "d"));
+
+        assertThat(environment)
+                .containsOnly(
+                        Map.entry("Path", "a"),
+                        Map.entry("SystemRoot", "b"),
+                        Map.entry("HOME", "c"),
+                        Map.entry("TOKEN", "d"));
+    }
+
     /** An outage says nothing about the tool, so it must not lower the score. */
     @Test
     @Timeout(30)
@@ -102,10 +149,9 @@ class McpSupportTest {
 
     @Test
     @Timeout(30)
-    void throwsWhenTheServerNeverCompletesTheHandshake(@TempDir Path directory) {
+    void throwsWhenTheServerNeverCompletesTheHandshake(@TempDir Path directory) throws Exception {
         ServerParameters parameters = FixtureServer.parameters(directory.resolve("pids"), "silent");
-        StdioTransport transport = new StdioTransport(parameters);
-        McpSyncClient client = McpClient.sync(transport)
+        McpSyncClient client = McpClient.sync(StdioTransport.start(parameters))
                 .requestTimeout(Duration.ofSeconds(2))
                 .initializationTimeout(Duration.ofSeconds(2))
                 .build();

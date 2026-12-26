@@ -140,7 +140,8 @@ When working on the core framework, understand these central types in `dokimos-c
 ### dokimos-mcp-client
 
 - Connects to any MCP server to evaluate its tools. It is the counterpart of `dokimos-mcp-server`, which is a server itself.
-- Supports MCP Java SDK 0.17 to 2.x with one JAR. `inputSchema()` and the JSON mapper differ between them, so both are read by reflection. The version stays in the module POM, because `dokimos-mcp-server` uses another one.
+- Supports MCP Java SDK 0.16 to 2.x with one JAR. `inputSchema()` and the JSON mapper differ between them, so both are read by reflection. The version stays in the module POM, because `dokimos-mcp-server` uses another one.
+- `StdioTransport` replaces the transport of the SDK, which hides the process and does not report a broken connection.
 - The tests start `FixtureServer` as a real process. It speaks the protocol without the SDK, so that it can misbehave.
 
 ### dokimos-mcp-server

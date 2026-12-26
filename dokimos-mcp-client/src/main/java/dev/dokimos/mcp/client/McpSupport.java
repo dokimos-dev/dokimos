@@ -1,6 +1,5 @@
 package dev.dokimos.mcp.client;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,8 +43,7 @@ import reactor.core.Exceptions;
 @Experimental
 public final class McpSupport {
 
-    private static final ObjectMapper MAPPER =
-            new ObjectMapper().setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private McpSupport() {}
 
@@ -101,10 +99,10 @@ public final class McpSupport {
      * Converts the result of a call that has already been made, for example by an agent.
      *
      * <p>The text parts of the result are joined with line breaks. Every other part becomes a placeholder, such
-     * as {@code [image]} or {@code [resource_link: file:///report.pdf]}. A result without any part is recorded as
-     * its structured content, or as {@code [no content]} if there is none, so that it does not look like a blank
-     * answer. If a result has both parts and structured content, the metadata entry {@code structuredContent} has
-     * the latter.
+     * as {@code [image]} or {@code [resource_link: file:///report.pdf]}. A result without any text or other part is
+     * recorded as its structured content, or as {@code [no content]} if there is none. {@code ToolErrorEvaluator}
+     * would count a blank result as a failure, but in MCP only {@code isError} reports one. If a result has both
+     * text and structured content, the metadata entry {@code structuredContent} has the latter.
      *
      * @param name the name of the tool
      * @param arguments the arguments of the call (may be null)
@@ -116,9 +114,10 @@ public final class McpSupport {
         requireNonNull(result, "result");
         ToolCall.Builder call = ToolCall.builder().name(name).arguments(nullToEmpty(arguments));
         List<McpSchema.Content> content = result.content() == null ? List.of() : result.content();
+        String text = content.stream().map(McpSupport::describe).collect(Collectors.joining("\n"));
         Object structured = result.structuredContent();
-        if (!content.isEmpty()) {
-            call.result(content.stream().map(McpSupport::describe).collect(Collectors.joining("\n")));
+        if (!text.isBlank()) {
+            call.result(text);
             if (structured != null) {
                 call.metadata("structuredContent", structured);
             }
@@ -135,6 +134,9 @@ public final class McpSupport {
      * Calls a tool and records what happened. An error of the tool, an error of the protocol and a timeout are
      * recorded as a failed call. Everything else is thrown, for example if the client cannot reach the server,
      * because it says nothing about the tool.
+     *
+     * <p>For a server that runs over standard input and output, use {@link McpServerConnection}. The transport of the
+     * SDK does not notice when such a server breaks the connection, and every call becomes a timeout.
      *
      * @param client a client that is connected to the server
      * @param name the name of the tool

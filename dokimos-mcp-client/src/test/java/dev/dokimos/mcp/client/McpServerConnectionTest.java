@@ -18,10 +18,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Talks to {@link FixtureServer}, which runs as a real process. */
 @Timeout(60)
@@ -156,6 +160,93 @@ class McpServerConnectionTest {
     }
 
     @Test
+    void aSuccessWithBlankTextIsNotAFailure() {
+        try (McpServerConnection server = start("normal")) {
+            ToolCall blank = server.callTool("blank", Map.of());
+            ToolCall structured = server.callTool("blank_structured", Map.of());
+
+            assertThat(blank.result()).isEqualTo("[no content]");
+            assertThat(structured.result()).isEqualTo("{\"degrees\":21}");
+            assertThat(errorScore(blank, structured)).isEqualTo(1.0);
+        }
+    }
+
+    @Test
+    void describesAProtocolErrorWithoutAMessage() {
+        try (McpServerConnection server = start("normal")) {
+            ToolCall call = server.callTool("blank_error", Map.of());
+
+            assertThat(call.result()).isEqualTo("{\"error\":\"unknown\"}");
+            assertThat(call.metadata()).containsEntry("errorType", "protocol").containsEntry("errorCode", -32603);
+        }
+    }
+
+    /** An outage says nothing about the tool, so it must not become a failed call. */
+    @ParameterizedTest
+    @CsvSource({
+        "stray_line, 'printed a line that is not a protocol message to standard output: DEBUG: handling the call'",
+        "stray_json, 'printed a line that is not a protocol message to standard output: {\"level\": \"debug\"}'",
+        "too_large, which is too large",
+        "close_output, closed its standard output"
+    })
+    @Timeout(15)
+    void throwsAtOnceWhenTheServerBreaksTheConnection(String tool, String reason) throws Exception {
+        try (McpServerConnection server = start("normal")) {
+            assertThatThrownBy(() -> server.callTool(tool, Map.of()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(reason);
+            assertThatThrownBy(() -> server.callTool("get_weather", Map.of("city", "Bern")))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(reason);
+            assertThatThrownBy(server::toolDefinitions)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(reason);
+            assertThatThrownBy(() -> McpSupport.callTool(server.client(), "get_weather", Map.of()))
+                    .isInstanceOf(RuntimeException.class);
+            assertGone(processes());
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void harmlessOutputDoesNotBreakTheConnection() {
+        try (McpServerConnection server = start("normal")) {
+            assertThat(server.callTool("empty_line", Map.of()).result()).isEqualTo("ok");
+            assertThat(server.callTool("large", Map.of()).result()).hasSize(18_000_000);
+            assertThat(server.callTool("close_errors", Map.of()).result()).isEqualTo("ok");
+            assertThat(server.callTool("get_weather", Map.of("city", "Bern")).result())
+                    .isEqualTo("Sunny in Bern");
+        }
+    }
+
+    /** The arguments do not fit into the pipe, so writing them blocks. */
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void timesOutAndStopsWhenTheServerNoLongerReads() throws Exception {
+        try (McpServerConnection server = start("stubborn", Duration.ofSeconds(3))) {
+            server.callTool("stop_reading", Map.of());
+
+            ToolCall call = server.callTool("get_weather", Map.of("city", "x".repeat(1_000_000)));
+
+            assertThat(call.metadata()).containsEntry("errorType", "timeout");
+        }
+        assertGone(processes());
+    }
+
+    @Test
+    @Timeout(15)
+    void aCallThatIsClosedIsNotACrash() throws Exception {
+        McpServerConnection server = start("normal");
+        CompletableFuture<ToolCall> call = CompletableFuture.supplyAsync(() -> server.callTool("hang", Map.of()));
+        Thread.sleep(500);
+        server.close();
+
+        assertThatThrownBy(call::join)
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
+    }
+
+    @Test
     void recordsATimeoutAndKeepsTheConnection() {
         try (McpServerConnection server = start("normal", Duration.ofSeconds(3))) {
             ToolCall call = server.callTool("hang", Map.of());
@@ -167,11 +258,12 @@ class McpServerConnectionTest {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"crash", "crash_while_answering"})
     @Timeout(15)
-    void recordsACrashWithoutWaitingForTheTimeout() {
+    void recordsACrashWithoutWaitingForTheTimeout(String tool) {
         try (McpServerConnection server = start("normal")) {
-            ToolCall call = server.callTool("crash", Map.of());
+            ToolCall call = server.callTool(tool, Map.of());
 
             assertThat(call.metadata()).containsEntry("error", true).containsEntry("errorType", "crash");
             assertThat(call.result()).contains("exit code 9");
@@ -287,7 +379,21 @@ class McpServerConnectionTest {
     void reportsAServerThatEndsAtOnce() {
         assertThatThrownBy(() -> start("exits"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("ended with exit code 3");
+                .hasMessageContaining("ended with exit code 3")
+                .hasMessageContaining("Missing WEATHER_API_KEY")
+                .hasMessageContaining("line 100")
+                .hasMessageNotContaining("line 50 ")
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThan(4_000));
+    }
+
+    @Test
+    @Timeout(15)
+    void reportsAServerThatPrintsBeforeItStarts() throws Exception {
+        assertThatThrownBy(() -> start("banner"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("to standard output: Server listening on stdio");
+
+        assertGone(processes());
     }
 
     @Test

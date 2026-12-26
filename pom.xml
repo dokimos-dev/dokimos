@@ -44,6 +44,7 @@
         <module>dokimos-spring-ai-agent</module>
         <module>dokimos-spring-ai-alibaba</module>
         <module>dokimos-openai</module>
+        <module>dokimos-mcp-client</module>
         <module>dokimos-adk-java</module>
         <module>dokimos-adk-kotlin</module>
         <module>dokimos-koog</module>

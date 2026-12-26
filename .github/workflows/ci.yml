@@ -297,6 +297,17 @@ jobs:
           - module: dokimos-openai
             property: openai-java.version
             version: '5.12.1'
+          # Version 2 of the SDK changed the type of a tool's input schema. The oldest version is the one that
+          # Spring AI 1.1.0 brings.
+          - module: dokimos-mcp-client
+            property: mcp-sdk.version
+            version: '0.16.0'
+          - module: dokimos-mcp-client
+            property: mcp-sdk.version
+            version: '1.1.5'
+          - module: dokimos-mcp-client
+            property: mcp-sdk.version
+            version: '2.0.0'
 
     steps:
       - uses: actions/checkout@v4

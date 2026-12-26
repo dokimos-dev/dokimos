@@ -75,6 +75,7 @@ Dokimos ships separate dependencies for the tools you already use. Add one only 
 | Koog                  | `dokimos-koog`              | [Koog Integration](../integrations/koog)                           |
 | Embabel (Java 21+)    | `dokimos-embabel`           | [Embabel Integration](../integrations/embabel)                     |
 | Langfuse              | `dokimos-langfuse`          | [Langfuse Integration](../integrations/langfuse)                   |
+| MCP servers           | `dokimos-mcp-client`        | [Evaluate MCP servers](../integrations/evaluate-mcp-servers)       |
 
 Each integration page lists its exact dependency block. For example, to run evaluations as JUnit tests:
 

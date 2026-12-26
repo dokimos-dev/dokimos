@@ -17,6 +17,7 @@ COPY dokimos-spring-ai/pom.xml ./dokimos-spring-ai/pom.xml
 COPY dokimos-spring-ai-agent/pom.xml ./dokimos-spring-ai-agent/pom.xml
 COPY dokimos-spring-ai-alibaba/pom.xml ./dokimos-spring-ai-alibaba/pom.xml
 COPY dokimos-openai/pom.xml ./dokimos-openai/pom.xml
+COPY dokimos-mcp-client/pom.xml ./dokimos-mcp-client/pom.xml
 COPY dokimos-koog/pom.xml ./dokimos-koog/pom.xml
 COPY dokimos-adk-java/pom.xml ./dokimos-adk-java/pom.xml
 COPY dokimos-adk-kotlin/pom.xml ./dokimos-adk-kotlin/pom.xml

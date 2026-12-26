@@ -10,6 +10,7 @@ on:
       - 'dokimos-bom/**'
       - 'dokimos-core/**'
       - 'dokimos-junit/**'
+      - 'dokimos-mcp-client/**'
       - 'dokimos-spring-ai/**'
       - '.github/workflows/docs-check.yml'
 
@@ -57,7 +58,7 @@ jobs:
           distribution: temurin
           cache: maven
       - name: Install the modules that the samples use
-        run: mvn -B -q install -pl dokimos-bom,dokimos-core,dokimos-junit,dokimos-spring-ai -am -DskipTests -Dmaven.javadoc.skip
+        run: mvn -B -q install -pl dokimos-bom,dokimos-core,dokimos-junit,dokimos-mcp-client,dokimos-spring-ai -am -DskipTests -Dmaven.javadoc.skip
       - name: Build and run the samples
         env:
           MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml

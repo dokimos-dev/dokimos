@@ -250,6 +250,7 @@ Build custom evaluators by extending `BaseEvaluator`, or use `LLMJudgeEvaluator`
 | `dokimos-koog`          | Koog integration using `AIAgent` as judge.                           |
 | `dokimos-embabel`       | Embabel agent integration (Java 21+, experimental)                   |
 | `dokimos-openai`        | OpenAI Java SDK integration (experimental)                           |
+| `dokimos-mcp-client`    | Evaluate MCP servers and their tools (experimental)                  |
 | `dokimos-server`        | Optional API and web UI for tracking experiments over time           |
 | `dokimos-server-client` | Client library for reporting to the Dokimos server (experimental)    |
 | `dokimos-langfuse`      | Reporter that sends experiments to Langfuse (experimental)           |
@@ -326,6 +327,14 @@ Add the modules you need (check [Maven Central](https://central.sonatype.com/art
         <version>${dokimos.version}</version>
     </dependency>
 
+    <!-- Evaluate MCP servers -->
+    <dependency>
+        <groupId>dev.dokimos</groupId>
+        <artifactId>dokimos-mcp-client</artifactId>
+        <version>${dokimos.version}</version>
+        <scope>test</scope>
+    </dependency>
+
     <!-- Kotlin integration, applicable to all modules -->
     <dependency>
         <groupId>dev.dokimos</groupId>
@@ -351,6 +360,7 @@ dependencies {
     implementation "dev.dokimos:dokimos-spring-ai-alibaba:$dokimosVersion"
     implementation "dev.dokimos:dokimos-koog:$dokimosVersion"
     implementation "dev.dokimos:dokimos-embabel:$dokimosVersion" // requires Java 21
+    testImplementation "dev.dokimos:dokimos-mcp-client:$dokimosVersion"
     implementation "dev.dokimos:dokimos-kotlin:$dokimosVersion"
 }
 ```
@@ -537,6 +547,10 @@ Capture a Spring AI Alibaba graph-agent run as an `AgentTrace` and score its too
 ### Embabel (Java 21+)
 
 Capture an Embabel agent run as an `AgentTrace` through an `AgenticEventListener`. Requires Java 21, since Embabel ships Java 21 bytecode. See the [Embabel integration guide](https://dokimos.dev/integrations/embabel).
+
+### MCP servers
+
+Load the tools of an MCP server, check how well they are named and described, and record calls to them. The server can be written in any language. See the [MCP server evaluation guide](https://dokimos.dev/integrations/evaluate-mcp-servers).
 
 ## Experiment Server
 

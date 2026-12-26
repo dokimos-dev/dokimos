@@ -7,6 +7,8 @@ import dev.dokimos.server.dto.v1.otlp.OtlpExportTraceServiceRequest;
 import dev.dokimos.server.service.OtlpTraceParser.ParsedSpan;
 import dev.dokimos.server.service.OtlpTraceParser.Result;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Unit coverage for parsing the OTLP/HTTP JSON encoding into the server span model. */
 class OtlpTraceParserTest {
@@ -159,5 +161,29 @@ class OtlpTraceParserTest {
 
         assertThat(span.outputText()).isNull();
         assertThat(span.attributes()).isEmpty();
+    }
+
+    /** These are not valid, but they were ignored before lists were read, and must not fail the request now. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{'arrayValue': []}",
+                "{'arrayValue': 'x'}",
+                "{'arrayValue': {'values': {}}}",
+                "{'arrayValue': {'values': [1, 'a', null, {'intValue': {}}, {'boolValue': 'maybe'}]}}",
+                "{'kvlistValue': []}",
+                "{'kvlistValue': {'values': {'a': {'stringValue': 'b'}}}}",
+                "{'kvlistValue': {'values': [1, {'key': 5}, {'key': 'a', 'value': 'b'}]}}"
+            })
+    void listsWithAnUnexpectedShapeDoNotFailTheRequest(String value) throws Exception {
+        String json = value.replace('\'', '"');
+        ParsedSpan span = parseSpan("""
+                {"key": "some.list", "value": %s},
+                {"key": "gen_ai.output.messages", "value": %s},
+                {"key": "input", "value": {"stringValue": "still here"}}""".formatted(json, json));
+
+        assertThat(span.inputText()).isEqualTo("still here");
+        assertThat(span.outputText()).isNull();
+        assertThat(span.attributes()).doesNotContainKey("some.list");
     }
 }

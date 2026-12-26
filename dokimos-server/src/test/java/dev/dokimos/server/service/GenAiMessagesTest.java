@@ -107,5 +107,9 @@ class GenAiMessagesTest {
         String json = "[{\"role\": \"user\", \"parts\": [{\"type\": \"text\", \"content\": \"a\\u0000b\"}]}]";
 
         assertThat(GenAiMessages.inputText(json)).isEqualTo("ab");
+
+        String inTheRole =
+                "[{\"role\": \"us\\u0000er\", \"content\": \"a\"}, {\"role\": \"tool\", \"content\": \"b\"}]";
+        assertThat(GenAiMessages.inputText(inTheRole)).isEqualTo("user: a\n\ntool: b");
     }
 }

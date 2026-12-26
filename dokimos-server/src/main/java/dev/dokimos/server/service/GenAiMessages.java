@@ -47,7 +47,7 @@ final class GenAiMessages {
             }
         }
         if (texts.size() == 1) {
-            return texts.get(0);
+            return joinOrNull(texts);
         }
         List<String> lines = new ArrayList<>();
         for (int i = 0; i < texts.size(); i++) {
@@ -84,12 +84,12 @@ final class GenAiMessages {
         // Some exporters write the text directly into the message.
         if (!message.path("parts").isArray()) {
             return message.path("content").isTextual()
-                    ? withoutNul(message.path("content").asText()).strip()
+                    ? message.path("content").asText().strip()
                     : "";
         }
         List<String> texts = new ArrayList<>();
         for (JsonNode part : message.path("parts")) {
-            String text = withoutNul(partText(part, input)).strip();
+            String text = partText(part, input).strip();
             if (!text.isEmpty()) {
                 texts.add(text);
             }
@@ -100,14 +100,14 @@ final class GenAiMessages {
     private static String partText(JsonNode part, boolean input) {
         String type = part.path("type").asText("");
         return switch (type) {
-            case "text", "transcription", "refusal" -> plain(part.path("content"));
+            case "text", "transcription", "refusal", "compaction" -> plain(part.path("content"));
             case "reasoning", "" -> "";
             case "tool_call" ->
                 input ? "[tool call] " + part.path("name").asText("") + " " + plain(part.path("arguments")) : "";
             // The conventions say response, and Koog writes result.
             case "tool_call_response" ->
                 input ? plain(part.has("response") ? part.path("response") : part.path("result")) : "";
-            // Images, files and types that are not known yet. A judge should know that something is missing here.
+            // Images, files and other parts without text. A judge should know that something is missing here.
             default -> input ? "[" + type + "]" : "";
         };
     }
@@ -120,11 +120,8 @@ final class GenAiMessages {
     }
 
     private static String joinOrNull(List<String> texts) {
-        return texts.isEmpty() ? null : String.join("\n\n", texts);
-    }
-
-    /** PostgreSQL rejects this character in a text, and the whole batch with it. */
-    private static String withoutNul(String text) {
-        return text.replace("\0", "");
+        // PostgreSQL rejects the NUL character in a text, and the whole batch with it.
+        String text = String.join("\n\n", texts).replace("\0", "");
+        return text.isBlank() ? null : text;
     }
 }

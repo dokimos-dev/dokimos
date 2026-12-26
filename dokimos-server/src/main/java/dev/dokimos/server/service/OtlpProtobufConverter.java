@@ -18,6 +18,7 @@ import io.opentelemetry.proto.trace.v1.Status;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Translates the protobuf {@code ExportTraceServiceRequest} into the same DTO tree Jackson produces for
@@ -94,26 +95,38 @@ public final class OtlpProtobufConverter {
             case INT_VALUE -> new OtlpAnyValue(null, null, Long.toString(value.getIntValue()), null, null, null);
             case DOUBLE_VALUE -> new OtlpAnyValue(null, null, null, value.getDoubleValue(), null, null);
             case ARRAY_VALUE ->
-                new OtlpAnyValue(
-                        null,
-                        null,
-                        null,
-                        null,
-                        new OtlpAnyValue.ArrayValue(value.getArrayValue().getValuesList().stream()
-                                .map(OtlpProtobufConverter::toAnyValue)
-                                .toList()),
-                        null);
+                new OtlpAnyValue(null, null, null, null, jsonForm(value).get("arrayValue"), null);
             case KVLIST_VALUE ->
-                new OtlpAnyValue(
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        new OtlpAnyValue.KeyValueList(
-                                toKeyValues(value.getKvlistValue().getValuesList())));
+                new OtlpAnyValue(null, null, null, null, null, jsonForm(value).get("kvlistValue"));
             // Bytes map to an empty value, because the JSON DTO does not read them either.
             default -> new OtlpAnyValue(null, null, null, null, null, null);
+        };
+    }
+
+    /** Returns the value as the JSON encoding has it, because lists and maps are not typed in the DTO. */
+    private static Map<String, Object> jsonForm(AnyValue value) {
+        return switch (value.getValueCase()) {
+            case STRING_VALUE -> Map.of("stringValue", value.getStringValue());
+            case BOOL_VALUE -> Map.of("boolValue", value.getBoolValue());
+            case INT_VALUE -> Map.of("intValue", Long.toString(value.getIntValue()));
+            case DOUBLE_VALUE -> Map.of("doubleValue", value.getDoubleValue());
+            case ARRAY_VALUE ->
+                Map.of(
+                        "arrayValue",
+                        Map.of(
+                                "values",
+                                value.getArrayValue().getValuesList().stream()
+                                        .map(OtlpProtobufConverter::jsonForm)
+                                        .toList()));
+            case KVLIST_VALUE ->
+                Map.of(
+                        "kvlistValue",
+                        Map.of(
+                                "values",
+                                value.getKvlistValue().getValuesList().stream()
+                                        .map(kv -> Map.of("key", kv.getKey(), "value", jsonForm(kv.getValue())))
+                                        .toList()));
+            default -> Map.of();
         };
     }
 

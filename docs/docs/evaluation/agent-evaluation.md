@@ -542,7 +542,7 @@ The collector tolerates framework versions: it reads the completion context refl
   </TabItem>
   <TabItem value="embabel" label="Embabel">
 
-Embabel reports tool calls through its `AgenticEventListener`. Attach an `EmbabelTraceCollector` to your run with `EmbabelSupport.attach`, run the agent, then read the trace. The tool definitions are synthesized from the observed tool names with an empty schema, so build them by hand for full `ToolDescriptionReliabilityEvaluator` coverage.
+Embabel reports tool calls through its `AgenticEventListener`. Attach an `EmbabelTraceCollector` to your run with `EmbabelSupport.attach`, run the agent, then read the trace. The tool definitions are synthesized from the observed tool names with an empty schema, so build them by hand if you use `ToolDescriptionReliabilityEvaluator`.
 
 ```java
 import dev.dokimos.embabel.EmbabelSupport;

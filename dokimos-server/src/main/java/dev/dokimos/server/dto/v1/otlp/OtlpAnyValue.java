@@ -74,6 +74,10 @@ public record OtlpAnyValue(
         if (value.get("intValue") instanceof String integer) {
             return parseInteger(integer);
         }
+        if (value.get("doubleValue") instanceof Number number) {
+            // JSON can write 21.0 as 21.
+            return number.doubleValue();
+        }
         for (String scalar : List.of("stringValue", "boolValue", "intValue", "doubleValue")) {
             if (value.get(scalar) != null) {
                 return value.get(scalar);
@@ -83,7 +87,8 @@ public record OtlpAnyValue(
     }
 
     private static List<Object> list(Object arrayValue) {
-        if (!(arrayValue instanceof Map<?, ?> array) || !(array.get("values") instanceof List<?> values)) {
+        List<?> values = values(arrayValue);
+        if (values == null) {
             return null;
         }
         List<Object> result = new ArrayList<>();
@@ -92,7 +97,8 @@ public record OtlpAnyValue(
     }
 
     private static Map<String, Object> map(Object kvlistValue) {
-        if (!(kvlistValue instanceof Map<?, ?> kvlist) || !(kvlist.get("values") instanceof List<?> entries)) {
+        List<?> entries = values(kvlistValue);
+        if (entries == null) {
             return null;
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -102,5 +108,17 @@ public record OtlpAnyValue(
             }
         }
         return result;
+    }
+
+    /** Returns the values of a list or map, or null for another shape. Exporters may leave out an empty list. */
+    private static List<?> values(Object container) {
+        if (!(container instanceof Map<?, ?> fields)) {
+            return null;
+        }
+        Object values = fields.get("values");
+        if (values == null) {
+            return List.of();
+        }
+        return values instanceof List<?> list ? list : null;
     }
 }

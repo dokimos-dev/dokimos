@@ -115,7 +115,9 @@ final class GenAiMessages {
     private static String partText(JsonNode part, boolean input) {
         String type = part.path("type").asText("");
         return switch (type) {
-            case "text", "transcription", "refusal", "compaction" -> plain(part.path("content"));
+            case "text", "transcription", "refusal" -> plain(part.path("content"));
+            // The summary of an earlier conversation, which is not an answer.
+            case "compaction" -> input ? plain(part.path("content")) : "";
             case "reasoning", "" -> "";
             case "tool_call" ->
                 input ? "[tool call] " + part.path("name").asText("") + " " + plain(part.path("arguments")) : "";

@@ -144,35 +144,86 @@ class TraceControllerProtobufTest extends AbstractControllerTest {
         assertThat(span.projectName()).isEqualTo("my-llm-app");
     }
 
+    /** Both encodings of a conversation that is sent as lists and maps, with a tool call without arguments. */
     @Test
-    void readsGenAiMessagesThatAreAListInProtobuf() {
-        AnyValue text = map(stringAttr("type", "text"), stringAttr("content", "Paris"));
-        AnyValue message = map(
-                stringAttr("role", "assistant"),
-                KeyValue.newBuilder().setKey("parts").setValue(list(text)).build());
+    void readsStructuredGenAiMessagesTheSameFromBothEncodings() throws Exception {
+        AnyValue toolCall = map(stringAttr("type", "tool_call"), stringAttr("name", "now"), attr("arguments", map()));
+        AnyValue toolResult = map(
+                stringAttr("type", "tool_call_response"),
+                attr(
+                        "response",
+                        map(
+                                attr(
+                                        "temp",
+                                        AnyValue.newBuilder().setDoubleValue(21).build()),
+                                attr(
+                                        "hour",
+                                        AnyValue.newBuilder().setIntValue(9).build()))));
         Span span = Span.newBuilder()
                 .setTraceId(hexToBytes("0af7651916cd43dd8448eb211c80319c"))
                 .setSpanId(hexToBytes("b7ad6b7169203331"))
                 .setName("chat")
-                .addAttributes(
-                        KeyValue.newBuilder().setKey("gen_ai.output.messages").setValue(list(message)))
+                .addAttributes(attr(
+                        "gen_ai.system_instructions",
+                        list(map(stringAttr("type", "text"), stringAttr("content", "Be brief")))))
+                .addAttributes(attr(
+                        "gen_ai.input.messages",
+                        list(
+                                map(stringAttr("role", "assistant"), attr("parts", list(toolCall))),
+                                map(stringAttr("role", "tool"), attr("parts", list(toolResult))))))
                 .build();
         ExportTraceServiceRequest request = ExportTraceServiceRequest.newBuilder()
                 .addResourceSpans(ResourceSpans.newBuilder()
                         .addScopeSpans(ScopeSpans.newBuilder().addSpans(span)))
                 .build();
+        // The JSON encoding leaves out empty lists, and can write 21.0 as 21.
+        String json = """
+                {"resourceSpans": [{"scopeSpans": [{"spans": [{
+                  "traceId": "0af7651916cd43dd8448eb211c80319c", "spanId": "b7ad6b7169203331", "name": "chat",
+                  "attributes": [
+                    {"key": "gen_ai.system_instructions", "value": {"arrayValue": {"values": [
+                      {"kvlistValue": {"values": [
+                        {"key": "type", "value": {"stringValue": "text"}},
+                        {"key": "content", "value": {"stringValue": "Be brief"}}]}}]}}},
+                    {"key": "gen_ai.input.messages", "value": {"arrayValue": {"values": [
+                      {"kvlistValue": {"values": [
+                        {"key": "role", "value": {"stringValue": "assistant"}},
+                        {"key": "parts", "value": {"arrayValue": {"values": [{"kvlistValue": {"values": [
+                          {"key": "type", "value": {"stringValue": "tool_call"}},
+                          {"key": "name", "value": {"stringValue": "now"}},
+                          {"key": "arguments", "value": {"kvlistValue": {}}}]}}]}}}]}},
+                      {"kvlistValue": {"values": [
+                        {"key": "role", "value": {"stringValue": "tool"}},
+                        {"key": "parts", "value": {"arrayValue": {"values": [{"kvlistValue": {"values": [
+                          {"key": "type", "value": {"stringValue": "tool_call_response"}},
+                          {"key": "response", "value": {"kvlistValue": {"values": [
+                            {"key": "temp", "value": {"doubleValue": 21}},
+                            {"key": "hour", "value": {"intValue": "9"}}]}}}]}}]}}}]}}]}}}
+                  ]}]}]}]}""";
 
-        Result result = parser.parse(OtlpProtobufConverter.toDto(request));
+        ParsedSpan fromProtobuf =
+                parser.parse(OtlpProtobufConverter.toDto(request)).spans().get(0);
+        ParsedSpan fromJson = parser.parse(objectMapper.readValue(json, OtlpExportTraceServiceRequest.class))
+                .spans()
+                .get(0);
 
-        assertThat(result.spans())
-                .singleElement()
-                .extracting(ParsedSpan::outputText)
-                .isEqualTo("Paris");
+        assertThat(fromProtobuf.inputText()).isEqualTo("""
+                system: Be brief
+
+                assistant: [tool call] now {}
+
+                tool: [tool result] {"temp":21.0,"hour":9}""");
+        assertThat(fromJson.inputText()).isEqualTo(fromProtobuf.inputText());
+        assertThat(fromJson.attributes()).isEqualTo(fromProtobuf.attributes());
     }
 
-    private static AnyValue list(AnyValue value) {
+    private static KeyValue attr(String key, AnyValue value) {
+        return KeyValue.newBuilder().setKey(key).setValue(value).build();
+    }
+
+    private static AnyValue list(AnyValue... values) {
         return AnyValue.newBuilder()
-                .setArrayValue(ArrayValue.newBuilder().addValues(value))
+                .setArrayValue(ArrayValue.newBuilder().addAllValues(List.of(values)))
                 .build();
     }
 

@@ -104,6 +104,17 @@ class GenAiMessagesTest {
     }
 
     @Test
+    void summaryOfAnEarlierConversationIsInputButNotAnAnswer() {
+        String json = """
+                [{"role": "assistant", "parts": [
+                   {"type": "compaction", "content": "They talked about France."},
+                   {"type": "text", "content": "Paris"}]}]""";
+
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("assistant: They talked about France.\nParis");
+        assertThat(GenAiMessages.outputText(json)).isEqualTo("Paris");
+    }
+
+    @Test
     void refusalIsAnAnswer() {
         String json = """
                 [{"role": "assistant", "parts": [{"type": "refusal", "content": "I can't help with that."}]}]""";

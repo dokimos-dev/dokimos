@@ -1,6 +1,6 @@
 """Builds the quickstart project from the page and checks that it behaves as described.
 
-It also compiles the homepage samples and tries the BOM from the installation page. Install the Dokimos modules in the local Maven repository first,
+It also compiles the homepage samples and the test from the MCP page, and tries the BOM from the installation page. Install the Dokimos modules in the local Maven repository first,
 then run this with the version to test:
 
     python3 docs/scripts/check_samples.py 0.36.0-SNAPSHOT maven
@@ -19,6 +19,7 @@ import threading
 DOCS = pathlib.Path(__file__).resolve().parents[1]
 PAGE = (DOCS / "docs/getting-started/quickstart.md").read_text()
 INSTALLATION = (DOCS / "docs/getting-started/installation.md").read_text()
+MCP_PAGE = (DOCS / "docs/integrations/mcp-client.md").read_text()
 HOMEPAGE = (DOCS / "src/pages/index.tsx").read_text()
 
 # What the homepage samples leave out.
@@ -81,10 +82,10 @@ class FakeModel(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def blocks(title):
-    found = re.findall(r"```\w+ title=\"" + re.escape(title) + r"\"\n(.*?)\n```", PAGE, re.S)
+def blocks(title, page=PAGE):
+    found = re.findall(r"```\w+ title=\"" + re.escape(title) + r"\"\n(.*?)\n```", page, re.S)
     if not found:
-        sys.exit(f"The quickstart has no code block with the title {title}")
+        sys.exit(f"The page has no code block with the title {title}")
     return found
 
 
@@ -110,6 +111,12 @@ class Project:
         if old not in text:
             sys.exit(f"{path} does not contain: {old}")
         self.write(path, text.replace(old, new, 1))
+
+    def add_dependencies(self, build, dependencies):
+        if self.tool == "maven":
+            self.replace(build, "    </dependencies>", dependencies + "\n    </dependencies>")
+        else:
+            self.replace(build, "dependencies {\n", "dependencies {\n" + dependencies + "\n")
 
     def test(self, name, expected=None, api_key=None):
         """Runs the tests. They must pass, or fail with the expected output."""
@@ -181,9 +188,7 @@ def main(version, tool):
         project.test("step 3 fails", outputs[1])
         project.replace(router, broken, good)
 
-        dependencies = blocks(f"{build} (dependencies)")[0]
-        end = "    </dependencies>" if tool == "maven" else "dependencies {\n"
-        project.replace(build, end, dependencies + "\n" + end if tool == "maven" else end + dependencies + "\n")
+        project.add_dependencies(build, blocks(f"{build} (dependencies)")[0])
         agent = "src/main/java/SupportAgent.java"
         project.copy(agent)
         project.copy("src/test/java/SupportAgentTest.java")
@@ -201,6 +206,15 @@ def main(version, tool):
         project.write("src/test/java/Hero.java", HOMEPAGE_IMPORTS + hero.replace("AssistantEvalTest", "Hero").replace("@Test", ""))
         project.write("src/test/java/First.java", samples["FIRST_EVAL_IMPORTS"] + HOMEPAGE_STUBS + first.replace("FirstEvalTest", "First").replace("@ParameterizedTest", ""))
         project.test("the homepage samples compile")
+
+        before = (project.folder / build).read_text()
+        project.add_dependencies(build, blocks(build, MCP_PAGE)[0])
+        mcp = blocks("src/test/java/McpServerTest.java", MCP_PAGE)[0]
+        # Without @Test, because the server does not exist and Gradle would run every test it finds.
+        project.write("src/test/java/McpSample.java", mcp.replace("McpServerTest", "McpSample").replace("    @Test\n", ""))
+        project.test("the MCP test compiles", api_key="fake")
+        project.write(build, before)
+        (project.folder / "src/test/java/McpSample.java").unlink()
 
         use_bom(project, build)
         project.test("the tests pass with the BOM", api_key="fake")

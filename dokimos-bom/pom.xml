@@ -60,6 +60,11 @@
             </dependency>
             <dependency>
                 <groupId>dev.dokimos</groupId>
+                <artifactId>dokimos-mcp-client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>dev.dokimos</groupId>
                 <artifactId>dokimos-adk-java</artifactId>
                 <version>${project.version}</version>
             </dependency>

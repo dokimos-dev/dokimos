@@ -26,6 +26,7 @@ dokimos/
 ├── dokimos-embabel/        # Embabel agent integration (Java 21+, built via a JDK-21 profile)
 ├── dokimos-kotlin/         # Kotlin DSL for experiment builders
 ├── dokimos-server-client/  # HTTP client for the experiment server
+├── dokimos-mcp-client/     # Evaluates MCP servers: loads their tools and records calls
 ├── dokimos-mcp-server/     # MCP server exposing evaluation tools over stdio to any MCP client
 ├── dokimos-server/         # REST API + React web UI (Spring Boot + PostgreSQL)
 │   └── frontend/           # React + Vite + Tailwind CSS frontend
@@ -136,6 +137,13 @@ When working on the core framework, understand these central types in `dokimos-c
 - Uses async batching: background thread batches HTTP calls every 500ms or 10 items.
 - Implements exponential backoff retries (3 attempts).
 
+### dokimos-mcp-client
+
+- Connects to any MCP server to evaluate its tools. It is the counterpart of `dokimos-mcp-server`, which is a server itself.
+- Supports MCP Java SDK 0.16 to 2.x with one JAR. `inputSchema()` and the JSON mapper differ between them, so both are read by reflection. The version stays in the module POM, because `dokimos-mcp-server` uses another one.
+- `StdioTransport` replaces the transport of the SDK, which hides the process and does not report a broken connection.
+- The tests start `FixtureServer` as a real process. It speaks the protocol without the SDK, so that it can misbehave.
+
 ### dokimos-mcp-server
 
 - Exposes four tools over MCP stdio: `run_evaluation`, `list_experiments`, `compare_runs`, `get_failing_queries`.
@@ -156,7 +164,7 @@ When working on the core framework, understand these central types in `dokimos-c
 
 ## Dependencies
 
-- LangChain4j, Spring AI, Spring AI Agent, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, and Embabel are **provided-scope** dependencies — users bring their own version. Embabel ships Java 21 bytecode, so `dokimos-embabel` is built only on JDK 21+ (via an `embabel` profile in the parent POM). `dokimos-spring-ai-agent` needs Spring AI 2.1, so its POM overrides the Spring Boot and Reactor versions of the parent.
+- LangChain4j, Spring AI, Spring AI Agent, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, Embabel, and the MCP Java SDK are **provided-scope** dependencies — users bring their own version. Embabel ships Java 21 bytecode, so `dokimos-embabel` is built only on JDK 21+ (via an `embabel` profile in the parent POM). `dokimos-spring-ai-agent` needs Spring AI 2.1, so its POM overrides the Spring Boot and Reactor versions of the parent.
 - All dependency versions are managed in the **parent POM** (`pom.xml` at repo root).
 - Do not add dependencies to individual module POMs without declaring them in the parent's `<dependencyManagement>`.
 

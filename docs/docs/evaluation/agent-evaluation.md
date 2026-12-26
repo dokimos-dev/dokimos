@@ -604,6 +604,8 @@ EvalTestCase testCase = trace.toTestCase(userMessage, tools);
   </TabItem>
 </Tabs>
 
+If you built the tools as an MCP server, you can evaluate them without an agent. See [Evaluate MCP servers](../integrations/mcp-client).
+
 ## EvalTestCase Keys
 
 Agent evaluators read these keys from `EvalTestCase`.

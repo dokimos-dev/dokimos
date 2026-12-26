@@ -549,7 +549,7 @@ Capture an Embabel agent run as an `AgentTrace` through an `AgenticEventListener
 
 ### MCP servers
 
-Load the tools of an MCP server, check how well they are named and described, and record calls to them. The server can be written in any language. See the [MCP server evaluation guide](https://dokimos.dev/integrations/mcp-client).
+Load the tools of an MCP server, check how well they are named and described, and record calls to them. The server can be written in any language. See the [MCP server evaluation guide](https://dokimos.dev/integrations/evaluate-mcp-servers).
 
 ## Experiment Server
 

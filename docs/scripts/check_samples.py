@@ -19,7 +19,7 @@ import threading
 DOCS = pathlib.Path(__file__).resolve().parents[1]
 PAGE = (DOCS / "docs/getting-started/quickstart.md").read_text()
 INSTALLATION = (DOCS / "docs/getting-started/installation.md").read_text()
-MCP_PAGE = (DOCS / "docs/integrations/mcp-client.md").read_text()
+MCP_PAGE = (DOCS / "docs/integrations/evaluate-mcp-servers.md").read_text()
 HOMEPAGE = (DOCS / "src/pages/index.tsx").read_text()
 
 # What the homepage samples leave out.

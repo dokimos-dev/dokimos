@@ -8,7 +8,7 @@ Run Dokimos evaluations straight from a chat with your AI agent, no code and no 
 
 The Dokimos MCP server exposes the evaluation framework as tools for LLM agents. Connect it to any [Model Context Protocol](https://modelcontextprotocol.io) client (Claude Desktop, Claude Code, Cursor, and others). Then you can run evaluations, list past runs, compare runs, and inspect failures by asking in plain language.
 
-This page is about running Dokimos from an agent. To test an MCP server that you built yourself, see [Evaluate MCP servers](./integrations/mcp-client).
+This page is about running Dokimos from an agent. To test an MCP server that you built yourself, see [Evaluate MCP servers](./integrations/evaluate-mcp-servers).
 
 ## Run with Docker
 

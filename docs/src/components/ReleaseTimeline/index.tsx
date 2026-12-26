@@ -7,6 +7,26 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.2.0",
+    date: "December 2026",
+    lead: "Two new experimental modules. The code of the existing modules is the same as in 1.1.2.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Evaluate MCP servers",
+            body: "The dokimos-mcp-client module loads the tools of an MCP server and records calls to them, so the agent evaluators can check both.",
+          },
+          {
+            title: "Langfuse",
+            body: "The dokimos-langfuse module sends experiments to Langfuse, with their items and scores.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.1.2",
     date: "December 2026",
     lead: "Tool calls are recorded correctly in more cases, so scores can change. If you use Embabel, please update.",

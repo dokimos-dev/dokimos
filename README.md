@@ -252,6 +252,7 @@ Build custom evaluators by extending `BaseEvaluator`, or use `LLMJudgeEvaluator`
 | `dokimos-openai`        | OpenAI Java SDK integration (experimental)                           |
 | `dokimos-server`        | Optional API and web UI for tracking experiments over time           |
 | `dokimos-server-client` | Client library for reporting to the Dokimos server (experimental)    |
+| `dokimos-langfuse`      | Reporter that sends experiments to Langfuse (experimental)           |
 | `dokimos-mcp-server`    | MCP server exposing evaluation tools to any MCP client               |
 
 See [API stability](https://dokimos.dev/api-stability) for what may still change.

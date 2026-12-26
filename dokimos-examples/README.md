@@ -69,7 +69,28 @@ mvn exec:java -pl dokimos-examples \
 
 Once complete, view the results at http://localhost:8080
 
-### 4. JUnit Parameterized Testing
+### 4. Langfuse Reporter
+
+[dev.dokimos.examples.basic.LangfuseReporterExample](./src/main/java/dev/dokimos/examples/basic/LangfuseReporterExample.java)
+
+Sends the results of an experiment to Langfuse. It needs no model, because the answers are fixed.
+
+**Prerequisites**: Set the address and the keys of a Langfuse project:
+
+```bash
+export LANGFUSE_BASE_URL='https://cloud.langfuse.com'
+export LANGFUSE_PUBLIC_KEY='pk-lf-...'
+export LANGFUSE_SECRET_KEY='sk-lf-...'
+```
+
+**Run**:
+
+```bash
+mvn exec:java -pl dokimos-examples \
+  -Dexec.mainClass="dev.dokimos.examples.basic.LangfuseReporterExample"
+```
+
+### 5. JUnit Parameterized Testing
 
 **Location**: `dev.dokimos.examples.junit5.QAParameterizedTest`
 
@@ -87,7 +108,7 @@ To run the test:
 mvn test -pl dokimos-examples -Dtest=QAParameterizedTest
 ```
 
-### 5. LangChain4j RAG Evaluation
+### 6. LangChain4j RAG Evaluation
 
 **Location**: `dev.dokimos.examples.langchain4j.LangChain4jRAGExample`
 
@@ -111,7 +132,7 @@ mvn exec:java -pl dokimos-examples \
   -Dexec.mainClass="dev.dokimos.examples.langchain4j.LangChain4jRAGExample"
 ```
 
-### 6. Spring AI Evaluation Example
+### 7. Spring AI Evaluation Example
 
 **Location**: `dev.dokimos.examples.springai.SpringAiEvaluationExample`
 
@@ -133,7 +154,7 @@ mvn exec:java -pl dokimos-examples \
   -Dexec.mainClass="dev.dokimos.examples.springai.SpringAiEvaluationExample"
 ```
 
-### 7. Spring AI RAG Evaluation
+### 8. Spring AI RAG Evaluation
 
 **Location**: `dev.dokimos.examples.springai.SpringAiRAGExample`
 
@@ -157,7 +178,7 @@ mvn exec:java -pl dokimos-examples \
   -Dexec.mainClass="dev.dokimos.examples.springai.SpringAiRAGExample"
 ```
 
-### 8. Spring AI Agent Evaluation Tutorial
+### 9. Spring AI Agent Evaluation Tutorial
 
 **Location**: `dev.dokimos.examples.springai.tutorial`
 
@@ -189,7 +210,7 @@ curl -X POST http://localhost:8080/api/chat \
 RUN_EVAL_TESTS=true OPENAI_API_KEY='your-api-key' mvn test -pl dokimos-examples -Dtest=KnowledgeAssistantEvaluationTest
 ```
 
-### 9. Spring AI Alibaba Agent Evaluation
+### 10. Spring AI Alibaba Agent Evaluation
 
 **Location**: `dev.dokimos.examples.springai.alibaba.SpringAiAlibabaAgentEvalExample`
 
@@ -197,7 +218,7 @@ Runs a Spring AI Alibaba `ReactAgent` over a tool, captures the whole run as an 
 
 > The Embabel adapter has an integration test rather than a runnable example here, because Embabel requires Java 21 while this examples module targets the Java 17 baseline. See the [Embabel integration guide](https://dokimos.dev/integrations/embabel).
 
-### 10. Cost, Token, and Latency Metrics
+### 11. Cost, Token, and Latency Metrics
 
 **Location**: `dev.dokimos.examples.langchain4j.CostMetricsExample`
 
@@ -219,7 +240,7 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Cost and Pricing](https://dokimos.dev/evaluation/cost-and-pricing) guide for the `PriceTable` seam and the partial-coverage signal.
 
-### 11. Multi-Turn Tool-Call Evaluation
+### 12. Multi-Turn Tool-Call Evaluation
 
 **Location**: `dev.dokimos.examples.conversation.MultiTurnToolCallExample`
 
@@ -238,7 +259,7 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Multi-Turn Conversations](https://dokimos.dev/evaluation/multi-turn-conversations) guide for the per-turn and judge paths.
 
-### 12. Multi-Turn Golden Generation
+### 13. Multi-Turn Golden Generation
 
 **Location**: `dev.dokimos.examples.conversation.MultiTurnGoldenGenerationExample`
 
@@ -257,7 +278,7 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Multi-Turn Conversations](https://dokimos.dev/evaluation/multi-turn-conversations) guide for persona-driven seeds.
 
-### 13. Generated Conversation Test Data
+### 14. Generated Conversation Test Data
 
 **Location**: `dev.dokimos.examples.conversation.goldens.GenerateSupportGoldens`
 
@@ -276,7 +297,7 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Generate Conversation Test Data](https://dokimos.dev/tutorials/generate-conversation-test-data) tutorial for the walkthrough from seeds to a CI-gated suite.
 
-### 14. Spring AI Tool-Calling Agent
+### 15. Spring AI Tool-Calling Agent
 
 **Location**: `dev.dokimos.examples.springai.agent.WhiskyAgentExample`
 

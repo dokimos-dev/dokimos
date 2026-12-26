@@ -74,6 +74,7 @@ Dokimos ships separate dependencies for the tools you already use. Add one only 
 | Google ADK for Kotlin | `dokimos-adk-kotlin`        | [Google ADK Integration](../integrations/adk)                      |
 | Koog                  | `dokimos-koog`              | [Koog Integration](../integrations/koog)                           |
 | Embabel (Java 21+)    | `dokimos-embabel`           | [Embabel Integration](../integrations/embabel)                     |
+| Langfuse              | `dokimos-langfuse`          | [Langfuse Integration](../integrations/langfuse)                   |
 
 Each integration page lists its exact dependency block. For example, to run evaluations as JUnit tests:
 

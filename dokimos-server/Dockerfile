@@ -23,6 +23,7 @@ COPY dokimos-adk-kotlin/pom.xml ./dokimos-adk-kotlin/pom.xml
 COPY dokimos-kotlin/pom.xml ./dokimos-kotlin/pom.xml
 COPY dokimos-server-client/pom.xml ./dokimos-server-client/pom.xml
 COPY dokimos-server-client/src ./dokimos-server-client/src
+COPY dokimos-langfuse/pom.xml ./dokimos-langfuse/pom.xml
 COPY dokimos-server/pom.xml ./dokimos-server/pom.xml
 COPY dokimos-examples/pom.xml ./dokimos-examples/pom.xml
 COPY dokimos-mcp-server/pom.xml ./dokimos-mcp-server/pom.xml

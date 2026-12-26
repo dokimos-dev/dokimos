@@ -143,7 +143,7 @@ Give each evaluator its own name. With two evaluators called `Judge`, the second
 
 Langfuse accepts only finite numbers. The reporter does not send a score that is NaN or infinite, and logs a warning.
 
-Langfuse compares items by their id. The id is the `datasetItemId` of the example. Without one, the reporter calculates it from the inputs, so an example keeps its id until you change its inputs.
+Langfuse compares items by their id. The id is the `datasetItemId` of the example. Without one, the reporter calculates it from the inputs, so an example keeps its id until you change its inputs. The order of a list does not count.
 
 ### Link a dataset in Langfuse
 
@@ -190,9 +190,9 @@ LangfuseReporter reporter = LangfuseReporter.builder()
     .build();
 ```
 
-The reporter calls it for each text in the inputs, outputs, expected outputs and metadata, and for each reason and error message. Your experiment result does not change. If the function throws or returns null, the item is not sent.
+The reporter calls it for each text in the inputs, outputs, expected outputs and metadata, and for each reason and error message. This includes the names of fields, such as the keys of a map. Your experiment result does not change. If the function throws or returns null, the item is not sent.
 
-Numbers and the names of fields do not go through the function. The names of the experiment, the evaluators and the examples' `datasetItemId` are sent as they are, also with `includeContent(false)`. That option does not remove the metadata of the experiment either.
+Numbers do not go through the function. The names of the experiment and the evaluators, the types of exceptions and the `datasetItemId` of the examples are sent as they are, also with `includeContent(false)`. That option does not remove the metadata of the experiment either.
 
 :::note
 Without a `datasetItemId`, the item id is a SHA-256 hash of the inputs. With `redact`, it is the hash of the redacted inputs. With only `includeContent(false)`, it is the hash of the original inputs, so someone who can guess an input, such as a phone number, can check the guess. Set a `datasetItemId` on the examples to avoid that.
@@ -204,15 +204,28 @@ If `redact` makes the inputs of several examples equal, their ids get a number i
 
 A problem with Langfuse does not fail your evaluation. The reporter sends the results in the background, up to 50 items at a time. If Langfuse is down, too slow or limits the requests, the reporter tries again for about 20 seconds, or for as long as Langfuse asks. After that, it logs a warning and drops these results.
 
+The reporter keeps up to 10,000 items in memory. If more items wait, the evaluation pauses for up to 30 seconds, and then the reporter drops new items until Langfuse answers again.
+
 At the end of each run, the experiment waits up to 30 seconds for the results to arrive. Change this with `flushTimeout`. Results that arrive later are still sent while the program runs.
 
-To fail a build when results are missing, check the count after the run. It includes the items that Langfuse has not confirmed yet:
+To fail a build when results are missing, check the count after the run. It includes the items that Langfuse has not confirmed yet, but not the scores that are NaN or infinite:
 
 ```java
 assertEquals(0, reporter.getUndeliveredItemCount());
 ```
 
 If the log says `HTTP 401`, check that the keys belong to a project at the address in `LANGFUSE_BASE_URL`.
+
+## Outputs that are not text
+
+The reporter writes your objects as JSON with Jackson, and follows its annotations, such as `@JsonIgnore`. It sends a marker for values that do not fit:
+
+| Value | Marker |
+|---|---|
+| An object that Jackson cannot write, a stream or an iterator | `<com.example.Answer>` |
+| Binary data | `<512 bytes>` |
+| A map or list that contains itself | `<contains itself>` |
+| An object with more than 5 million characters of JSON, or the rest of a very long list | `<too large>` |
 
 ## Limits
 

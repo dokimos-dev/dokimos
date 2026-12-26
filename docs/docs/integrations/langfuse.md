@@ -143,7 +143,7 @@ Give each evaluator its own name. With two evaluators called `Judge`, the second
 
 Langfuse accepts only finite numbers. The reporter does not send a score that is NaN or infinite, and logs a warning.
 
-Langfuse compares items by their id. The id is the `datasetItemId` of the example. Without one, the reporter calculates it from the inputs, so an example keeps its id until you change its inputs. The order of a list does not count.
+Langfuse compares items by their id. The id is the `datasetItemId` of the example. Without one, the reporter calculates it from the inputs, so an example keeps its id until you change its inputs. If an input is an object of your own class that contains a `Set`, set a `datasetItemId`, because the order of a set can change from run to run.
 
 ### Link a dataset in Langfuse
 

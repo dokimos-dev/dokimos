@@ -249,28 +249,15 @@ class LangfuseJsonTest {
         assertThat(stream).containsExactly("a", "b");
     }
 
-    public static class Tags {
-        private final Set<String> tags;
-
-        Tags(String... tags) {
-            // These have the same hash code, so the order of the set depends on which one came first.
-            this.tags = new HashSet<>(List.of(tags));
-        }
-
-        public Set<String> getTags() {
-            return tags;
-        }
-    }
-
     @Test
-    void shouldGiveEqualValuesTheSameCanonicalText() {
-        Tags first = new Tags("Aa", "BB");
-        Tags second = new Tags("BB", "Aa");
-        assertThat(json(first)).isNotEqualTo(json(second));
+    void shouldIgnoreTheOrderOfSetsButNotOfLists() {
+        // These have the same hash code, so the order of the set depends on which one came first.
+        Set<String> first = new HashSet<>(List.of("Aa", "BB"));
+        Set<String> second = new HashSet<>(List.of("BB", "Aa"));
+        assertThat(List.copyOf(first)).isNotEqualTo(List.copyOf(second));
 
-        assertThat(canonical(first)).isEqualTo(canonical(second)).isEqualTo("{\"tags\":[\"Aa\",\"BB\"]}");
-        assertThat(canonical(Map.of("x", new Pair(first, first.getTags()))))
-                .isEqualTo(canonical(Map.of("x", new Pair(second, second.getTags()))))
-                .isNotEqualTo(canonical(Map.of("x", new Pair(new Tags("Aa"), second.getTags()))));
+        assertThat(canonical(Map.of("tags", first))).isEqualTo(canonical(Map.of("tags", second)));
+        assertThat(canonical(Map.of("documents", List.of("a", "b"))))
+                .isNotEqualTo(canonical(Map.of("documents", List.of("b", "a"))));
     }
 }

@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -102,8 +103,8 @@ final class LangfuseJson {
     }
 
     /**
-     * A text that is the same for equal values in every JVM. It ignores the order of arrays, because a set can
-     * have another order each time, and the JSON does not say which arrays were sets.
+     * A text that does not depend on the order of the fields. The order of arrays counts, because the same
+     * documents in another order can be another example.
      */
     static String canonical(JsonNode node) {
         if (node.isObject()) {
@@ -116,7 +117,6 @@ final class LangfuseJson {
         if (node.isArray()) {
             return StreamSupport.stream(node.spliterator(), false)
                     .map(LangfuseJson::canonical)
-                    .sorted()
                     .collect(Collectors.joining(",", "[", "]"));
         }
         return write(node);
@@ -210,6 +210,10 @@ final class LangfuseJson {
                 break;
             }
             converted.add(convert(item));
+        }
+        if (items instanceof Set<?>) {
+            // Set.of has another order in each JVM, which would change the id of the item.
+            converted.sort(Comparator.comparing(LangfuseJson::canonical));
         }
         return MAPPER.createArrayNode().addAll(converted);
     }

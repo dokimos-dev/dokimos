@@ -1,6 +1,7 @@
 package dev.dokimos.adk.kt
 
 import com.google.adk.kt.agents.BaseAgent
+import com.google.adk.kt.agents.CallbackContext
 import com.google.adk.kt.agents.InvocationContext
 import com.google.adk.kt.agents.LlmAgent
 import com.google.adk.kt.annotations.AdkJavaInteropApi
@@ -22,6 +23,7 @@ import com.google.adk.kt.plugins.ReflectAndRetryToolPlugin
 import com.google.adk.kt.runners.InMemoryRunner
 import com.google.adk.kt.sessions.InMemorySessionService
 import com.google.adk.kt.sessions.SessionKey
+import com.google.adk.kt.tools.AgentTool
 import com.google.adk.kt.tools.BaseTool
 import com.google.adk.kt.tools.FunctionTool
 import com.google.adk.kt.tools.RequestInputTool
@@ -339,7 +341,11 @@ class AdkToolFailureTest {
         val request = LlmRequest(model()).appendTools(listOf(tool("search") { "" }, tool("other") { "" }))
         val collector = AdkTraceCollector()
 
-        collector.beforeModel(mockk { every { agentName } returns "agent" }, request)
+        val context = mockk<CallbackContext> {
+            every { agentName } returns "agent"
+            every { invocationId } returns "run"
+        }
+        collector.beforeModel(context, request)
         val content = Content(role = Role.MODEL, parts = listOf(call("c1", "search")))
         val event = Event(author = "agent", content = content)
         collector.onEvent(mockk(), event)
@@ -356,17 +362,24 @@ class AdkToolFailureTest {
     @Test
     fun `a call from an agent without a local model is valid`() {
         // A remote agent reports its calls, but the collector cannot see its tools
-        val remote = object : BaseAgent(name = "remote") {
-            override fun runAsyncImpl(context: InvocationContext): Flow<Event> {
-                val content = Content(role = Role.MODEL, parts = listOf(call("c1", "remoteTool")))
-                return flowOf(Event(invocationId = context.invocationId, author = name, content = content))
-            }
-        }
-
-        val definition = run(remote).collector.toolDefinitions().single()
-
+        val definition = run(remoteAgent("remote")).collector.toolDefinitions().single()
         assertThat(definition.name()).isEqualTo("remoteTool")
         assertThat(definition.description()).isEmpty()
+
+        val local = LlmAgent(
+            name = "same",
+            model = model(call("c1", "same", mapOf("request" to "Go"))),
+            tools = listOf(AgentTool(remoteAgent("same"))),
+        )
+        assertThat(run(local).collector.toolDefinitions().map { it.name() })
+            .containsExactlyInAnyOrder("same", "remoteTool")
+    }
+
+    private fun remoteAgent(name: String) = object : BaseAgent(name = name) {
+        override fun runAsyncImpl(context: InvocationContext): Flow<Event> {
+            val content = Content(role = Role.MODEL, parts = listOf(call("c1", "remoteTool")))
+            return flowOf(Event(invocationId = context.invocationId, author = name, content = content))
+        }
     }
 
     // ---------------------------------------------------------------------

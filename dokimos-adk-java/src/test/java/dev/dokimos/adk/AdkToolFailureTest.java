@@ -22,6 +22,7 @@ import com.google.adk.plugins.Plugin;
 import com.google.adk.plugins.ReflectAndRetryToolPlugin;
 import com.google.adk.runner.Runner;
 import com.google.adk.sessions.InMemorySessionService;
+import com.google.adk.tools.AgentTool;
 import com.google.adk.tools.Annotations.Schema;
 import com.google.adk.tools.BaseTool;
 import com.google.adk.tools.FunctionTool;
@@ -363,7 +364,24 @@ class AdkToolFailureTest {
     @Test
     void aCallFromAnAgentWithoutALocalModelIsValid() {
         // A remote agent reports its calls, but the collector cannot see its tools
-        BaseAgent remote = new BaseAgent("remote", "", List.of(), List.of(), List.of()) {
+        BaseAgent remote = remoteAgent("remote");
+
+        assertThat(run(remote).collector.toolDefinitions())
+                .extracting("name", "description")
+                .containsExactly(tuple("remoteTool", ""));
+
+        LlmAgent local = LlmAgent.builder()
+                .name("same")
+                .model(model(call("c1", "same", Map.of("request", "Go"))))
+                .tools(AgentTool.create(remoteAgent("same"), false, true))
+                .build();
+        assertThat(run(local).collector.toolDefinitions())
+                .extracting("name")
+                .containsExactlyInAnyOrder("same", "remoteTool");
+    }
+
+    private static BaseAgent remoteAgent(String name) {
+        return new BaseAgent(name, "", List.of(), List.of(), List.of()) {
             @Override
             protected Flowable<Event> runAsyncImpl(InvocationContext context) {
                 return Flowable.just(Event.builder()
@@ -382,12 +400,6 @@ class AdkToolFailureTest {
                 return runAsyncImpl(context);
             }
         };
-
-        AdkTraceCollector collector = run(remote).collector;
-
-        assertThat(collector.toolDefinitions())
-                .extracting("name", "description")
-                .containsExactly(tuple("remoteTool", ""));
     }
 
     // -------------------------------------------------------------------------

@@ -84,7 +84,8 @@ public final class AdkTraceCollector extends BasePlugin {
     private final Map<String, BaseTool> offeredTools = new ConcurrentHashMap<>();
     private final Set<String> observedToolNames = Collections.synchronizedSet(new LinkedHashSet<>());
 
-    // The agents whose tools this collector can see. A remote agent only reports its calls.
+    // The agents of each run whose tools this collector can see. A remote agent only reports its
+    // calls, and can have the same name as an agent of another run.
     private final Set<String> localAgents = ConcurrentHashMap.newKeySet();
     private final Set<String> remoteToolNames = ConcurrentHashMap.newKeySet();
 
@@ -140,7 +141,8 @@ public final class AdkTraceCollector extends BasePlugin {
                         observedTools.putIfAbsent(tool.name(), tool);
                     }
                 }
-                AdkSupport.collectLlmAgents(root).forEach(agent -> localAgents.add(agent.name()));
+                String runId = invocationContext.invocationId();
+                AdkSupport.collectLlmAgents(root).forEach(agent -> localAgents.add(agentKey(runId, agent.name())));
                 if (observedModelId == null) {
                     observedModelId = AdkSupport.resolveModelId(root);
                 }
@@ -179,7 +181,7 @@ public final class AdkTraceCollector extends BasePlugin {
                         String name = call.name().get();
                         if (!name.isBlank()) {
                             observedToolNames.add(name);
-                            if (event.author() == null || !localAgents.contains(event.author())) {
+                            if (!localAgents.contains(agentKey(event.invocationId(), event.author()))) {
                                 remoteToolNames.add(name);
                             }
                         }
@@ -193,7 +195,7 @@ public final class AdkTraceCollector extends BasePlugin {
     @Override
     public Maybe<LlmResponse> beforeModelCallback(CallbackContext callbackContext, LlmRequest.Builder llmRequest) {
         if (callbackContext != null) {
-            localAgents.add(callbackContext.agentName());
+            localAgents.add(agentKey(callbackContext.invocationId(), callbackContext.agentName()));
         }
         if (llmRequest != null) {
             offeredTools.putAll(llmRequest.build().tools());
@@ -341,7 +343,8 @@ public final class AdkTraceCollector extends BasePlugin {
      * If a model calls a tool that no agent in the run has, the tool has no definition here, so
      * {@code ToolCallValidityEvaluator} reports the call as an unknown tool. The collector cannot see
      * the tools of a remote agent, so each tool that such an agent called gets a definition with an
-     * empty description and an empty schema.
+     * empty description and an empty schema. The same goes for a custom agent that reports calls under
+     * its own name.
      *
      * @return an immutable list of tool definitions in first-seen order
      */
@@ -500,6 +503,10 @@ public final class AdkTraceCollector extends BasePlugin {
         totalLatencyMs = null;
         hasObservedActivity = false;
         observedModelId = null;
+    }
+
+    private static String agentKey(String runId, String agentName) {
+        return runId + "/" + agentName;
     }
 
     private void recordObservedTool(BaseTool tool) {

@@ -67,7 +67,8 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     private val offeredTools = ConcurrentHashMap<String, FunctionDeclaration>()
     private val observedToolNames = Collections.synchronizedSet(LinkedHashSet<String>())
 
-    // The agents whose tools this collector can see. A remote agent only reports its calls.
+    // The agents of each run whose tools this collector can see. A remote agent only reports its
+    // calls, and can have the same name as an agent of another run.
     private val localAgents = ConcurrentHashMap.newKeySet<String>()
     private val remoteToolNames = ConcurrentHashMap.newKeySet<String>()
     private val runStartNanos = AtomicLong(0L)
@@ -97,6 +98,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         hasObservedActivity = true
         runStartNanos.set(System.nanoTime())
         recordNodeHierarchy(
+            invocationContext.invocationId,
             invocationContext.node ?: invocationContext.agent,
             Collections.newSetFromMap(IdentityHashMap()),
         )
@@ -127,7 +129,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
             for (call in event.functionCalls()) {
                 if (call.name.isNotBlank() && !AdkSupport.isRequestToUser(call)) {
                     observedToolNames.add(call.name)
-                    if (event.author !in localAgents) {
+                    if (agentKey(event.invocationId, event.author) !in localAgents) {
                         remoteToolNames.add(call.name)
                     }
                 }
@@ -140,7 +142,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         context: CallbackContext,
         request: LlmRequest,
     ): CallbackChoice<LlmRequest, LlmResponse> {
-        localAgents.add(context.agentName)
+        localAgents.add(agentKey(context.invocationId, context.agentName))
         request.config.tools.orEmpty()
             .flatMap { it.functionDeclarations.orEmpty() }
             .forEach { offeredTools[it.name] = it }
@@ -268,7 +270,8 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
      * If a model calls a tool that no agent in the run has, the tool has no definition here, so
      * `ToolCallValidityEvaluator` reports the call as an unknown tool. The collector cannot see the
      * tools of a remote agent, so each tool that such an agent called gets a definition with an empty
-     * description and an empty schema.
+     * description and an empty schema. The same goes for a custom agent that reports calls under its
+     * own name.
      */
     fun toolDefinitions(): List<ToolDefinition> {
         val definitions = ArrayList<ToolDefinition>()
@@ -401,17 +404,19 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     private fun recordTool(tool: BaseTool) {
         if (tool.name.isNotBlank()) {
             // ADK passes a stand-in without a declaration when the called tool does not exist
-            if (runCatching { tool.declaration() }.getOrNull() != null) {
+            if (tool.name !in observedTools && runCatching { tool.declaration() }.getOrNull() != null) {
                 observedTools.putIfAbsent(tool.name, tool)
             }
             observedToolNames.add(tool.name)
         }
     }
 
-    private fun recordNodeHierarchy(node: Node, visited: MutableSet<Node>) {
+    private fun agentKey(runId: String?, agentName: String?) = "$runId/$agentName"
+
+    private fun recordNodeHierarchy(runId: String?, node: Node, visited: MutableSet<Node>) {
         if (!visited.add(node)) return
         if (node is LlmAgent) {
-            localAgents.add(node.name)
+            localAgents.add(agentKey(runId, node.name))
             if (observedModelId == null && node.model.name.isNotBlank()) {
                 observedModelId = node.model.name
             }
@@ -423,13 +428,13 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         }
         if (node is BaseAgent) {
             for (sub in node.subAgents) {
-                recordNodeHierarchy(sub, visited)
+                recordNodeHierarchy(runId, sub, visited)
             }
         }
         if (node is Workflow) {
             for (edge in node.edges) {
-                recordNodeHierarchy(edge.from, visited)
-                recordNodeHierarchy(edge.to, visited)
+                recordNodeHierarchy(runId, edge.from, visited)
+                recordNodeHierarchy(runId, edge.to, visited)
             }
         }
     }

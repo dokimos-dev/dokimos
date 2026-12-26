@@ -84,6 +84,10 @@ public final class AdkTraceCollector extends BasePlugin {
     private final Map<String, BaseTool> offeredTools = new ConcurrentHashMap<>();
     private final Set<String> observedToolNames = Collections.synchronizedSet(new LinkedHashSet<>());
 
+    // The agents whose tools this collector can see. A remote agent only reports its calls.
+    private final Set<String> localAgents = ConcurrentHashMap.newKeySet();
+    private final Set<String> remoteToolNames = ConcurrentHashMap.newKeySet();
+
     private volatile Long runStartNanos;
     private volatile Long totalLatencyMs;
     private volatile boolean hasObservedActivity;
@@ -136,6 +140,7 @@ public final class AdkTraceCollector extends BasePlugin {
                         observedTools.putIfAbsent(tool.name(), tool);
                     }
                 }
+                AdkSupport.collectLlmAgents(root).forEach(agent -> localAgents.add(agent.name()));
                 if (observedModelId == null) {
                     observedModelId = AdkSupport.resolveModelId(root);
                 }
@@ -174,6 +179,9 @@ public final class AdkTraceCollector extends BasePlugin {
                         String name = call.name().get();
                         if (!name.isBlank()) {
                             observedToolNames.add(name);
+                            if (event.author() == null || !localAgents.contains(event.author())) {
+                                remoteToolNames.add(name);
+                            }
                         }
                     }
                 });
@@ -184,6 +192,9 @@ public final class AdkTraceCollector extends BasePlugin {
 
     @Override
     public Maybe<LlmResponse> beforeModelCallback(CallbackContext callbackContext, LlmRequest.Builder llmRequest) {
+        if (callbackContext != null) {
+            localAgents.add(callbackContext.agentName());
+        }
         if (llmRequest != null) {
             offeredTools.putAll(llmRequest.build().tools());
         }
@@ -327,8 +338,10 @@ public final class AdkTraceCollector extends BasePlugin {
      * via {@link AdkSupport#toToolDefinition(BaseTool)}. A called tool that did not reach these
      * callbacks is looked up in the requests to the model.
      * <p>
-     * A tool that the model called but that does not exist has no definition here, so
-     * {@code ToolCallValidityEvaluator} reports the call as an unknown tool.
+     * If a model calls a tool that no agent in the run has, the tool has no definition here, so
+     * {@code ToolCallValidityEvaluator} reports the call as an unknown tool. The collector cannot see
+     * the tools of a remote agent, so each tool that such an agent called gets a definition with an
+     * empty description and an empty schema.
      *
      * @return an immutable list of tool definitions in first-seen order
      */
@@ -345,6 +358,8 @@ public final class AdkTraceCollector extends BasePlugin {
             BaseTool tool = observedTools.getOrDefault(name, offeredTools.get(name));
             if (tool != null) {
                 definitions.add(AdkSupport.toToolDefinition(tool));
+            } else if (remoteToolNames.contains(name)) {
+                definitions.add(ToolDefinition.of(name, "", Map.of("type", "object", "properties", Map.of())));
             }
         }
         return List.copyOf(definitions);
@@ -478,6 +493,8 @@ public final class AdkTraceCollector extends BasePlugin {
         callbackToolCalls.clear();
         observedTools.clear();
         offeredTools.clear();
+        localAgents.clear();
+        remoteToolNames.clear();
         observedToolNames.clear();
         runStartNanos = null;
         totalLatencyMs = null;

@@ -66,6 +66,10 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     // The tools in the model requests, including tools that a toolset or another plugin added
     private val offeredTools = ConcurrentHashMap<String, FunctionDeclaration>()
     private val observedToolNames = Collections.synchronizedSet(LinkedHashSet<String>())
+
+    // The agents whose tools this collector can see. A remote agent only reports its calls.
+    private val localAgents = ConcurrentHashMap.newKeySet<String>()
+    private val remoteToolNames = ConcurrentHashMap.newKeySet<String>()
     private val runStartNanos = AtomicLong(0L)
 
     @Volatile
@@ -123,6 +127,9 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
             for (call in event.functionCalls()) {
                 if (call.name.isNotBlank() && !AdkSupport.isRequestToUser(call)) {
                     observedToolNames.add(call.name)
+                    if (event.author !in localAgents) {
+                        remoteToolNames.add(call.name)
+                    }
                 }
             }
         }
@@ -133,6 +140,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         context: CallbackContext,
         request: LlmRequest,
     ): CallbackChoice<LlmRequest, LlmResponse> {
+        localAgents.add(context.agentName)
         request.config.tools.orEmpty()
             .flatMap { it.functionDeclarations.orEmpty() }
             .forEach { offeredTools[it.name] = it }
@@ -225,6 +233,8 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         modelUsages.clear()
         observedTools.clear()
         offeredTools.clear()
+        localAgents.clear()
+        remoteToolNames.clear()
         observedToolNames.clear()
         runStartNanos.set(0L)
         totalLatencyMs = null
@@ -255,8 +265,10 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
      * preserving full descriptions and JSON parameter schemas from the [BaseTool] instances. A called
      * tool that did not reach the tool callbacks is looked up in the requests to the model.
      *
-     * A tool that the model called but that does not exist has no definition here, so
-     * `ToolCallValidityEvaluator` reports the call as an unknown tool.
+     * If a model calls a tool that no agent in the run has, the tool has no definition here, so
+     * `ToolCallValidityEvaluator` reports the call as an unknown tool. The collector cannot see the
+     * tools of a remote agent, so each tool that such an agent called gets a definition with an empty
+     * description and an empty schema.
      */
     fun toolDefinitions(): List<ToolDefinition> {
         val definitions = ArrayList<ToolDefinition>()
@@ -274,9 +286,14 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
             }
         }
         for (call in toolCalls()) {
-            val declaration = offeredTools[call.name()]
-            if (declaration != null && seen.add(call.name())) {
+            val name = call.name()
+            if (!seen.add(name)) continue
+            val declaration = offeredTools[name]
+            if (declaration != null) {
                 definitions.add(AdkSupport.toToolDefinition(declaration))
+            } else if (name in remoteToolNames) {
+                val schema = mapOf("type" to "object", "properties" to emptyMap<String, Any>())
+                definitions.add(ToolDefinition.of(name, "", schema))
             }
         }
         return definitions.toList()
@@ -384,7 +401,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     private fun recordTool(tool: BaseTool) {
         if (tool.name.isNotBlank()) {
             // ADK passes a stand-in without a declaration when the called tool does not exist
-            if (tool.declaration() != null) {
+            if (runCatching { tool.declaration() }.getOrNull() != null) {
                 observedTools.putIfAbsent(tool.name, tool)
             }
             observedToolNames.add(tool.name)
@@ -394,6 +411,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     private fun recordNodeHierarchy(node: Node, visited: MutableSet<Node>) {
         if (!visited.add(node)) return
         if (node is LlmAgent) {
+            localAgents.add(node.name)
             if (observedModelId == null && node.model.name.isNotBlank()) {
                 observedModelId = node.model.name
             }

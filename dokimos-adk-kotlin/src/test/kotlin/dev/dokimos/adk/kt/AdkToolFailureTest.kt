@@ -1,6 +1,7 @@
 package dev.dokimos.adk.kt
 
 import com.google.adk.kt.agents.BaseAgent
+import com.google.adk.kt.agents.InvocationContext
 import com.google.adk.kt.agents.LlmAgent
 import com.google.adk.kt.annotations.AdkJavaInteropApi
 import com.google.adk.kt.annotations.ExperimentalAuthApi
@@ -338,13 +339,34 @@ class AdkToolFailureTest {
         val request = LlmRequest(model()).appendTools(listOf(tool("search") { "" }, tool("other") { "" }))
         val collector = AdkTraceCollector()
 
-        collector.beforeModel(mockk(), request)
+        collector.beforeModel(mockk { every { agentName } returns "agent" }, request)
         val content = Content(role = Role.MODEL, parts = listOf(call("c1", "search")))
-        collector.onEvent(mockk(), Event(author = "agent", content = content))
+        val event = Event(author = "agent", content = content)
+        collector.onEvent(mockk(), event)
 
         val definition = collector.toolDefinitions().single()
         assertThat(definition.name()).isEqualTo("search")
         assertThat(definition.description()).isEqualTo("Test tool")
+
+        collector.reset()
+        collector.onEvent(mockk(), event)
+        assertThat(collector.toolDefinitions().single().description()).isEmpty()
+    }
+
+    @Test
+    fun `a call from an agent without a local model is valid`() {
+        // A remote agent reports its calls, but the collector cannot see its tools
+        val remote = object : BaseAgent(name = "remote") {
+            override fun runAsyncImpl(context: InvocationContext): Flow<Event> {
+                val content = Content(role = Role.MODEL, parts = listOf(call("c1", "remoteTool")))
+                return flowOf(Event(invocationId = context.invocationId, author = name, content = content))
+            }
+        }
+
+        val definition = run(remote).collector.toolDefinitions().single()
+
+        assertThat(definition.name()).isEqualTo("remoteTool")
+        assertThat(definition.description()).isEmpty()
     }
 
     // ---------------------------------------------------------------------

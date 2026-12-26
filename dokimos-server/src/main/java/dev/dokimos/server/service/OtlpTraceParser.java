@@ -33,7 +33,8 @@ public class OtlpTraceParser {
             List.of("dokimos.output", "output.value", "gen_ai.completion", "llm.output", "output", "completion");
 
     /** The messages of the OpenTelemetry GenAI conventions. They are read last, and turned into plain text. */
-    private static final Set<String> MESSAGE_KEYS = Set.of(GenAiMessages.INPUT_KEY, GenAiMessages.OUTPUT_KEY);
+    private static final Set<String> MESSAGE_KEYS =
+            Set.of(GenAiMessages.INPUT_KEY, GenAiMessages.INSTRUCTIONS_KEY, GenAiMessages.OUTPUT_KEY);
 
     /** Resource attribute keys that, when present, name the owning project for soft linkage. */
     private static final List<String> PROJECT_NAME_KEYS = List.of("dokimos.project", "dokimos.project.name");
@@ -78,7 +79,8 @@ public class OtlpTraceParser {
 
         String inputText = firstPresent(attributes, INPUT_KEYS);
         if (inputText == null && attributes.get(GenAiMessages.INPUT_KEY) instanceof String messages) {
-            inputText = GenAiMessages.inputText(messages);
+            inputText = GenAiMessages.inputText(
+                    messages, attributes.get(GenAiMessages.INSTRUCTIONS_KEY) instanceof String text ? text : null);
         }
         String outputText = firstPresent(attributes, OUTPUT_KEYS);
         if (outputText == null && attributes.get(GenAiMessages.OUTPUT_KEY) instanceof String messages) {

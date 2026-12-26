@@ -13,7 +13,7 @@ class GenAiMessagesTest {
         String json = """
                 [{"role": "user", "parts": [{"type": "text", "content": "Weather in Paris?"}]}]""";
 
-        assertThat(GenAiMessages.inputText(json)).isEqualTo("Weather in Paris?");
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("Weather in Paris?");
     }
 
     /** The example with tool calls from the OpenTelemetry GenAI conventions. */
@@ -27,12 +27,12 @@ class GenAiMessagesTest {
                  {"role": "tool", "parts": [
                    {"type": "tool_call_response", "id": "1", "response": "rainy, 57°F"}]}]""";
 
-        assertThat(GenAiMessages.inputText(json)).isEqualTo("""
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("""
                 user: Weather in Paris?
 
                 assistant: [tool call] get_weather {"location":"Paris"}
 
-                tool: rainy, 57°F""");
+                tool: [tool result] rainy, 57°F""");
     }
 
     /** Koog writes the roles in another case, and the result of a tool as result. */
@@ -42,7 +42,43 @@ class GenAiMessagesTest {
                 [{"role": "System", "parts": [{"type": "text", "content": "Be brief"}]},
                  {"role": "tool", "parts": [{"type": "tool_call_response", "id": "1", "result": "18 degrees"}]}]""";
 
-        assertThat(GenAiMessages.inputText(json)).isEqualTo("system: Be brief\n\ntool: 18 degrees");
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("system: Be brief\n\ntool: [tool result] 18 degrees");
+    }
+
+    /** Pydantic AI and Anthropic put the result of a tool in a message of the user. */
+    @Test
+    void toolResultInAUserMessageIsNotTheUser() {
+        String json = """
+                [{"role": "user", "parts": [{"type": "text", "content": "Weather?"}]},
+                 {"role": "user", "parts": [{"type": "tool_call_response", "id": "1", "response": {"temp": 21}}]}]""";
+
+        assertThat(GenAiMessages.inputText(json, null))
+                .isEqualTo("user: Weather?\n\nuser: [tool result] {\"temp\":21}");
+    }
+
+    /** The agent span of Koog has only the system message. It must not look like a question of the user. */
+    @Test
+    void singleSystemMessageKeepsItsRole() {
+        String json = """
+                [{"role": "System", "parts": [{"type": "text", "content": "Be brief"}]}]""";
+
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("system: Be brief");
+    }
+
+    @Test
+    void systemInstructionsComeFirstUnlessTheMessagesHaveThem() {
+        String instructions = """
+                [{"type": "text", "content": "Be brief"}]""";
+        String user = """
+                {"role": "user", "parts": [{"type": "text", "content": "Hi"}]}""";
+        String system = """
+                {"role": "system", "parts": [{"type": "text", "content": "Be brief"}]}""";
+
+        assertThat(GenAiMessages.inputText("[" + user + "]", instructions)).isEqualTo("system: Be brief\n\nuser: Hi");
+        assertThat(GenAiMessages.inputText("[" + system + "," + user + "]", instructions))
+                .isEqualTo("system: Be brief\n\nuser: Hi");
+        assertThat(GenAiMessages.inputText("[" + user + "]", "not a list")).isEqualTo("Hi");
+        assertThat(GenAiMessages.inputText("[]", instructions)).isNull();
     }
 
     @Test
@@ -52,7 +88,7 @@ class GenAiMessagesTest {
                    {"type": "text", "content": "What is this?"},
                    {"type": "uri", "modality": "image", "uri": "https://example.com/a.png"}]}]""";
 
-        assertThat(GenAiMessages.inputText(json)).isEqualTo("What is this?\n[uri]");
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("What is this?\n[image]");
     }
 
     @Test
@@ -106,10 +142,10 @@ class GenAiMessagesTest {
     void removesTheCharacterThatPostgresRejects() {
         String json = "[{\"role\": \"user\", \"parts\": [{\"type\": \"text\", \"content\": \"a\\u0000b\"}]}]";
 
-        assertThat(GenAiMessages.inputText(json)).isEqualTo("ab");
+        assertThat(GenAiMessages.inputText(json, null)).isEqualTo("ab");
 
         String inTheRole =
                 "[{\"role\": \"us\\u0000er\", \"content\": \"a\"}, {\"role\": \"tool\", \"content\": \"b\"}]";
-        assertThat(GenAiMessages.inputText(inTheRole)).isEqualTo("user: a\n\ntool: b");
+        assertThat(GenAiMessages.inputText(inTheRole, null)).isEqualTo("user: a\n\ntool: b");
     }
 }

@@ -17,6 +17,7 @@ import java.util.Locale;
 final class GenAiMessages {
 
     static final String INPUT_KEY = "gen_ai.input.messages";
+    static final String INSTRUCTIONS_KEY = "gen_ai.system_instructions";
     static final String OUTPUT_KEY = "gen_ai.output.messages";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -33,20 +34,30 @@ final class GenAiMessages {
     }
 
     /**
-     * Returns the input as text. A single message is returned as it is. In a longer conversation, each message starts
-     * with its role. Tool calls and their results are part of the text, because the answer often depends on them.
+     * Returns the input as text. Each message starts with its role, except for a single user message, which is returned
+     * as it is. Tool calls and their results are part of the text, because the answer often depends on them.
+     *
+     * @param json         the messages
+     * @param instructions the system instructions, which some exporters send in their own attribute, or null
      */
-    static String inputText(String json) {
+    static String inputText(String json, String instructions) {
         List<String> roles = new ArrayList<>();
         List<String> texts = new ArrayList<>();
-        for (JsonNode message : messages(json)) {
+        for (JsonNode message : list(json)) {
             String text = text(message, true);
             if (!text.isEmpty()) {
                 roles.add(message.path("role").asText("").toLowerCase(Locale.ROOT));
                 texts.add(text);
             }
         }
-        if (texts.size() == 1) {
+        if (!texts.isEmpty() && instructions != null && !roles.contains("system")) {
+            String system = partsText(list(instructions), true);
+            if (!system.isEmpty()) {
+                roles.add(0, "system");
+                texts.add(0, system);
+            }
+        }
+        if (roles.equals(List.of("user"))) {
             return joinOrNull(texts);
         }
         List<String> lines = new ArrayList<>();
@@ -62,7 +73,7 @@ final class GenAiMessages {
      */
     static String outputText(String json) {
         List<String> texts = new ArrayList<>();
-        for (JsonNode message : messages(json)) {
+        for (JsonNode message : list(json)) {
             String text = text(message, false);
             if (!text.isEmpty()) {
                 texts.add(text);
@@ -71,7 +82,7 @@ final class GenAiMessages {
         return joinOrNull(texts);
     }
 
-    private static JsonNode messages(String json) {
+    private static JsonNode list(String json) {
         try {
             JsonNode node = MAPPER.readTree(json);
             return node != null && node.isArray() ? node : MAPPER.createArrayNode();
@@ -87,8 +98,12 @@ final class GenAiMessages {
                     ? message.path("content").asText().strip()
                     : "";
         }
+        return partsText(message.path("parts"), input);
+    }
+
+    private static String partsText(JsonNode parts, boolean input) {
         List<String> texts = new ArrayList<>();
-        for (JsonNode part : message.path("parts")) {
+        for (JsonNode part : parts) {
             String text = partText(part, input).strip();
             if (!text.isEmpty()) {
                 texts.add(text);
@@ -104,11 +119,13 @@ final class GenAiMessages {
             case "reasoning", "" -> "";
             case "tool_call" ->
                 input ? "[tool call] " + part.path("name").asText("") + " " + plain(part.path("arguments")) : "";
-            // The conventions say response, and Koog writes result.
+            // Labelled, because some exporters put it in a message of the user. Koog writes result, not response.
             case "tool_call_response" ->
-                input ? plain(part.has("response") ? part.path("response") : part.path("result")) : "";
+                input
+                        ? "[tool result] " + plain(part.has("response") ? part.path("response") : part.path("result"))
+                        : "";
             // Images, files and other parts without text. A judge should know that something is missing here.
-            default -> input ? "[" + type + "]" : "";
+            default -> input ? "[" + part.path("modality").asText(type) + "]" : "";
         };
     }
 

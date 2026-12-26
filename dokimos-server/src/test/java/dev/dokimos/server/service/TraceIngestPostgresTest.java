@@ -190,6 +190,37 @@ class TraceIngestPostgresTest {
         assertThat(jobs.get(0).getEvaluatorName()).isEqualTo("judge");
     }
 
+    /** An exporter sends a long trace in several requests. The rule has already matched a span of the first one. */
+    @Test
+    void acceptsMoreSpansOfATraceThatAlreadyHasAnEval() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres multi-request verification");
+
+        Project project = projectRepository.save(new Project("batches-" + UUID.randomUUID()));
+        LlmConnection connection = new LlmConnection("conn-" + UUID.randomUUID(), "https://api.example.com", "gpt-4");
+        connection.setCredentialRef("OPENAI_API_KEY");
+        connection = connectionRepository.save(connection);
+        ruleRepository.save(new TraceEvalRule(
+                project.getId(), "quality", TraceMatchType.SPAN_NAME, "chat", connection, "judge", "is correct"));
+
+        for (String spanId : List.of("span-1", "span-2")) {
+            ingestService.ingest(decode("""
+                    {"resourceSpans": [{
+                      "resource": {"attributes": [{"key": "dokimos.project", "value": {"stringValue": "%s"}}]},
+                      "scopeSpans": [{"spans": [
+                        {"traceId": "trace-batches", "spanId": "%s", "name": "chat",
+                         "attributes": [{"key": "output", "value": {"stringValue": "4"}}]}
+                      ]}]}]}""".formatted(project.getName(), spanId)));
+            entityManager.flush();
+            entityManager.clear();
+        }
+
+        Trace trace = traceRepository.findByTraceId("trace-batches").orElseThrow();
+        assertThat(trace.getSpanCount()).isEqualTo(2);
+        assertThat(jobRepository.findByTracePk(trace.getId()))
+                .extracting(job -> job.getSpan().getSpanId())
+                .containsExactlyInAnyOrder("span-1", "span-2");
+    }
+
     @Test
     void storesGenAiMessagesWithACharacterThatPostgresRejects() throws Exception {
         assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres message verification");

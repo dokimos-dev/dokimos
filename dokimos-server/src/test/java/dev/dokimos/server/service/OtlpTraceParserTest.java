@@ -118,12 +118,14 @@ class OtlpTraceParserTest {
     @Test
     void readsGenAiMessagesThatAreAJsonString() throws Exception {
         ParsedSpan span = parseSpan("""
+                {"key": "gen_ai.system_instructions", "value": {"stringValue":
+                  "[{\\"type\\":\\"text\\",\\"content\\":\\"Be brief\\"}]"}},
                 {"key": "gen_ai.input.messages", "value": {"stringValue":
                   "[{\\"role\\":\\"user\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Capital of France?\\"}]}]"}},
                 {"key": "gen_ai.output.messages", "value": {"stringValue":
                   "[{\\"role\\":\\"assistant\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Paris\\"}]}]"}}""");
 
-        assertThat(span.inputText()).isEqualTo("Capital of France?");
+        assertThat(span.inputText()).isEqualTo("system: Be brief\n\nuser: Capital of France?");
         assertThat(span.outputText()).isEqualTo("Paris");
     }
 

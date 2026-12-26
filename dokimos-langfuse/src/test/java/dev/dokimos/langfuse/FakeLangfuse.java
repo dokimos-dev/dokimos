@@ -112,6 +112,12 @@ final class FakeLangfuse implements AutoCloseable {
             answer.headers().forEach(exchange.getResponseHeaders()::set);
             byte[] bytes = answer.body().getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(answer.status(), bytes.length == 0 ? -1 : bytes.length);
+            if (answer.headers().containsKey("X-Stall")) {
+                // The headers are complete, but the last byte never comes.
+                exchange.getResponseBody().write(bytes, 0, bytes.length - 1);
+                exchange.getResponseBody().flush();
+                Thread.sleep(60_000);
+            }
             exchange.getResponseBody().write(bytes);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

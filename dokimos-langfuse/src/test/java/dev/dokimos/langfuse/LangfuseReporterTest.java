@@ -22,15 +22,20 @@ import dev.dokimos.core.RunHandle;
 import dev.dokimos.core.RunStatus;
 import dev.dokimos.core.evaluators.ExactMatchEvaluator;
 import dev.dokimos.langfuse.FakeLangfuse.Answer;
+import dev.dokimos.langfuse.LangfuseClient.Response;
+import dev.dokimos.langfuse.LangfusePayloads.Content;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +82,10 @@ class LangfuseReporterTest {
         LangfuseReporter reporter = builder.build();
         reporters.add(reporter);
         return reporter;
+    }
+
+    private static String itemId(Example example) {
+        return LangfusePayloads.itemId(example, new Content(true, null));
     }
 
     private static ItemResult item(Example example, EvalResult... results) {
@@ -180,7 +189,7 @@ class LangfuseReporterTest {
         assertThat(headers.get("Authorization")).containsExactly("Basic cGstbGYtMTpzay1sZi12ZXJ5LXNlY3JldA==");
         assertThat(headers.get("X-langfuse-ingestion-version")).containsExactly("4");
         assertThat(headers.get("Content-type")).containsExactly("application/json");
-        assertThat(reporter.getFailedItemCount()).isZero();
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
     }
 
     @Test
@@ -214,6 +223,35 @@ class LangfuseReporterTest {
     }
 
     @Test
+    void shouldNotGiveTwoItemsTheSameId() {
+        List<ItemResult> items = new ArrayList<>();
+        for (String id : List.of("a", "a", "a-2", "a", "a-2")) {
+            items.add(
+                    item(Example.builder().input("input", "x").datasetItemId(id).build()));
+        }
+
+        report(build(builder()), items.toArray(ItemResult[]::new));
+
+        assertThat(langfuse.spans())
+                .extracting(span -> attribute(span, "langfuse.experiment.item.id"))
+                .startsWith("a", "a-2")
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldLeaveOutMetricsThatMakeNoSense() {
+        ItemResult item = new ItemResult(
+                Example.of("a", "b"), Map.of("output", "b"), List.of(), new CallMetrics(-1, -2, -0.5, -100L));
+
+        report(build(builder()), item);
+
+        JsonNode span = langfuse.spans().get(0);
+        assertThat(attribute(span, "langfuse.observation.usage_details")).isNull();
+        assertThat(attribute(span, "langfuse.observation.cost_details")).isNull();
+        assertThat(span.path("startTimeUnixNano")).isEqualTo(span.path("endTimeUnixNano"));
+    }
+
+    @Test
     void shouldGiveEqualInputsTheSameIdInAnyOrder() {
         Map<String, Object> first = new LinkedHashMap<>();
         first.put("a", Map.of("x", 1, "y", 2, "z", Set.of("p", "q", "r")));
@@ -222,12 +260,11 @@ class LangfuseReporterTest {
         second.put("b", "text");
         second.put("a", new TreeMap<>(Map.of("z", new HashSet<>(List.of("r", "q", "p")), "y", 2, "x", 1)));
 
-        assertThat(LangfusePayloads.itemId(new Example(first, null, null)))
-                .isEqualTo(LangfusePayloads.itemId(new Example(second, Map.of("output", "other"), null)))
-                .isNotEqualTo(LangfusePayloads.itemId(Example.of("text", "")));
+        assertThat(itemId(new Example(first, null, null)))
+                .isEqualTo(itemId(new Example(second, Map.of("output", "other"), null)))
+                .isNotEqualTo(itemId(Example.of("text", "")));
         // Another version of this module must give the same id.
-        assertThat(LangfusePayloads.itemId(Example.of("What is 2+2?", "4")))
-                .isEqualTo("5b639dfc21f930c726bef5f3fa836b74");
+        assertThat(itemId(Example.of("What is 2+2?", "4"))).isEqualTo("5b639dfc21f930c726bef5f3fa836b74");
     }
 
     @Test
@@ -293,7 +330,7 @@ class LangfuseReporterTest {
                 .doesNotHaveDuplicates();
         assertThat(langfuse.scores().get(0).has("comment")).isFalse();
         assertThat(langfuse.scores().get(5).path("value").asInt()).isZero();
-        assertThat(reporter.getFailedItemCount()).isZero();
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
     }
 
     @Test
@@ -342,30 +379,200 @@ class LangfuseReporterTest {
     }
 
     @Test
-    void shouldRedactAndKeepTheItemId() {
-        LangfuseReporter reporter = build(builder().redact(item -> {
-            if (item.example().input().equals("fail")) {
-                throw new IllegalStateException("PRIVATE");
+    void shouldRedactEachText() {
+        LangfuseReporter reporter = build(builder().redact(text -> text.replace("PRIVATE", "***")));
+        RunHandle run = reporter.startRun("qa", Map.of("author", "PRIVATE"));
+        ItemResult original = new ItemResult(
+                Example.builder()
+                        .input("question", "Who is PRIVATE?")
+                        .input("number", 7)
+                        .metadata("customer", List.of("PRIVATE"))
+                        .build(),
+                Map.of("output", "I know PRIVATE"),
+                List.of(new EvalResult("Judge", 0.5, 0.5, true, "It says PRIVATE", Map.of("quote", "PRIVATE"))),
+                new CallMetrics(1, 2, null, null),
+                List.of(ItemError.ofEvaluator("Other", new IllegalStateException("PRIVATE is missing"))));
+
+        reporter.reportItem(run, original);
+        reporter.completeRun(run, RunStatus.SUCCESS);
+        reporter.flush();
+
+        assertThat(langfuse.requests).hasSize(2).noneMatch(request -> request.body()
+                .contains("PRIVATE"));
+        JsonNode span = langfuse.spans().get(0);
+        assertThat(attribute(span, "langfuse.observation.input"))
+                .isEqualTo("{\"number\":7,\"question\":\"Who is ***?\"}");
+        assertThat(attribute(span, "langfuse.observation.output")).isEqualTo("I know ***");
+        assertThat(attribute(span, "langfuse.experiment.item.expected_output")).isNull();
+        assertThat(attribute(span, "langfuse.experiment.item.metadata")).isEqualTo("{\"customer\":[\"***\"]}");
+        assertThat(attribute(span, "langfuse.experiment.metadata")).isEqualTo("{\"author\":\"***\"}");
+        assertThat(attribute(span, "langfuse.observation.status_message")).endsWith(": *** is missing");
+        assertThat(langfuse.scores().get(0).path("comment").asText()).isEqualTo("It says ***");
+        // The hash of the original input would let someone check a guess.
+        assertThat(attribute(span, "langfuse.experiment.item.id"))
+                .isNotEqualTo(itemId(original.example()))
+                .isEqualTo(itemId(new Example(Map.of("question", "Who is ***?", "number", 7), null, null)));
+        assertThat(original.actualOutputs()).containsEntry("output", "I know PRIVATE");
+    }
+
+    @Test
+    void shouldKeepTheDatasetItemIdWhenItRedacts() {
+        LangfuseReporter reporter = build(builder().redact(text -> "***"));
+
+        report(
+                reporter,
+                item(Example.builder().input("input", "a").datasetItemId("lf-1").build()),
+                item(Example.of("b", "b")),
+                item(Example.of("c", "c")));
+
+        List<String> ids = langfuse.spans().stream()
+                .map(span -> attribute(span, "langfuse.experiment.item.id"))
+                .toList();
+        assertThat(ids).startsWith("lf-1").hasSize(3).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldNotSendAnItemThatCouldNotBeRedacted() {
+        LangfuseReporter reporter = build(builder().redact(text -> {
+            switch (text) {
+                case "error" -> throw new StackOverflowError("PRIVATE");
+                case "exception" -> throw new IllegalStateException("PRIVATE");
+                case "null" -> {
+                    return null;
+                }
+                default -> {
+                    return text;
+                }
             }
-            if (item.example().input().equals("null")) {
-                return null;
-            }
-            return new ItemResult(Example.of("***", "***"), Map.of("output", "***"), item.evalResults());
         }));
 
-        String log = captureLog(() -> report(
-                reporter, item(1), item(2), item(Example.of("fail", "b")), item(Example.of("null", "b")), item(3)));
+        String log = captureLog(() -> assertThat(Experiment.builder()
+                        .name("qa")
+                        .dataset(Dataset.builder()
+                                .addExample(Example.of("error", "a"))
+                                .addExample(Example.of("exception", "a"))
+                                .addExample(Example.of("null", "a"))
+                                .addExample(Example.of("fine", "fine"))
+                                .build())
+                        .task(example -> Map.of("output", example.input()))
+                        .evaluator(ExactMatchEvaluator.builder().build())
+                        .reporter(reporter)
+                        .build()
+                        .run()
+                        .totalCount())
+                .isEqualTo(4));
 
         assertThat(langfuse.spans())
                 .extracting(span -> attribute(span, "langfuse.observation.input"))
-                .containsExactly("***", "***", "***");
-        assertThat(langfuse.spans())
-                .extracting(span -> attribute(span, "langfuse.experiment.item.id"))
-                .containsExactlyElementsOf(IntStream.of(1, 2, 3)
-                        .mapToObj(i -> LangfusePayloads.itemId(item(i).example()))
-                        .toList());
-        assertThat(reporter.getFailedItemCount()).isEqualTo(2);
-        assertThat(log).doesNotContain("PRIVATE").contains("2 of 5 items were not sent completely");
+                .containsExactly("fine");
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(3);
+        assertThat(log).doesNotContain("PRIVATE").contains("3 of 4 items were not sent completely");
+    }
+
+    record Tree(String name, List<Object> children) {}
+
+    static class Broken {
+        @Override
+        public String toString() {
+            throw new StackOverflowError();
+        }
+    }
+
+    @Test
+    @Timeout(20)
+    void shouldNotFailTheExperimentForOutputsThatNeverEnd() {
+        List<Object> children = new ArrayList<>();
+        Tree self = new Tree("self", children);
+        children.add(self);
+        Map<String, Object> parent = new HashMap<>();
+        List<Object> kids = new ArrayList<>();
+        parent.put("children", kids);
+        for (int i = 0; i < 2; i++) {
+            Map<String, Object> kid = new HashMap<>();
+            kid.put("parent", parent);
+            kids.add(kid);
+        }
+        // No cycle, but 2^60 leaves.
+        List<Object> wide = List.of("leaf");
+        for (int i = 0; i < 60; i++) {
+            wide = List.of(wide, wide);
+        }
+        Map<String, Object> outputs =
+                Map.of("self", self, "parent", parent, "wide", wide, "broken", new Broken(), "text", "still here");
+        LangfuseReporter reporter = build(builder());
+
+        report(reporter, new ItemResult(Example.of("a", "b"), outputs, List.of()));
+
+        assertThat(attribute(langfuse.spans().get(0), "langfuse.observation.output"))
+                .contains("\"self\":{\"name\":\"self\",\"children\":[\"...\"]}")
+                .contains("\"parent\":{\"children\":[{\"parent\":\"...\"},{\"parent\":\"...\"}]}")
+                .contains("\"text\":\"still here\"", "$Broken")
+                .hasSizeLessThan(10_000_000);
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
+    }
+
+    record Pair(Object left, Object right) {}
+
+    @Test
+    @Timeout(20)
+    void shouldCutValuesThatAreTooLarge() {
+        JsonNode list = LangfuseJson.toNode(Collections.nCopies(1_000_000, 1));
+        assertThat(list).hasSizeLessThan(200_002).last().satisfies(last -> assertThat(last.textValue())
+                .isEqualTo("..."));
+
+        Object pair = "leaf";
+        for (int i = 0; i < 60; i++) {
+            pair = new Pair(pair, pair);
+        }
+        assertThat(LangfuseJson.toNode(pair).toString()).contains("leaf", "...").hasSizeLessThan(10_000_000);
+    }
+
+    record Tagged(Set<String> tags, Instant time, BigDecimal price) {}
+
+    public static class Bean {
+        public Set<String> getTags() {
+            return new HashSet<>(List.of("Aa", "BB", "C"));
+        }
+
+        public Object getSelf() {
+            return "x";
+        }
+    }
+
+    public static class ReversedBean extends Bean {
+        @Override
+        public Set<String> getTags() {
+            return new AbstractSet<>() {
+                @Override
+                public Iterator<String> iterator() {
+                    return List.of("C", "BB", "Aa").iterator();
+                }
+
+                @Override
+                public int size() {
+                    return 3;
+                }
+            };
+        }
+    }
+
+    @Test
+    void shouldConvertRecordsAndBeansTheSameWayInEachJvm() {
+        // These two have the same hash code, so the order of a HashSet depends on which one came first.
+        Set<String> first = new HashSet<>(List.of("Aa", "BB"));
+        Set<String> second = new HashSet<>(List.of("BB", "Aa"));
+        assertThat(first.toString()).isNotEqualTo(second.toString());
+
+        String json = LangfuseJson.toNode(new Tagged(first, Instant.EPOCH, new BigDecimal("1.10")))
+                .toString();
+        assertThat(json).isEqualTo("{\"tags\":[\"Aa\",\"BB\"],\"time\":\"1970-01-01T00:00:00Z\",\"price\":1.1}");
+        assertThat(LangfuseJson.toNode(new Tagged(second, Instant.EPOCH, new BigDecimal("1.10")))
+                        .toString())
+                .isEqualTo(json);
+        assertThat(LangfuseJson.toNode(new Bean()).toString())
+                .isEqualTo("{\"self\":\"x\",\"tags\":[\"Aa\",\"BB\",\"C\"]}")
+                .isEqualTo(LangfuseJson.toNode(new ReversedBean()).toString());
+        assertThat(LangfuseJson.toNode(new Object()).textValue()).isEqualTo("java.lang.Object");
     }
 
     @Test
@@ -413,7 +620,7 @@ class LangfuseReporterTest {
         // Langfuse only stores a repeated request once if the ids and times are the same.
         assertThat(traces.get(2).body()).isEqualTo(traces.get(0).body());
         assertThat(langfuse.scores()).hasSize(2);
-        assertThat(reporter.getFailedItemCount()).isZero();
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
     }
 
     @Test
@@ -433,17 +640,50 @@ class LangfuseReporterTest {
     @ParameterizedTest
     @ValueSource(ints = {401, 403, 404})
     void shouldNotRepeatARequestThatCannotWork(int status) {
-        langfuse.answers = request -> new Answer(status, "Invalid credentials " + SECRET);
-        LangfuseReporter reporter = build(builder());
+        langfuse.answers = request -> new Answer(
+                status,
+                "Invalid credentials "
+                        + request.headers().get("Authorization").get(0).substring("Basic ".length()) + " " + SECRET);
+        LangfuseReporter reporter = build(builder().batchWait(Duration.ofSeconds(5)));
 
         String log = captureLog(() -> report(reporter, item(1), item(2)));
 
         assertThat(langfuse.requests).hasSize(1);
-        assertThat(reporter.getFailedItemCount()).isEqualTo(2);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(2);
         assertThat(log)
-                .contains("Could not send 2 items to Langfuse: HTTP " + status)
+                .contains("Could not send 2 items to Langfuse: HTTP " + status, "Invalid credentials *** ***")
                 .doesNotContain(SECRET)
-                .doesNotContain("c2stbGYtdmVyeS1zZWNyZXQ");
+                .doesNotContain("cGstbGYtMTpzay1sZi12ZXJ5LXNlY3JldA");
+    }
+
+    @Test
+    void shouldLimitAndIncreaseTheWaitBetweenRetries() {
+        assertThat(LangfuseClient.retryAfterMs("5")).isEqualTo(5_000);
+        assertThat(LangfuseClient.retryAfterMs("86400")).isEqualTo(60_000);
+        assertThat(LangfuseClient.retryAfterMs("-5")).isZero();
+        assertThat(LangfuseClient.retryAfterMs("99999999999999999999")).isZero();
+        assertThat(LangfuseClient.retryAfterMs("Wed, 21 Oct 2026 07:28:00 GMT")).isZero();
+        assertThat(LangfuseClient.retryAfterMs("")).isZero();
+
+        langfuse.answers = request -> new Answer(503, "");
+        long start = System.nanoTime();
+        report(build(builder().firstRetryWait(Duration.ofMillis(40))), item(1));
+
+        // 40 + 80 + 160 + 320 + 640. Without the increase it would be 200.
+        assertThat(langfuse.requests).hasSize(6);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofMillis(1_200));
+    }
+
+    @Test
+    void shouldStopRetryingAfterTheBudget() {
+        langfuse.answers = request -> new Answer(503, "");
+        LangfuseReporter reporter =
+                build(builder().firstRetryWait(Duration.ofMillis(200)).retryBudget(Duration.ofMillis(500)));
+
+        report(reporter, item(1));
+
+        assertThat(langfuse.requests).hasSizeBetween(1, 2);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
     }
 
     @Test
@@ -455,7 +695,7 @@ class LangfuseReporterTest {
             String log = captureLog(() -> report(reporter, item(1)));
 
             assertThat(other.requests).isEmpty();
-            assertThat(reporter.getFailedItemCount()).isEqualTo(1);
+            assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
             assertThat(log).contains("redirects to another address");
         }
     }
@@ -482,7 +722,7 @@ class LangfuseReporterTest {
                 .run();
 
         assertThat(result.passRate()).isEqualTo(1.0);
-        assertThat(reporter.getFailedItemCount()).isEqualTo(1000);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1000);
     }
 
     @Test
@@ -490,33 +730,119 @@ class LangfuseReporterTest {
         langfuse.answers = request -> new Answer(503, "");
         LangfuseReporter reporter = build(builder());
         report(reporter, item(1));
-        assertThat(langfuse.requests).hasSize(4);
+        assertThat(langfuse.requests).hasSize(6);
         report(reporter, item(2));
-        assertThat(langfuse.requests).hasSize(5);
+        assertThat(langfuse.requests).hasSize(7);
         langfuse.answers = FakeLangfuse::accept;
 
         report(reporter, item(3));
 
         assertThat(langfuse.scores()).hasSize(2);
-        assertThat(reporter.getFailedItemCount()).isEqualTo(2);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(2);
     }
 
     @Test
-    void shouldLimitTheWaitForASlowServer() {
-        langfuse.answers = request -> new Answer(200, "{}", Map.of(), 5_000);
+    void shouldCountTheItemsThatAreStillOnTheirWay() {
+        CountDownLatch open = new CountDownLatch(1);
+        langfuse.answers = request -> {
+            await(open);
+            return FakeLangfuse.accept(request);
+        };
         LangfuseReporter reporter = build(builder().flushTimeout(Duration.ofMillis(300)));
         long start = System.nanoTime();
 
+        String log = captureLog(() -> report(reporter, item(1), item(2)));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(2);
+        assertThat(log).contains("did not accept all results within 300 ms");
+
+        open.countDown();
+        for (int i = 0; i < 100 && reporter.getUndeliveredItemCount() > 0; i++) {
+            reporter.flush();
+        }
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
+    }
+
+    @Test
+    void shouldNotCountAnItemTwiceWhenItClosesDuringASend() {
+        langfuse.answers = request ->
+                request.path().equals(TRACES) ? FakeLangfuse.accept(request) : new Answer(202, "{}", Map.of(), 20_000);
+        LangfuseReporter reporter = build(builder().flushTimeout(Duration.ofSeconds(1)));
+
+        long start = System.nanoTime();
         String log = captureLog(() -> {
             report(reporter, item(1));
             reporter.close();
         });
 
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
-        assertThat(reporter.getFailedItemCount()).isEqualTo(1);
-        assertThat(log)
-                .contains("did not accept all results within 300 ms")
-                .contains("1 items were not sent to Langfuse, because the reporter was closed");
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
+        assertThat(log).contains("did not confirm 1 items before the reporter was closed");
+    }
+
+    @Test
+    void shouldDropAnItemThatArrivesWhileItCloses() {
+        LangfuseReporter[] holder = new LangfuseReporter[1];
+        LangfuseReporter reporter =
+                build(builder().flushTimeout(Duration.ofSeconds(20)).redact(text -> {
+                    holder[0].close();
+                    return text;
+                }));
+        holder[0] = reporter;
+        long start = System.nanoTime();
+
+        report(reporter, item(1));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldContinueAfterABodyThatNeverEnds() {
+        AtomicInteger calls = new AtomicInteger();
+        langfuse.answers = request -> calls.incrementAndGet() == 1
+                ? new Answer(200, "{}", Map.of("X-Stall", "true"), 0)
+                : FakeLangfuse.accept(request);
+        LangfuseReporter reporter = build(builder().requestTimeout(Duration.ofSeconds(1)));
+
+        report(reporter, item(1));
+
+        assertThat(langfuse.requests(TRACES)).hasSize(2);
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
+    }
+
+    @Test
+    void shouldContinueAfterAnUnexpectedError() {
+        AtomicInteger calls = new AtomicInteger();
+        LangfuseClient broken =
+                new LangfuseClient(
+                        "http://localhost", "pk", "sk", Duration.ZERO.plusSeconds(1), Duration.ZERO, Duration.ZERO) {
+                    @Override
+                    Response post(String path, String json) {
+                        if (calls.incrementAndGet() == 1) {
+                            throw new IllegalArgumentException("unexpected");
+                        }
+                        return new Response(200, "{}");
+                    }
+                };
+        LangfuseReporter reporter = build(builder().client(broken));
+
+        report(reporter, item(1));
+        report(reporter, item(2));
+
+        assertThat(calls).hasValue(3);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotKeepTheJvmAlive() {
+        build(builder());
+
+        assertThat(Thread.getAllStackTraces().keySet())
+                .filteredOn(thread -> thread.getName().equals("dokimos-langfuse-reporter"))
+                .isNotEmpty()
+                .allMatch(Thread::isDaemon);
     }
 
     @Test
@@ -529,18 +855,14 @@ class LangfuseReporterTest {
         report(reporter, item(1));
 
         assertThat(langfuse.requests(TRACES)).hasSize(2);
-        assertThat(reporter.getFailedItemCount()).isZero();
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
     }
 
     @Test
     void shouldNotWaitForeverWhenTheQueueIsFull() throws Exception {
         CountDownLatch open = new CountDownLatch(1);
         langfuse.answers = request -> {
-            try {
-                open.await(20, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            await(open);
             return FakeLangfuse.accept(request);
         };
         LangfuseReporter reporter = build(builder().queueCapacity(1).flushTimeout(Duration.ofMillis(500)));
@@ -552,12 +874,15 @@ class LangfuseReporterTest {
         }
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
-        assertThat(reporter.getFailedItemCount()).isPositive();
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1000);
         open.countDown();
-        for (int i = 0; i < 40 && langfuse.spans().size() < 1000 - reporter.getFailedItemCount(); i++) {
+        for (int i = 0; i < 40 && langfuse.spans().size() + reporter.getUndeliveredItemCount() != 1000; i++) {
             reporter.flush();
         }
-        assertThat(langfuse.spans()).hasSize(1000 - reporter.getFailedItemCount());
+        assertThat(langfuse.spans()).isNotEmpty();
+        assertThat(reporter.getUndeliveredItemCount())
+                .isPositive()
+                .isEqualTo(1000 - langfuse.spans().size());
     }
 
     @Test
@@ -565,32 +890,54 @@ class LangfuseReporterTest {
         langfuse.answers = request -> request.path().equals(TRACES)
                 ? new Answer(200, "{\"partialSuccess\":{\"rejectedSpans\":\"1\",\"errorMessage\":\"too old\"}}")
                 : new Answer(207, "{\"accepted\":3,\"rejected\":1,\"errors\":[{\"message\":\"bad name\"}]}");
-        LangfuseReporter reporter = build(builder());
+        LangfuseReporter reporter = build(builder().batchWait(Duration.ofSeconds(5)));
 
         String log = captureLog(() -> report(reporter, item(1), item(2)));
 
         assertThat(langfuse.requests).hasSize(2);
-        assertThat(reporter.getFailedItemCount()).isEqualTo(2);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(2);
         assertThat(log)
                 .contains("Langfuse rejected 1 of 2 items: too old")
                 .contains("Langfuse rejected 1 of 4 scores")
                 .contains("bad name");
     }
 
-    @Test
-    void shouldSendTheOtherItemsWhenOneIsNotAccepted() {
+    @ParameterizedTest
+    @ValueSource(ints = {400, 413})
+    void shouldSendTheOtherItemsWhenOneIsNotAccepted(int status) {
         langfuse.answers =
                 request -> request.path().equals(TRACES) && request.body().contains("question 3")
-                        ? new Answer(413, "")
+                        ? new Answer(status, "")
                         : FakeLangfuse.accept(request);
-        LangfuseReporter reporter = build(builder());
+        LangfuseReporter reporter = build(builder().batchWait(Duration.ofSeconds(5)));
 
         report(
                 reporter,
                 IntStream.range(0, 8).mapToObj(LangfuseReporterTest::item).toArray(ItemResult[]::new));
 
-        assertThat(reporter.getFailedItemCount()).isEqualTo(1);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
         assertThat(langfuse.scores()).hasSize(14);
+    }
+
+    @Test
+    void shouldSplitScoresThatAreTooLargeTogether() {
+        langfuse.answers =
+                request -> request.path().equals(SCORES) && request.json().size() > 3
+                        ? new Answer(413, "")
+                        : FakeLangfuse.accept(request);
+        LangfuseReporter reporter = build(builder().batchWait(Duration.ofSeconds(5)));
+
+        report(
+                reporter,
+                IntStream.range(0, 8).mapToObj(LangfuseReporterTest::item).toArray(ItemResult[]::new));
+
+        assertThat(langfuse.requests(SCORES).stream()
+                        .map(FakeLangfuse.Request::json)
+                        .filter(scores -> scores.size() <= 3)
+                        .mapToInt(JsonNode::size)
+                        .sum())
+                .isEqualTo(16);
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
     }
 
     @Test
@@ -610,13 +957,14 @@ class LangfuseReporterTest {
         assertThat(langfuse.requests(SCORES))
                 .filteredOn(r -> r.json().isObject())
                 .hasSize(6);
-        assertThat(reporter.getFailedItemCount()).isZero();
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
     }
 
     @Test
     void shouldSplitLargeRequests() {
-        String large = "x".repeat(1_100_000);
-        LangfuseReporter reporter = build(builder());
+        // Three bytes per character, and Langfuse counts bytes.
+        String large = "\u20ac".repeat(400_000);
+        LangfuseReporter reporter = build(builder().batchWait(Duration.ofSeconds(5)));
 
         report(
                 reporter,
@@ -626,7 +974,8 @@ class LangfuseReporterTest {
 
         assertThat(langfuse.spans()).hasSize(7);
         assertThat(langfuse.scores()).hasSize(14);
-        assertThat(langfuse.requests).allMatch(request -> request.body().length() < 4_000_000);
+        assertThat(langfuse.requests)
+                .allMatch(request -> request.body().getBytes(StandardCharsets.UTF_8).length < 4_000_000);
     }
 
     @Test
@@ -640,7 +989,7 @@ class LangfuseReporterTest {
                 RunHandle run = reporter.startRun("run " + thread, Map.of());
                 for (int i = 0; i < 100; i++) {
                     reporter.reportItem(run, item(i));
-                    expected.add(run.runId() + LangfusePayloads.itemId(item(i).example()));
+                    expected.add(run.runId() + itemId(item(i).example()));
                 }
                 reporter.completeRun(run, RunStatus.SUCCESS);
                 reporter.flush();
@@ -669,7 +1018,7 @@ class LangfuseReporterTest {
         reporter.flush();
 
         assertThat(langfuse.spans()).hasSize(1);
-        assertThat(reporter.getFailedItemCount()).isEqualTo(1);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
     }
 
     @Test
@@ -761,6 +1110,14 @@ class LangfuseReporterTest {
         assertThat(attribute(langfuse.spans().get(0), "langfuse.observation.status_message"))
                 .contains("Evaluator Judge threw", "no answer from the judge");
         assertThat(langfuse.scores()).hasSize(1);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(20, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** slf4j-simple writes to the error output. */

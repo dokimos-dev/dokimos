@@ -1,11 +1,6 @@
 package dev.dokimos.langfuse;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.dokimos.core.CallMetrics;
@@ -19,17 +14,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.SortedSet;
-import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,13 +32,6 @@ import org.slf4j.LoggerFactory;
 final class LangfusePayloads {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LangfusePayloads.class);
-    private static final int MAX_DEPTH = 100;
-
-    // Sorted, so that equal inputs always give the same item id. Map.of has another order in each JVM.
-    private static final ObjectMapper MAPPER = JsonMapper.builder()
-            .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
-            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-            .build();
 
     private LangfusePayloads() {}
 
@@ -57,13 +41,45 @@ final class LangfusePayloads {
     /** One item, ready to send. The scores refer to the span by its ids. */
     record ItemPayload(String span, List<String> scores) {}
 
-    static ItemPayload item(RunInfo run, String itemId, ItemResult result, boolean includeContent, Instant end) {
+    /**
+     * How to send the content of the items.
+     *
+     * @param included false to leave it out
+     * @param redact changes each text, or null
+     */
+    record Content(boolean included, UnaryOperator<String> redact) {
+
+        String text(String text) {
+            return node(text).textValue();
+        }
+
+        String json(Object value) {
+            return LangfuseJson.write(node(value));
+        }
+
+        JsonNode node(Object value) {
+            JsonNode node = LangfuseJson.toNode(value);
+            return redact != null ? LangfuseJson.mapText(node, redact) : node;
+        }
+
+        /** The plain text if the map only holds the main value, as in Example.of, and JSON otherwise. */
+        String main(Map<String, Object> values, String mainKey) {
+            if (values.isEmpty()) {
+                return null;
+            }
+            boolean onlyMain = values.size() == 1 && values.containsKey(mainKey);
+            JsonNode node = node(onlyMain ? values.get(mainKey) : values);
+            return node.isTextual() ? node.textValue() : LangfuseJson.write(node);
+        }
+    }
+
+    static ItemPayload item(RunInfo run, String itemId, ItemResult result, Content content, Instant end) {
         String traceId = randomId(32);
         String spanId = randomId(16);
         Example example = result.example();
         CallMetrics metrics = result.metrics();
 
-        ObjectNode span = MAPPER.createObjectNode();
+        ObjectNode span = LangfuseJson.MAPPER.createObjectNode();
         span.put("traceId", traceId);
         span.put("spanId", spanId);
         span.put("name", "experiment-item");
@@ -81,19 +97,19 @@ final class LangfusePayloads {
         attribute(attributes, "langfuse.experiment.item.id", itemId);
         // Langfuse does not show the item without this one.
         attribute(attributes, "langfuse.experiment.item.root_observation_id", spanId);
-        if (includeContent) {
-            attribute(attributes, "langfuse.observation.input", content(example.inputs(), "input"));
-            attribute(attributes, "langfuse.observation.output", content(result.actualOutputs(), "output"));
+        if (content.included()) {
+            attribute(attributes, "langfuse.observation.input", content.main(example.inputs(), "input"));
+            attribute(attributes, "langfuse.observation.output", content.main(result.actualOutputs(), "output"));
             attribute(
                     attributes,
                     "langfuse.experiment.item.expected_output",
-                    content(example.expectedOutputs(), "output"));
+                    content.main(example.expectedOutputs(), "output"));
             if (!example.metadata().isEmpty()) {
-                attribute(attributes, "langfuse.experiment.item.metadata", json(example.metadata()));
+                attribute(attributes, "langfuse.experiment.item.metadata", content.json(example.metadata()));
             }
         }
         if (metrics != null) {
-            ObjectNode usage = MAPPER.createObjectNode();
+            ObjectNode usage = LangfuseJson.MAPPER.createObjectNode();
             putCount(usage, "input", metrics.tokensIn());
             putCount(usage, "output", metrics.tokensOut());
             if (!usage.isEmpty()) {
@@ -104,14 +120,17 @@ final class LangfusePayloads {
                 attribute(
                         attributes,
                         "langfuse.observation.cost_details",
-                        MAPPER.createObjectNode().put("total", cost).toString());
+                        LangfuseJson.MAPPER
+                                .createObjectNode()
+                                .put("total", cost)
+                                .toString());
             }
         }
 
         ObjectNode status = span.putObject("status");
         if (result.errored()) {
             String message = result.errors().stream()
-                    .map(error -> describe(error, includeContent))
+                    .map(error -> describe(error, content))
                     .collect(Collectors.joining("; "));
             attribute(attributes, "langfuse.observation.level", "ERROR");
             attribute(attributes, "langfuse.observation.status_message", message);
@@ -121,11 +140,11 @@ final class LangfusePayloads {
             status.put("code", 1);
         }
 
-        return new ItemPayload(write(span), scores(run, traceId, spanId, result, includeContent, end));
+        return new ItemPayload(LangfuseJson.write(span), scores(run, traceId, spanId, result, content, end));
     }
 
     private static List<String> scores(
-            RunInfo run, String traceId, String spanId, ItemResult result, boolean includeContent, Instant time) {
+            RunInfo run, String traceId, String spanId, ItemResult result, Content content, Instant time) {
         List<String> scores = new ArrayList<>();
         Set<String> names = new HashSet<>();
         for (EvalResult eval : result.evalResults()) {
@@ -143,20 +162,20 @@ final class LangfusePayloads {
             ObjectNode metadata = score.putObject("metadata");
             metadata.put("success", eval.success());
             if (eval.threshold() != null) {
-                metadata.set("threshold", toNode(eval.threshold(), 0));
+                metadata.set("threshold", LangfuseJson.toNode(eval.threshold()));
             }
             if (eval.lowerIsBetter()) {
                 metadata.put("lowerIsBetter", true);
             }
-            if (includeContent) {
+            if (content.included()) {
                 if (eval.reason() != null && !eval.reason().isBlank()) {
-                    score.put("comment", eval.reason());
+                    score.put("comment", content.text(eval.reason()));
                 }
                 if (!eval.metadata().isEmpty()) {
-                    metadata.set("details", toNode(eval.metadata(), 0));
+                    metadata.set("details", content.node(eval.metadata()));
                 }
             }
-            scores.add(write(score));
+            scores.add(LangfuseJson.write(score));
         }
         // An item with an error neither passed nor failed, and without scores there is nothing to pass.
         if (!result.errored() && !result.evalResults().isEmpty()) {
@@ -166,7 +185,7 @@ final class LangfusePayloads {
             passed.put("id", spanId + "-passed");
             passed.put("dataType", "BOOLEAN");
             passed.put("value", result.success() ? 1 : 0);
-            scores.add(write(passed));
+            scores.add(LangfuseJson.write(passed));
         }
         return scores;
     }
@@ -178,11 +197,11 @@ final class LangfusePayloads {
         score.put("datasetRunId", run.id());
         score.put("dataType", "CATEGORICAL");
         score.put("value", status.name());
-        return write(score);
+        return LangfuseJson.write(score);
     }
 
     private static ObjectNode score(RunInfo run, String name, Instant time) {
-        ObjectNode score = MAPPER.createObjectNode();
+        ObjectNode score = LangfuseJson.MAPPER.createObjectNode();
         score.put("name", name);
         score.put("environment", run.environment());
         // With the same id and time, Langfuse stores a repeated request only once.
@@ -201,26 +220,13 @@ final class LangfusePayloads {
     }
 
     /** An id that is the same for equal inputs, so that Langfuse can compare the item between experiments. */
-    static String itemId(Example example) {
+    static String itemId(Example example, Content content) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest(json(example.inputs()).getBytes(StandardCharsets.UTF_8));
+                    .digest(content.json(example.inputs()).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash, 0, 16);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
-        }
-    }
-
-    static String json(Object value) {
-        return write(toNode(value, 0));
-    }
-
-    static JsonNode parse(String body) {
-        try {
-            JsonNode node = MAPPER.readTree(body);
-            return node != null ? node : MAPPER.missingNode();
-        } catch (JsonProcessingException e) {
-            return MAPPER.missingNode();
         }
     }
 
@@ -232,18 +238,9 @@ final class LangfusePayloads {
         return HexFormat.of().formatHex(bytes);
     }
 
-    /** The plain text if the map only holds the main value, as in Example.of, and JSON otherwise. */
-    private static String content(Map<String, Object> values, String mainKey) {
-        if (values.isEmpty()) {
-            return null;
-        }
-        Object value = values.size() == 1 && values.containsKey(mainKey) ? values.get(mainKey) : values;
-        return value instanceof String text ? text : json(value);
-    }
-
-    private static String describe(ItemError error, boolean includeContent) {
+    private static String describe(ItemError error, Content content) {
         String source = error.evaluator() != null ? "Evaluator " + error.evaluator() : "Task";
-        String message = includeContent && !error.message().isBlank() ? ": " + error.message() : "";
+        String message = content.included() && !error.message().isBlank() ? ": " + content.text(error.message()) : "";
         return source + " threw " + error.type() + message;
     }
 
@@ -270,56 +267,5 @@ final class LangfusePayloads {
 
     private static String nanos(Instant time) {
         return Long.toString(Math.addExact(Math.multiplyExact(time.getEpochSecond(), 1_000_000_000L), time.getNano()));
-    }
-
-    private static String write(JsonNode node) {
-        try {
-            return MAPPER.writeValueAsString(node);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Could not write JSON", e);
-        }
-    }
-
-    /** Converts any value, because task outputs can hold types that Jackson does not know. */
-    private static JsonNode toNode(Object value, int depth) {
-        if (value instanceof JsonNode node) {
-            return node;
-        }
-        if (value == null) {
-            return MAPPER.nullNode();
-        }
-        if (value instanceof CharSequence text) {
-            return MAPPER.getNodeFactory().textNode(text.toString());
-        }
-        if (depth >= MAX_DEPTH) {
-            return MAPPER.getNodeFactory().textNode("...");
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> sorted = new TreeMap<>();
-            map.forEach((key, entry) -> sorted.put(String.valueOf(key), entry));
-            ObjectNode node = MAPPER.createObjectNode();
-            sorted.forEach((key, entry) -> node.set(key, toNode(entry, depth + 1)));
-            return node;
-        }
-        if (value instanceof Object[] array) {
-            return toArray(Arrays.asList(array), depth);
-        }
-        if (value instanceof Iterable<?> items && !(value instanceof java.nio.file.Path)) {
-            return toArray(items, depth);
-        }
-        try {
-            return MAPPER.valueToTree(value);
-        } catch (RuntimeException | StackOverflowError e) {
-            return MAPPER.getNodeFactory().textNode(String.valueOf(value));
-        }
-    }
-
-    private static ArrayNode toArray(Iterable<?> items, int depth) {
-        List<JsonNode> nodes = new ArrayList<>();
-        items.forEach(item -> nodes.add(toNode(item, depth + 1)));
-        if (items instanceof Set<?> && !(items instanceof SortedSet<?>) && !(items instanceof LinkedHashSet<?>)) {
-            nodes.sort(Comparator.comparing(JsonNode::toString));
-        }
-        return MAPPER.createArrayNode().addAll(nodes);
     }
 }

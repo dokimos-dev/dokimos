@@ -67,7 +67,7 @@ class LangfuseReporterIT {
                     .forEach(item -> reporter.reportItem(second, item));
             reporter.completeRun(second, RunStatus.SUCCESS);
             reporter.flush();
-            assertThat(reporter.getFailedItemCount()).isZero();
+            assertThat(reporter.getUndeliveredItemCount()).isZero();
         }
 
         Map<String, JsonNode> items = new HashMap<>();

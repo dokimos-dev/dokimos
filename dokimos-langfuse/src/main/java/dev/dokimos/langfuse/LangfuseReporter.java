@@ -7,22 +7,27 @@ import dev.dokimos.core.Reporter;
 import dev.dokimos.core.RunHandle;
 import dev.dokimos.core.RunStatus;
 import dev.dokimos.langfuse.LangfuseClient.Response;
+import dev.dokimos.langfuse.LangfusePayloads.Content;
 import dev.dokimos.langfuse.LangfusePayloads.ItemPayload;
 import dev.dokimos.langfuse.LangfusePayloads.RunInfo;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.ToIntFunction;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -37,7 +42,7 @@ import org.slf4j.LoggerFactory;
  * <p>
  * The inputs, outputs, expected outputs, metadata and reasons of the evaluators are sent to Langfuse. Use
  * {@link Builder#includeContent(boolean)} to leave them out, or {@link Builder#redact(UnaryOperator)} to
- * change them first.
+ * remove private data from them.
  */
 @Experimental
 public class LangfuseReporter implements Reporter {
@@ -50,21 +55,20 @@ public class LangfuseReporter implements Reporter {
 
     private static final int MAX_BATCH_ITEMS = 50;
     // Langfuse accepts at most 4.5 MiB of scores per request.
-    private static final int MAX_REQUEST_CHARS = 3_000_000;
-    private static final long BATCH_WAIT_MS = 200;
+    private static final int MAX_REQUEST_BYTES = 3_000_000;
     private static final long STOP_WAIT_MS = 2_000;
 
     private final LangfuseClient client;
     private final String datasetId;
     private final String environment;
-    private final boolean includeContent;
-    private final UnaryOperator<ItemResult> redact;
+    private final Content content;
     private final long flushTimeoutMs;
+    private final long batchWaitMs;
 
     private final Map<String, Run> runs = new ConcurrentHashMap<>();
     private final BlockingQueue<Entry> queue;
     private final Object pendingLock = new Object();
-    private final AtomicInteger failedItems = new AtomicInteger();
+    private final AtomicInteger undeliveredItems = new AtomicInteger();
     private final Thread worker;
     // Guarded by pendingLock.
     private int pending;
@@ -74,12 +78,19 @@ public class LangfuseReporter implements Reporter {
     private boolean scoreLists = true;
 
     private LangfuseReporter(Builder builder) {
-        this.client = new LangfuseClient(
-                builder.baseUrl, builder.publicKey, builder.secretKey, builder.requestTimeout, builder.firstRetryWait);
+        this.client = builder.client != null
+                ? builder.client
+                : new LangfuseClient(
+                        builder.baseUrl,
+                        builder.publicKey,
+                        builder.secretKey,
+                        builder.requestTimeout,
+                        builder.retryBudget,
+                        builder.firstRetryWait);
         this.datasetId = builder.datasetId;
         this.environment = builder.environment;
-        this.includeContent = builder.includeContent;
-        this.redact = builder.redact;
+        this.content = new Content(builder.includeContent, builder.redact);
+        this.batchWaitMs = builder.batchWait.toMillis();
         this.flushTimeoutMs = builder.flushTimeout.toMillis();
         this.queue = new LinkedBlockingQueue<>(builder.queueCapacity);
         this.worker = new Thread(this::work, "dokimos-langfuse-reporter");
@@ -146,9 +157,13 @@ public class LangfuseReporter implements Reporter {
         String metadataJson = null;
         if (metadata != null && !metadata.isEmpty()) {
             try {
-                metadataJson = LangfusePayloads.json(metadata);
-            } catch (RuntimeException e) {
-                LOGGER.warn("Could not convert the metadata of experiment '{}' for Langfuse: {}", name, e.toString());
+                metadataJson = content.json(metadata);
+            } catch (Throwable e) {
+                rethrowIfFatal(e);
+                LOGGER.warn(
+                        "Could not convert the metadata of experiment '{}' for Langfuse: {}",
+                        name,
+                        e.getClass().getName());
             }
         }
         runs.put(id, new Run(new RunInfo(id, name, metadataJson, datasetId, environment)));
@@ -157,45 +172,42 @@ public class LangfuseReporter implements Reporter {
 
     @Override
     public void reportItem(RunHandle handle, ItemResult result) {
+        undeliveredItems.incrementAndGet();
         Run run = runs.get(handle.runId());
         if (run == null || closed) {
             LOGGER.warn("Did not send an item to Langfuse, because the {} is closed", run == null ? "run" : "reporter");
-            failedItems.incrementAndGet();
             return;
         }
         run.items.incrementAndGet();
         ItemPayload payload;
         try {
             payload = toPayload(run, result);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
+            // Also an error, such as a StackOverflowError in toString of an output. It must not stop the evaluation.
+            rethrowIfFatal(e);
             // The message can hold the content that should not be sent or logged.
             LOGGER.warn(
                     "Could not prepare an item for Langfuse: {}", e.getClass().getName());
             LOGGER.debug("Could not prepare an item for Langfuse", e);
-            run.failed(1);
             return;
         }
         enqueue(new Entry(run, payload, null));
     }
 
-    private ItemPayload toPayload(Run run, ItemResult original) {
-        Instant end = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        ItemResult result = original;
-        if (redact != null) {
-            result = redact.apply(original);
-            if (result == null) {
-                throw new IllegalStateException("The redact function returned null");
-            }
+    /** The JVM cannot be trusted after an OutOfMemoryError or InternalError, so the caller has to see it. */
+    private static void rethrowIfFatal(Throwable e) {
+        if (e instanceof VirtualMachineError fatal && !(e instanceof StackOverflowError)) {
+            throw fatal;
         }
-        // From the original inputs, so that a redacted input does not give all items the same id.
+    }
+
+    private ItemPayload toPayload(Run run, ItemResult result) {
+        Instant end = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         String id = result.example().datasetItemId();
         if (isBlank(id)) {
-            id = LangfusePayloads.itemId(original.example());
+            id = LangfusePayloads.itemId(result.example(), content);
         }
-        // Langfuse expects one trace per item id in an experiment, but a dataset can hold an example twice.
-        int occurrence = run.itemIds.merge(id, 1, Integer::sum);
-        String itemId = occurrence == 1 ? id : id + "-" + occurrence;
-        return LangfusePayloads.item(run.info, itemId, result, includeContent, end);
+        return LangfusePayloads.item(run.info, run.uniqueItemId(id), result, content, end);
     }
 
     @Override
@@ -250,12 +262,13 @@ public class LangfuseReporter implements Reporter {
     }
 
     /**
-     * Returns how many items did not reach Langfuse completely, so that a build can check it.
+     * Returns how many of the reported items Langfuse has not confirmed, together with all their scores. It
+     * includes the items that are still on their way, so it can go down after a run, until it is 0.
      *
-     * @return the number of items that Langfuse did not accept, or of which it did not accept all scores
+     * @return the number of items that Langfuse has not confirmed yet, or did not accept
      */
-    public int getFailedItemCount() {
-        return failedItems.get();
+    public int getUndeliveredItemCount() {
+        return undeliveredItems.get();
     }
 
     private void enqueue(Entry entry) {
@@ -273,7 +286,6 @@ public class LangfuseReporter implements Reporter {
             if (!queueStuck) {
                 LOGGER.warn("Too many items wait for Langfuse. New ones are not sent until there is space");
             }
-            entry.fail();
             done(1);
         } else if (closed && !worker.isAlive()) {
             dropQueue();
@@ -291,16 +303,14 @@ public class LangfuseReporter implements Reporter {
     private void dropQueue() {
         List<Entry> left = new ArrayList<>();
         queue.drainTo(left);
-        drop(left);
+        logDropped(left);
         done(left.size());
     }
 
-    private void drop(List<Entry> entries) {
-        int before = failedItems.get();
-        entries.forEach(Entry::fail);
-        int dropped = failedItems.get() - before;
-        if (dropped > 0) {
-            LOGGER.warn("{} items were not sent to Langfuse, because the reporter was closed", dropped);
+    private static void logDropped(List<Entry> entries) {
+        long items = entries.stream().filter(entry -> entry.payload != null).count();
+        if (items > 0) {
+            LOGGER.warn("Langfuse did not confirm {} items before the reporter was closed", items);
         }
     }
 
@@ -312,10 +322,10 @@ public class LangfuseReporter implements Reporter {
                 send(batch);
             } catch (InterruptedException e) {
                 // Only close() interrupts this thread.
-                drop(batch);
-            } catch (RuntimeException e) {
+                logDropped(batch);
+            } catch (Throwable e) {
+                // Without this thread, each flush would wait until its timeout.
                 LOGGER.warn("Could not send results to Langfuse", e);
-                batch.forEach(Entry::fail);
             } finally {
                 done(batch.size());
             }
@@ -324,7 +334,7 @@ public class LangfuseReporter implements Reporter {
 
     private void collect(List<Entry> batch) throws InterruptedException {
         batch.add(queue.take());
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BATCH_WAIT_MS);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(batchWaitMs);
         while (batch.size() < MAX_BATCH_ITEMS) {
             // The end of a run is worth sending at once, because the experiment waits for it.
             if (batch.get(batch.size() - 1).status != null && queue.isEmpty()) {
@@ -341,18 +351,24 @@ public class LangfuseReporter implements Reporter {
     private void send(List<Entry> batch) throws InterruptedException {
         List<Entry> items =
                 batch.stream().filter(entry -> entry.payload != null).toList();
-        for (List<Entry> part : split(items, entry -> entry.payload.span().length())) {
+        for (List<Entry> part : split(items, entry -> entry.payload.span())) {
             sendSpans(part);
         }
         List<Score> scores = new ArrayList<>();
         for (Entry entry : items) {
             // A score without its trace would not be visible anywhere.
-            if (!entry.failed) {
+            if (entry.sent) {
                 entry.payload.scores().forEach(json -> scores.add(new Score(entry, json)));
             }
         }
-        for (List<Score> part : split(scores, score -> score.json.length())) {
+        for (List<Score> part : split(scores, Score::json)) {
             sendScores(part);
+        }
+        for (Entry entry : items) {
+            if (entry.sent && !entry.incomplete) {
+                entry.run.delivered.incrementAndGet();
+                undeliveredItems.decrementAndGet();
+            }
         }
         for (Entry entry : batch) {
             if (entry.status != null) {
@@ -367,16 +383,19 @@ public class LangfuseReporter implements Reporter {
                 LangfusePayloads.traceRequest(
                         entries.stream().map(entry -> entry.payload.span()).toList()));
         if (response.accepted()) {
-            JsonNode partial = LangfusePayloads.parse(response.body()).path("partialSuccess");
-            int rejected = Math.min(partial.path("rejectedSpans").asInt(0), entries.size());
+            entries.forEach(entry -> {
+                entry.sent = true;
+                entry.run.visible = true;
+            });
+            JsonNode partial = LangfuseJson.parse(response.body()).path("partialSuccess");
+            int rejected = partial.path("rejectedSpans").asInt(0);
             if (rejected > 0) {
                 LOGGER.warn(
                         "Langfuse rejected {} of {} items: {}",
                         rejected,
                         entries.size(),
-                        partial.path("errorMessage").asText());
-                // The answer does not say which items these are.
-                entries.get(0).run.failed(rejected);
+                        client.clean(partial.path("errorMessage").asText()));
+                markIncomplete(entries, rejected);
             }
         } else if (isAboutContent(response) && entries.size() > 1) {
             int half = entries.size() / 2;
@@ -384,7 +403,6 @@ public class LangfuseReporter implements Reporter {
             sendSpans(entries.subList(half, entries.size()));
         } else {
             LOGGER.warn("Could not send {} items to Langfuse: {}", entries.size(), client.describe(response));
-            entries.forEach(Entry::fail);
         }
     }
 
@@ -402,14 +420,11 @@ public class LangfuseReporter implements Reporter {
                 SCORES_PATH,
                 LangfusePayloads.scoreRequest(scores.stream().map(Score::json).toList()));
         if (response.status() == 207) {
-            JsonNode body = LangfusePayloads.parse(response.body());
-            int rejected = body.path("rejected").asInt(0);
+            int rejected = LangfuseJson.parse(response.body()).path("rejected").asInt(0);
             if (rejected > 0) {
                 LOGGER.warn(
                         "Langfuse rejected {} of {} scores: {}", rejected, scores.size(), client.describe(response));
-                // The answer does not say which scores these are.
-                long items = scores.stream().map(Score::entry).distinct().count();
-                scores.get(0).entry.run.failed((int) Math.min(rejected, items));
+                markIncomplete(scores.stream().map(Score::entry).distinct().toList(), rejected);
             }
         } else if (response.status() == 400) {
             // A new version answers 207 if a score is not valid, so this one does not know lists.
@@ -426,25 +441,30 @@ public class LangfuseReporter implements Reporter {
 
     private void scoresFailed(List<Score> scores, Response response) {
         LOGGER.warn("Could not send {} scores to Langfuse: {}", scores.size(), client.describe(response));
-        scores.forEach(score -> score.entry.fail());
+        scores.forEach(score -> score.entry.incomplete = true);
+    }
+
+    /** Langfuse only says how many it rejected, not which ones, so this marks any of them. */
+    private static void markIncomplete(List<Entry> entries, int count) {
+        entries.stream().filter(entry -> !entry.incomplete).limit(count).forEach(entry -> entry.incomplete = true);
     }
 
     private void finish(Entry entry) throws InterruptedException {
         Run run = entry.run;
-        int failed = run.failed.get();
         int items = run.items.get();
-        if (entry.status != RunStatus.SUCCESS && failed < items) {
+        int delivered = run.delivered.get();
+        if (entry.status != RunStatus.SUCCESS && run.visible) {
             String score = LangfusePayloads.runStatusScore(run.info, entry.status, Instant.now());
             Response response = client.post(SCORES_PATH, score);
             if (!response.accepted()) {
                 LOGGER.warn("Could not send the run status to Langfuse: {}", client.describe(response));
             }
         }
-        if (failed > 0) {
+        if (delivered < items) {
             LOGGER.warn(
                     "Experiment '{}' is incomplete in Langfuse: {} of {} items were not sent completely",
                     run.info.name(),
-                    failed,
+                    items - delivered,
                     items);
         } else {
             LOGGER.info("Sent experiment '{}' with {} items to Langfuse", run.info.name(), items);
@@ -455,13 +475,13 @@ public class LangfuseReporter implements Reporter {
         return response.status() == 400 || response.status() == 413 || response.status() == 422;
     }
 
-    private static <T> List<List<T>> split(List<T> values, ToIntFunction<T> length) {
+    private static <T> List<List<T>> split(List<T> values, Function<T, String> json) {
         List<List<T>> parts = new ArrayList<>();
         List<T> part = new ArrayList<>();
         long size = 0;
         for (T value : values) {
-            int next = length.applyAsInt(value);
-            if (!part.isEmpty() && size + next > MAX_REQUEST_CHARS) {
+            int next = json.apply(value).getBytes(StandardCharsets.UTF_8).length;
+            if (!part.isEmpty() && size + next > MAX_REQUEST_BYTES) {
                 parts.add(part);
                 part = new ArrayList<>();
                 size = 0;
@@ -481,19 +501,26 @@ public class LangfuseReporter implements Reporter {
 
     private record Score(Entry entry, String json) {}
 
-    private final class Run {
+    private static final class Run {
         private final RunInfo info;
-        private final Map<String, Integer> itemIds = new ConcurrentHashMap<>();
+        private final Map<String, Integer> lastNumbers = new HashMap<>();
+        private final Set<String> itemIds = new HashSet<>();
         private final AtomicInteger items = new AtomicInteger();
-        private final AtomicInteger failed = new AtomicInteger();
+        private final AtomicInteger delivered = new AtomicInteger();
+        // Only used by the worker. Langfuse knows the experiment as soon as it has one item.
+        private boolean visible;
 
         private Run(RunInfo info) {
             this.info = info;
         }
 
-        private void failed(int count) {
-            failed.addAndGet(count);
-            failedItems.addAndGet(count);
+        /** Langfuse expects one trace per item id in an experiment, but a dataset can hold an example twice. */
+        private synchronized String uniqueItemId(String id) {
+            String unique = id;
+            while (!itemIds.add(unique)) {
+                unique = id + "-" + lastNumbers.merge(id, 2, (last, first) -> last + 1);
+            }
+            return unique;
         }
     }
 
@@ -502,19 +529,13 @@ public class LangfuseReporter implements Reporter {
         private final Run run;
         private final ItemPayload payload;
         private final RunStatus status;
-        private boolean failed;
+        private boolean sent;
+        private boolean incomplete;
 
         private Entry(Run run, ItemPayload payload, RunStatus status) {
             this.run = run;
             this.payload = payload;
             this.status = status;
-        }
-
-        private void fail() {
-            if (!failed && payload != null) {
-                failed = true;
-                run.failed(1);
-            }
         }
     }
 
@@ -530,9 +551,13 @@ public class LangfuseReporter implements Reporter {
         private String datasetId;
         private String environment = "experiment";
         private boolean includeContent = true;
-        private UnaryOperator<ItemResult> redact;
+        private UnaryOperator<String> redact;
         private Duration flushTimeout = Duration.ofSeconds(30);
-        private Duration requestTimeout = Duration.ofSeconds(10);
+        // Shorter than the wait of flush(), so that the log says what is wrong before a run returns.
+        private Duration requestTimeout = Duration.ofSeconds(8);
+        private Duration retryBudget = Duration.ofSeconds(18);
+        private Duration batchWait = Duration.ofMillis(200);
+        private LangfuseClient client;
         private Duration firstRetryWait = Duration.ofMillis(500);
         private int queueCapacity = 10_000;
 
@@ -611,14 +636,15 @@ public class LangfuseReporter implements Reporter {
         }
 
         /**
-         * Sets a function that changes each item before it is sent, for example to remove personal data. The
-         * experiment result keeps the original. If the function throws or returns null, the item is not sent.
-         * The function can run on several threads at once.
+         * Sets a function that removes private data. The reporter calls it for each text in the inputs, outputs,
+         * expected outputs and metadata, for each reason and error message, and for each text in the metadata of
+         * the experiment, but not for names of fields and numbers. The experiment result keeps the original. If the
+         * function throws or returns null, the item is not sent. The function can run on several threads at once.
          *
-         * @param redact the function, or null for none, which is the default
+         * @param redact returns the text to send, or null for no function, which is the default
          * @return this builder
          */
-        public Builder redact(UnaryOperator<ItemResult> redact) {
+        public Builder redact(UnaryOperator<String> redact) {
             this.redact = redact;
             return this;
         }
@@ -637,6 +663,21 @@ public class LangfuseReporter implements Reporter {
 
         Builder requestTimeout(Duration requestTimeout) {
             this.requestTimeout = requestTimeout;
+            return this;
+        }
+
+        Builder retryBudget(Duration retryBudget) {
+            this.retryBudget = retryBudget;
+            return this;
+        }
+
+        Builder batchWait(Duration batchWait) {
+            this.batchWait = batchWait;
+            return this;
+        }
+
+        Builder client(LangfuseClient client) {
+            this.client = client;
             return this;
         }
 

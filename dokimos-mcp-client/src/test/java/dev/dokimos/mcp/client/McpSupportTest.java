@@ -121,7 +121,8 @@ class McpSupportTest {
     void keepsBasicEnvironmentVariablesInAnyCase() {
         Map<String, String> environment = StdioTransport.environment(
                 Map.of("Path", "a", "SystemRoot", "b", "HOME", "c", "OPENAI_API_KEY", "secret", "SHELL", "() { :; }"),
-                Map.of("TOKEN", "d"));
+                Map.of("TOKEN", "d"),
+                false);
 
         assertThat(environment)
                 .containsOnly(
@@ -129,6 +130,15 @@ class McpSupportTest {
                         Map.entry("SystemRoot", "b"),
                         Map.entry("HOME", "c"),
                         Map.entry("TOKEN", "d"));
+    }
+
+    @Test
+    void replacesABasicEnvironmentVariableInAnyCaseOnlyOnWindows() {
+        Map<String, String> own = Map.of("Path", "a");
+        Map<String, String> additional = Map.of("PATH", "b");
+
+        assertThat(StdioTransport.environment(own, additional, true)).containsOnly(Map.entry("PATH", "b"));
+        assertThat(StdioTransport.environment(own, additional, false)).hasSize(2);
     }
 
     /** An outage says nothing about the tool, so it must not lower the score. */

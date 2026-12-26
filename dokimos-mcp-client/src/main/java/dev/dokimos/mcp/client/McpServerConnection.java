@@ -160,6 +160,7 @@ public final class McpServerConnection implements AutoCloseable {
      * @param arguments the arguments (may be null)
      * @return the tool call with its result
      * @throws IllegalStateException if the connection is closed or broken, or the server has ended
+     * @throws IllegalArgumentException if the name is blank or the arguments cannot be written as JSON
      * @see McpSupport#callTool(McpSyncClient, String, Map)
      */
     public ToolCall callTool(String name, Map<String, Object> arguments) {
@@ -180,8 +181,9 @@ public final class McpServerConnection implements AutoCloseable {
     }
 
     /**
-     * Stops the server and the processes that it started. A server that ignores the signal is killed after 5
-     * seconds, or at once if the calling thread is interrupted. If the server ended by itself before, processes that it started may keep running.
+     * Stops the server and the processes that it started. A server that does not end is killed after 5 seconds, or
+     * at once if the calling thread is interrupted. If the server ended by itself before, processes that it started
+     * may keep running.
      */
     @Override
     public void close() {

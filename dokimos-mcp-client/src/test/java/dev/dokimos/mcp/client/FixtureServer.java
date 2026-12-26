@@ -44,8 +44,8 @@ final class FixtureServer {
         String mode = args[1];
         List<String> pids =
                 new ArrayList<>(List.of(String.valueOf(ProcessHandle.current().pid())));
-        if (mode.equals("with-child")) {
-            pids.add(String.valueOf(startChild().pid()));
+        if (mode.startsWith("with-child")) {
+            pids.add(String.valueOf(startChild(mode.equals("with-child-output")).pid()));
         }
         Files.writeString(Path.of(args[0]), String.join("\n", pids));
         switch (mode) {
@@ -59,7 +59,8 @@ final class FixtureServer {
             case "banner" -> System.out.println("Server listening on stdio");
             case "silent" -> new CountDownLatch(1).await();
             // A hook that never ends makes the process survive everything except a kill
-            case "stubborn" -> Runtime.getRuntime().addShutdownHook(new Thread(FixtureServer::waitForever));
+            case "stubborn", "ends-with-input" ->
+                Runtime.getRuntime().addShutdownHook(new Thread(FixtureServer::waitForever));
             default -> {}
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -73,14 +74,19 @@ final class FixtureServer {
         if (mode.equals("stubborn")) {
             waitForever();
         }
+        if (mode.equals("ends-with-input")) {
+            Files.writeString(Path.of(args[0] + ".end"), "end of input");
+            Runtime.getRuntime().halt(0);
+        }
     }
 
-    private static Process startChild() throws Exception {
+    private static Process startChild(boolean sharesOutput) throws Exception {
         return new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-cp",
                         System.getProperty("java.class.path"),
                         Sleeper.class.getName())
+                .redirectOutput(sharesOutput ? ProcessBuilder.Redirect.INHERIT : ProcessBuilder.Redirect.PIPE)
                 .start();
     }
 
@@ -205,6 +211,11 @@ final class FixtureServer {
             case "large" -> content(request, text("x".repeat(18_000_000)));
             case "too_large" -> content(request, text("x".repeat(21_000_000)));
             case "stop_reading" -> waitForever();
+            case "close_input" -> {
+                System.in.close();
+                content(request, text("ok"));
+                waitForever();
+            }
             case "hang" -> {}
             case "crash_while_answering" -> {
                 System.out.print("{\"jsonrpc\": \"2.0\", ");

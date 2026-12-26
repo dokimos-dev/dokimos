@@ -102,7 +102,8 @@ final class StdioTransport implements McpClientTransport {
         command.add(parameters.getCommand());
         command.addAll(parameters.getArgs());
         ProcessBuilder builder = new ProcessBuilder(command);
-        Map<String, String> environment = environment(System.getenv(), parameters.getEnv());
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Map<String, String> environment = environment(System.getenv(), parameters.getEnv(), windows);
         builder.environment().clear();
         builder.environment().putAll(environment);
         return new StdioTransport(builder.start(), jsonMapper);
@@ -110,15 +111,19 @@ final class StdioTransport implements McpClientTransport {
 
     /**
      * Returns the variables for the server: the basic ones of this process and the additional ones. Windows writes
-     * the names in mixed case, such as {@code Path}. Exported shell functions are left out.
+     * the names in mixed case, such as {@code Path}, and {@code PATH} is the same variable there. Exported shell
+     * functions are left out.
      */
-    static Map<String, String> environment(Map<String, String> own, Map<String, String> additional) {
+    static Map<String, String> environment(Map<String, String> own, Map<String, String> additional, boolean windows) {
         Map<String, String> result = new HashMap<>();
         own.forEach((name, value) -> {
             if (BASIC_VARIABLES.contains(name.toUpperCase(Locale.ROOT)) && !value.startsWith("()")) {
                 result.put(name, value);
             }
         });
+        if (windows) {
+            additional.keySet().forEach(name -> result.keySet().removeIf(name::equalsIgnoreCase));
+        }
         result.putAll(additional);
         return result;
     }
@@ -160,9 +165,16 @@ final class StdioTransport implements McpClientTransport {
         if (stopping || end != null) {
             throw new IllegalStateException("The connection to the MCP server has ended");
         }
+        byte[] line;
+        try {
+            line = (jsonMapper.writeValueAsString(message) + "\n").getBytes(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // Not a problem of the server, so the connection stays
+            throw new IllegalArgumentException("Could not write the call as JSON: " + e.getMessage(), e);
+        }
         try {
             OutputStream output = process.getOutputStream();
-            output.write((jsonMapper.writeValueAsString(message) + "\n").getBytes(StandardCharsets.UTF_8));
+            output.write(line);
             output.flush();
         } catch (IOException e) {
             LOGGER.debug("Could not write to the MCP server", e);
@@ -270,12 +282,22 @@ final class StdioTransport implements McpClientTransport {
         }
         stopping = true;
         List<ProcessHandle> children = process.descendants().toList();
-        // Not process.destroy(), which waits for a write that the server does not read
+        // A server in Docker or behind a script often does not get the signal, but it sees the end of its input. On
+        // another thread, and not with process.destroy(), because closing waits for a write that nobody reads.
+        daemon("stdin", this::closeInput).start();
         process.toHandle().destroy();
         awaitExit(process.toHandle(), System.nanoTime() + SERVER_EXIT_NANOS);
         long deadline = System.nanoTime() + CHILD_EXIT_NANOS;
         children.forEach(child -> awaitExit(child, deadline));
         writer.shutdownNow();
+    }
+
+    private void closeInput() {
+        try {
+            process.getOutputStream().close();
+        } catch (IOException e) {
+            LOGGER.debug("Could not close the standard input of the MCP server", e);
+        }
     }
 
     private static void awaitExit(ProcessHandle handle, long deadline) {

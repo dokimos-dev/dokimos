@@ -172,6 +172,8 @@ The server gets only basic variables of your test environment, such as `PATH` an
 
 ### If the server does not start
 
+On Windows, Java cannot start `npx` directly. Use `stdio("cmd.exe", "/c", "npx", "-y", "my-weather-server")`.
+
 The exception contains the last lines that the server printed to standard error. A common cause is a server that prints a banner or logs to standard output, which only protocol messages may use. `McpServerConnection` then throws and shows the line. The same happens when a tool prints during a call.
 
 ### Servers that use HTTP
@@ -199,7 +201,7 @@ A failed call has `error: true` in its metadata, so `ToolErrorEvaluator` counts 
 | `timeout` | The server did not answer in time. |
 | `crash` | The server process ended during the call. Only `McpServerConnection` can report this. |
 
-If the connection to the server fails or breaks, the call throws an exception instead, and so does every later call. This keeps an outage from looking like a bad tool.
+If the connection to the server fails or breaks, the call throws an exception instead. This keeps an outage from looking like a bad tool. With `McpServerConnection`, every later call then throws too. A result that does not follow the protocol, such as an unknown content type, also throws, but the connection keeps working.
 
 Some servers report a failure as a normal result. `ToolErrorEvaluator` therefore also counts a result that is a JSON object with an `error` field that is not empty, even if the server did not set `isError`. If `error` is a regular value in your results, such as an error rate, turn this off with `detectJsonErrorField(false)`. To find failures in other texts, set an `errorDetector`.
 

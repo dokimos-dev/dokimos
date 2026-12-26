@@ -273,6 +273,42 @@ class McpServerConnectionTest {
         }
     }
 
+    /** The output does not end with the server in this case. */
+    @Test
+    @Timeout(15)
+    void noticesACrashWhileAChildKeepsTheOutputOpen() throws Exception {
+        try (McpServerConnection server = start("with-child-output")) {
+            ToolCall call = server.callTool("crash", Map.of());
+
+            assertThat(call.metadata()).containsEntry("errorType", "crash");
+        } finally {
+            processes().forEach(ProcessHandle::destroyForcibly);
+        }
+    }
+
+    @Test
+    @Timeout(15)
+    void throwsWhenTheServerClosesItsInput() {
+        try (McpServerConnection server = start("normal")) {
+            assertThat(server.callTool("close_input", Map.of()).result()).isEqualTo("ok");
+
+            assertThatThrownBy(() -> server.callTool("get_weather", Map.of("city", "Bern")))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("stopped reading its standard input");
+        }
+    }
+
+    @Test
+    void doesNotBlameTheServerForArgumentsThatAreNotJson() {
+        try (McpServerConnection server = start("normal")) {
+            assertThatThrownBy(() -> server.callTool("get_weather", Map.of("city", new Object())))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("as JSON");
+            assertThat(server.callTool("get_weather", Map.of("city", "Bern")).result())
+                    .isEqualTo("Sunny in Bern");
+        }
+    }
+
     @Test
     void keepsAnAnswerThatWasSentBeforeTheServerEnded() {
         try (McpServerConnection server = start("normal")) {
@@ -349,6 +385,18 @@ class McpServerConnectionTest {
 
         assertGone(processes);
         assertThat(blockingThreads()).isLessThanOrEqualTo(threads);
+    }
+
+    /** Such as a server in Docker, which does not get the signal. */
+    @Test
+    void closesTheInputOfAServerThatIgnoresTheSignal() throws Exception {
+        McpServerConnection server = start("ends-with-input");
+        List<ProcessHandle> processes = processes();
+
+        server.close();
+
+        assertGone(processes);
+        assertThat(directory.resolve("pids.end")).exists();
     }
 
     @Test

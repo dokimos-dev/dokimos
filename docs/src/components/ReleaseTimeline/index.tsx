@@ -7,6 +7,44 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.3.0",
+    date: "December 2026",
+    lead: "The server reads traces from more frameworks. Two agent evaluators are stricter, so scores can change.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "OpenTelemetry GenAI messages",
+            body: "The server reads the input and output messages that Koog, Pydantic AI, OpenLLMetry and others send.",
+          },
+        ],
+      },
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Tools without a description",
+            body: "They score 0 in ToolDescriptionReliabilityEvaluator, and the reason names them.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Google ADK",
+            body: "A call to a tool that does not exist no longer counts as valid.",
+          },
+          {
+            title: "Traces in several requests",
+            body: "The server no longer rejects later spans of a trace after an eval rule matched.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.2.0",
     date: "December 2026",
     lead: "Two new experimental modules. The code of the existing modules is the same as in 1.1.2.",

@@ -210,7 +210,8 @@ def main(version, tool):
         before = (project.folder / build).read_text()
         project.add_dependencies(build, blocks(build, MCP_PAGE)[0])
         mcp = blocks("src/test/java/McpServerTest.java", MCP_PAGE)[0]
-        project.write("src/test/java/McpSample.java", mcp.replace("McpServerTest", "McpSample"))
+        # Without @Test, because the server does not exist and Gradle would run every test it finds.
+        project.write("src/test/java/McpSample.java", mcp.replace("McpServerTest", "McpSample").replace("    @Test\n", ""))
         project.test("the MCP test compiles", api_key="fake")
         project.write(build, before)
         (project.folder / "src/test/java/McpSample.java").unlink()

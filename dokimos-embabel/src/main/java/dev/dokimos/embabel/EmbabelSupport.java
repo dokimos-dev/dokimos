@@ -81,10 +81,10 @@ public final class EmbabelSupport {
      *
      * <p>Embabel's event stream does not carry the tools' JSON schemas, so each synthesized
      * definition has an empty input schema and an empty description. This is sufficient for
-     * evaluators that key off tool names (for example {@code ToolCallValidityEvaluator}) but
-     * <strong>weakens {@code ToolDescriptionReliabilityEvaluator}</strong>, which has no description
-     * to assess. If you have the original tool contracts, build {@link ToolDefinition}s from those
-     * instead. (Decision O2.)
+     * evaluators that key off tool names (for example {@code ToolCallValidityEvaluator}).
+     * <strong>Do not use {@code ToolDescriptionReliabilityEvaluator} with them</strong>, because a tool
+     * without a description scores 0. If you have the original tool contracts, build
+     * {@link ToolDefinition}s from those instead.
      *
      * @param collector the collector that observed the run, never null
      * @return one tool definition per observed tool name, with an empty schema

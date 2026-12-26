@@ -103,4 +103,61 @@ class OtlpTraceParserTest {
         assertThat(result.spans()).isEmpty();
         assertThat(result.rejected()).isZero();
     }
+
+    private ParsedSpan parseSpan(String attributes) throws Exception {
+        Result result = parser.parse(decode("""
+                {"resourceSpans": [{"scopeSpans": [{"spans": [
+                  {"traceId": "t", "spanId": "s", "name": "chat", "attributes": [%s]}
+                ]}]}]}""".formatted(attributes)));
+        assertThat(result.rejected()).isZero();
+        return result.spans().get(0);
+    }
+
+    @Test
+    void readsGenAiMessagesThatAreAJsonString() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "gen_ai.input.messages", "value": {"stringValue":
+                  "[{\\"role\\":\\"user\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Capital of France?\\"}]}]"}},
+                {"key": "gen_ai.output.messages", "value": {"stringValue":
+                  "[{\\"role\\":\\"assistant\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Paris\\"}]}]"}}""");
+
+        assertThat(span.inputText()).isEqualTo("Capital of France?");
+        assertThat(span.outputText()).isEqualTo("Paris");
+    }
+
+    @Test
+    void readsGenAiMessagesThatAreAList() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "gen_ai.output.messages", "value": {"arrayValue": {"values": [{"kvlistValue": {"values": [
+                  {"key": "role", "value": {"stringValue": "assistant"}},
+                  {"key": "parts", "value": {"arrayValue": {"values": [{"kvlistValue": {"values": [
+                    {"key": "type", "value": {"stringValue": "text"}},
+                    {"key": "content", "value": {"stringValue": "Paris"}}]}}]}}}]}}]}}}""");
+
+        assertThat(span.outputText()).isEqualTo("Paris");
+        assertThat(span.attributes())
+                .containsEntry(
+                        "gen_ai.output.messages",
+                        "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"Paris\"}]}]");
+    }
+
+    @Test
+    void otherKeysWinOverGenAiMessages() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "output", "value": {"stringValue": "from output"}},
+                {"key": "gen_ai.output.messages", "value": {"stringValue":
+                  "[{\\"role\\":\\"assistant\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Paris\\"}]}]"}}""");
+
+        assertThat(span.outputText()).isEqualTo("from output");
+    }
+
+    @Test
+    void otherListsAreStillIgnored() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "output", "value": {"arrayValue": {"values": [{"stringValue": "a"}]}}},
+                {"key": "gen_ai.output.messages", "value": {}}""");
+
+        assertThat(span.outputText()).isNull();
+        assertThat(span.attributes()).isEmpty();
+    }
 }

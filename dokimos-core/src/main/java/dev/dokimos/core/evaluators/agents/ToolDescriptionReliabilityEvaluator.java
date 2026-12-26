@@ -40,6 +40,9 @@ import java.util.regex.Pattern;
  * <p>
  * Without a judge LLM, only the 4 rule-based checks run.
  * Score is based on checks that actually ran.
+ * <p>
+ * A tool without a description of its own gets the score 0 whatever its parameters look like, and the reason names it.
+ * The judge is not asked about it.
  */
 public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
 
@@ -98,11 +101,18 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
         }
 
         List<Map<String, Object>> perToolResults = new ArrayList<>();
+        List<String> withoutDescription = new ArrayList<>();
         double totalScore = 0;
 
         for (ToolDefinition tool : tools) {
-            Map<String, Object> result = evaluateToolDescription(tool);
+            boolean described =
+                    tool.description() != null && !tool.description().isBlank();
+            Map<String, Object> result = evaluateToolDescription(tool, described);
             perToolResults.add(result);
+            if (!described) {
+                withoutDescription.add(tool.name());
+                continue;
+            }
 
             @SuppressWarnings("unchecked")
             Map<String, Object> checks = (Map<String, Object>) result.get("checks");
@@ -115,6 +125,9 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
         double score = totalScore / tools.size();
         String reason =
                 String.format("Average description quality: %.1f%% across %d tools.", score * 100, tools.size());
+        if (!withoutDescription.isEmpty()) {
+            reason += " Tools without a description score 0: %s.".formatted(String.join(", ", withoutDescription));
+        }
 
         return EvalResult.builder()
                 .name(name)
@@ -125,7 +138,7 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
                 .build();
     }
 
-    private Map<String, Object> evaluateToolDescription(ToolDefinition tool) {
+    private Map<String, Object> evaluateToolDescription(ToolDefinition tool, boolean described) {
         Map<String, Object> checks = new LinkedHashMap<>();
 
         // Rule-based checks (always run)
@@ -143,7 +156,7 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
         checks.put("max_optional_input_arguments", countOptionalParams(tool) <= maxOptionalArgs);
 
         // LLM-based checks
-        if (judge != null) {
+        if (judge != null && described) {
             Map<String, Integer> llmResults = batchLlmChecks(tool);
             for (String key : LLM_CHECK_KEYS) {
                 checks.put(key, llmResults.getOrDefault(key, 0) == 1);
@@ -154,7 +167,7 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
             }
         }
 
-        return Map.of("toolName", tool.name(), "checks", checks);
+        return Map.of("toolName", tool.name(), "hasDescription", described, "checks", checks);
     }
 
     private boolean allParamsHaveKey(ToolDefinition tool, String key) {

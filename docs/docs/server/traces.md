@@ -63,6 +63,13 @@ The server reads each span's input and output text from your attributes, so an o
 - **Input**: `dokimos.input`, `input.value`, `gen_ai.prompt`, `llm.input`, `input`, `prompt`
 - **Output**: `dokimos.output`, `output.value`, `gen_ai.completion`, `llm.output`, `output`, `completion`
 
+If none of them is set, the server reads `gen_ai.input.messages` and `gen_ai.output.messages`, the messages of the [OpenTelemetry GenAI conventions](https://github.com/open-telemetry/semantic-conventions-genai). Koog and other frameworks send them. This needs server version 1.3.0 or later.
+
+- The **input** is the whole conversation, with the role of each message and the results of tool calls. A single message is used as it is.
+- The **output** is only the text that the model answered. If the model only called tools, the span has no output text and is not scored.
+
+Most frameworks leave the messages out by default, because they can contain personal data. In that case, or if the exporter cuts the JSON off, the text stays empty. In Koog, call `setVerbose(true)` to send them.
+
 Set a `dokimos.project` (or `dokimos.project.name`) **resource** attribute to link the trace to a project, so that project's eval rules apply. To see ingested traces, open **Traces** in the web UI. Click one to view its spans, attributes, and online eval results.
 
 ### Retention

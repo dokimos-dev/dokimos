@@ -20,12 +20,15 @@ import dev.dokimos.server.service.TraceIngestService;
 import dev.dokimos.server.service.TraceQueryService;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
 import io.opentelemetry.proto.common.v1.AnyValue;
+import io.opentelemetry.proto.common.v1.ArrayValue;
 import io.opentelemetry.proto.common.v1.KeyValue;
+import io.opentelemetry.proto.common.v1.KeyValueList;
 import io.opentelemetry.proto.resource.v1.Resource;
 import io.opentelemetry.proto.trace.v1.ResourceSpans;
 import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import io.opentelemetry.proto.trace.v1.Span;
 import java.util.HexFormat;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -139,6 +142,44 @@ class TraceControllerProtobufTest extends AbstractControllerTest {
         assertThat(span.inputText()).isEqualTo("What is the capital of France?");
         assertThat(span.outputText()).isEqualTo("The capital of France is Paris.");
         assertThat(span.projectName()).isEqualTo("my-llm-app");
+    }
+
+    @Test
+    void readsGenAiMessagesThatAreAListInProtobuf() {
+        AnyValue text = map(stringAttr("type", "text"), stringAttr("content", "Paris"));
+        AnyValue message = map(
+                stringAttr("role", "assistant"),
+                KeyValue.newBuilder().setKey("parts").setValue(list(text)).build());
+        Span span = Span.newBuilder()
+                .setTraceId(hexToBytes("0af7651916cd43dd8448eb211c80319c"))
+                .setSpanId(hexToBytes("b7ad6b7169203331"))
+                .setName("chat")
+                .addAttributes(
+                        KeyValue.newBuilder().setKey("gen_ai.output.messages").setValue(list(message)))
+                .build();
+        ExportTraceServiceRequest request = ExportTraceServiceRequest.newBuilder()
+                .addResourceSpans(ResourceSpans.newBuilder()
+                        .addScopeSpans(ScopeSpans.newBuilder().addSpans(span)))
+                .build();
+
+        Result result = parser.parse(OtlpProtobufConverter.toDto(request));
+
+        assertThat(result.spans())
+                .singleElement()
+                .extracting(ParsedSpan::outputText)
+                .isEqualTo("Paris");
+    }
+
+    private static AnyValue list(AnyValue value) {
+        return AnyValue.newBuilder()
+                .setArrayValue(ArrayValue.newBuilder().addValues(value))
+                .build();
+    }
+
+    private static AnyValue map(KeyValue... entries) {
+        return AnyValue.newBuilder()
+                .setKvlistValue(KeyValueList.newBuilder().addAllValues(List.of(entries)))
+                .build();
     }
 
     @Test

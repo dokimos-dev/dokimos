@@ -89,12 +89,31 @@ public final class OtlpProtobufConverter {
 
     private static OtlpAnyValue toAnyValue(AnyValue value) {
         return switch (value.getValueCase()) {
-            case STRING_VALUE -> new OtlpAnyValue(value.getStringValue(), null, null, null);
-            case BOOL_VALUE -> new OtlpAnyValue(null, value.getBoolValue(), null, null);
-            case INT_VALUE -> new OtlpAnyValue(null, null, Long.toString(value.getIntValue()), null);
-            case DOUBLE_VALUE -> new OtlpAnyValue(null, null, null, value.getDoubleValue());
-            // Array, kvlist, and bytes map to null, matching the JSON DTO's scalar-only unwrap.
-            default -> new OtlpAnyValue(null, null, null, null);
+            case STRING_VALUE -> new OtlpAnyValue(value.getStringValue(), null, null, null, null, null);
+            case BOOL_VALUE -> new OtlpAnyValue(null, value.getBoolValue(), null, null, null, null);
+            case INT_VALUE -> new OtlpAnyValue(null, null, Long.toString(value.getIntValue()), null, null, null);
+            case DOUBLE_VALUE -> new OtlpAnyValue(null, null, null, value.getDoubleValue(), null, null);
+            case ARRAY_VALUE ->
+                new OtlpAnyValue(
+                        null,
+                        null,
+                        null,
+                        null,
+                        new OtlpAnyValue.ArrayValue(value.getArrayValue().getValuesList().stream()
+                                .map(OtlpProtobufConverter::toAnyValue)
+                                .toList()),
+                        null);
+            case KVLIST_VALUE ->
+                new OtlpAnyValue(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new OtlpAnyValue.KeyValueList(
+                                toKeyValues(value.getKvlistValue().getValuesList())));
+            // Bytes map to an empty value, because the JSON DTO does not read them either.
+            default -> new OtlpAnyValue(null, null, null, null, null, null);
         };
     }
 

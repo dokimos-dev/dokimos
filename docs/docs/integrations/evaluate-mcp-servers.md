@@ -143,7 +143,9 @@ Without a judge, `ToolDescriptionReliabilityEvaluator` applies four fixed rules 
 
 With a threshold of `0.75`, one rule per tool can fail. Raise it to `1.0` if your server can meet all of them. Some valid servers cannot. An argument that is defined with `anyOf` or `$ref` has no `type` of its own, so that rule fails. Many libraries generate `anyOf` for optional arguments.
 
-The fixed rules do not notice a tool without a description of its own. Add a judge to also check how clear the descriptions are:
+A tool without a description of its own scores 0, and the reason names it. If your server has many tools, a single one lowers the average only a little, so the test can still pass. Use `1.0` if your server can meet all rules. Dokimos 1.2.0 does not notice a missing description.
+
+Add a judge to also check how clear the descriptions are:
 
 ```java
 ToolDescriptionReliabilityEvaluator.builder()

@@ -131,6 +131,9 @@ class TraceIngestPostgresTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
     private TraceIngestService ingestService;
 
     @Autowired
@@ -185,6 +188,26 @@ class TraceIngestPostgresTest {
         List<TraceEvalJob> jobs = jobRepository.findByTracePk(trace.getId());
         assertThat(jobs).hasSize(1);
         assertThat(jobs.get(0).getEvaluatorName()).isEqualTo("judge");
+    }
+
+    @Test
+    void storesGenAiMessagesWithACharacterThatPostgresRejects() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres message verification");
+
+        ingestService.ingest(decode("""
+                {"resourceSpans": [{"scopeSpans": [{"spans": [
+                  {"traceId": "trace-nul", "spanId": "span-1", "name": "chat", "attributes": [
+                    {"key": "gen_ai.output.messages", "value": {"stringValue":
+                      "[{\\"role\\":\\"assistant\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Pa\\\\u0000ris\\"}]}]"}}
+                  ]}]}]}]}"""));
+        entityManager.flush();
+        entityManager.clear();
+
+        Trace trace = traceRepository.findByTraceId("trace-nul").orElseThrow();
+        assertThat(spanRepository.findByTrace_IdOrderByStartTimeUnixNanoAsc(trace.getId()))
+                .singleElement()
+                .extracting(span -> span.getOutputText())
+                .isEqualTo("Paris");
     }
 
     @Test

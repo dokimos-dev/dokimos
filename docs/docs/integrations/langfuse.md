@@ -218,7 +218,7 @@ If the log says `HTTP 401`, check that the keys belong to a project at the addre
 
 ## Outputs that are not text
 
-The reporter writes your objects as JSON with Jackson, and follows its annotations, such as `@JsonIgnore`. It sends a marker for values that do not fit:
+The reporter writes your objects as JSON with Jackson, and follows its annotations, such as `@JsonIgnore`. In a Kotlin class, write `@get:JsonProperty(...)`, because the reporter does not see annotations that are only on a constructor parameter. It sends a marker for values that do not fit:
 
 | Value | Marker |
 |---|---|

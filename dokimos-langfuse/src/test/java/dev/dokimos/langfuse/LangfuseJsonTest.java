@@ -250,6 +250,12 @@ class LangfuseJsonTest {
     }
 
     @Test
+    void shouldMarkNestedObjectsWithoutReadableProperties() {
+        assertThat(json(new Pair(new Object(), "text")))
+                .isEqualTo("{\"left\":\"<java.lang.Object>\",\"right\":\"text\"}");
+    }
+
+    @Test
     void shouldIgnoreTheOrderOfSetsButNotOfLists() {
         // These have the same hash code, so the order of the set depends on which one came first.
         Set<String> first = new HashSet<>(List.of("Aa", "BB"));

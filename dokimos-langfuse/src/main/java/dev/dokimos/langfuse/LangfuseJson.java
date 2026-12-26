@@ -12,13 +12,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationConfig;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.cfg.CacheProvider;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ser.ContextualSerializer;
+import com.fasterxml.jackson.databind.ser.DefaultSerializerProvider;
+import com.fasterxml.jackson.databind.ser.SerializerFactory;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import java.io.IOException;
 import java.io.InputStream;
@@ -84,6 +88,10 @@ final class LangfuseJson {
                     .addSerializer(Iterator.class, new Replacing<>(LangfuseJson::marker, null))
                     .addSerializer(BaseStream.class, new Replacing<>(LangfuseJson::marker, null)))
             .build();
+
+    static {
+        MAPPER.setSerializerProvider(new MarkingProvider());
+    }
 
     private final Set<Object> parents = Collections.newSetFromMap(new IdentityHashMap<>());
     private int nodes;
@@ -266,6 +274,34 @@ final class LangfuseJson {
 
     private static JsonNode text(String text) {
         return MAPPER.getNodeFactory().textNode(text);
+    }
+
+    /** Jackson would write an object without readable properties as {}, which looks as if it was empty. */
+    private static final class MarkingProvider extends DefaultSerializerProvider {
+        private MarkingProvider() {}
+
+        private MarkingProvider(MarkingProvider source, CacheProvider caches) {
+            super(source, caches);
+        }
+
+        private MarkingProvider(SerializerProvider source, SerializationConfig config, SerializerFactory factory) {
+            super(source, config, factory);
+        }
+
+        @Override
+        public DefaultSerializerProvider withCaches(CacheProvider caches) {
+            return new MarkingProvider(this, caches);
+        }
+
+        @Override
+        public DefaultSerializerProvider createInstance(SerializationConfig config, SerializerFactory factory) {
+            return new MarkingProvider(this, config, factory);
+        }
+
+        @Override
+        public JsonSerializer<Object> getUnknownTypeSerializer(Class<?> type) {
+            return new Replacing<>(LangfuseJson::marker, null);
+        }
     }
 
     /** Writes another value instead, with the annotations of the property, which can hide fields of the value. */

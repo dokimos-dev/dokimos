@@ -1,6 +1,8 @@
 package dev.dokimos.adk.kt
 
 import com.google.adk.kt.agents.BaseAgent
+import com.google.adk.kt.agents.CallbackContext
+import com.google.adk.kt.agents.InvocationContext
 import com.google.adk.kt.agents.LlmAgent
 import com.google.adk.kt.annotations.AdkJavaInteropApi
 import com.google.adk.kt.annotations.ExperimentalAuthApi
@@ -21,6 +23,7 @@ import com.google.adk.kt.plugins.ReflectAndRetryToolPlugin
 import com.google.adk.kt.runners.InMemoryRunner
 import com.google.adk.kt.sessions.InMemorySessionService
 import com.google.adk.kt.sessions.SessionKey
+import com.google.adk.kt.tools.AgentTool
 import com.google.adk.kt.tools.BaseTool
 import com.google.adk.kt.tools.FunctionTool
 import com.google.adk.kt.tools.RequestInputTool
@@ -39,6 +42,7 @@ import com.google.adk.kt.workflow.workflow
 import dev.dokimos.core.EvalTestCase
 import dev.dokimos.core.agents.AgentTrace
 import dev.dokimos.core.agents.ToolCall
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator
 import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator
 import io.mockk.every
 import io.mockk.mockk
@@ -317,6 +321,65 @@ class AdkToolFailureTest {
 
         assertThat(call.result()).isNull()
         assertThat(call.metadata()).doesNotContainKey("error")
+    }
+
+    @Test
+    fun `a call to a tool that does not exist is not valid`() {
+        val model = model(call("c1", "search"), call("c2", "missing"))
+
+        val run = run(agent(model, tool("search") { mapOf("status" to "ok") }))
+
+        assertThat(run.collector.observedToolNames()).contains("missing")
+        assertThat(run.collector.toolDefinitions().map { it.name() }).containsExactly("search")
+        val testCase = run.collected.toTestCase("Go", run.collector.toolDefinitions())
+        assertThat(ToolCallValidityEvaluator.builder().build().evaluate(testCase).score()).isEqualTo(0.5)
+    }
+
+    @Test
+    fun `the collector defines a called tool that only the request shows`() = runBlocking<Unit> {
+        // Another plugin can add a tool, and can answer a call before the collector sees the tool
+        val request = LlmRequest(model()).appendTools(listOf(tool("search") { "" }, tool("other") { "" }))
+        val collector = AdkTraceCollector()
+
+        val context = mockk<CallbackContext> {
+            every { agentName } returns "agent"
+            every { invocationId } returns "run"
+        }
+        collector.beforeModel(context, request)
+        val content = Content(role = Role.MODEL, parts = listOf(call("c1", "search")))
+        val event = Event(author = "agent", content = content)
+        collector.onEvent(mockk(), event)
+
+        val definition = collector.toolDefinitions().single()
+        assertThat(definition.name()).isEqualTo("search")
+        assertThat(definition.description()).isEqualTo("Test tool")
+
+        collector.reset()
+        collector.onEvent(mockk(), event)
+        assertThat(collector.toolDefinitions().single().description()).isEmpty()
+    }
+
+    @Test
+    fun `a call from an agent without a local model is valid`() {
+        // A remote agent reports its calls, but the collector cannot see its tools
+        val definition = run(remoteAgent("remote")).collector.toolDefinitions().single()
+        assertThat(definition.name()).isEqualTo("remoteTool")
+        assertThat(definition.description()).isEmpty()
+
+        val local = LlmAgent(
+            name = "same",
+            model = model(call("c1", "same", mapOf("request" to "Go"))),
+            tools = listOf(AgentTool(remoteAgent("same"))),
+        )
+        assertThat(run(local).collector.toolDefinitions().map { it.name() })
+            .containsExactlyInAnyOrder("same", "remoteTool")
+    }
+
+    private fun remoteAgent(name: String) = object : BaseAgent(name = name) {
+        override fun runAsyncImpl(context: InvocationContext): Flow<Event> {
+            val content = Content(role = Role.MODEL, parts = listOf(call("c1", "remoteTool")))
+            return flowOf(Event(invocationId = context.invocationId, author = name, content = content))
+        }
     }
 
     // ---------------------------------------------------------------------

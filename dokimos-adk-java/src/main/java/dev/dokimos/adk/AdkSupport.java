@@ -1543,22 +1543,9 @@ public final class AdkSupport {
             return List.of();
         }
         Map<String, BaseTool> byName = new LinkedHashMap<>();
-        Set<Node> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        collectToolsRecursive(node, byName, visited);
-        return List.copyOf(byName.values());
-    }
-
-    private static void collectToolsRecursive(Node node, Map<String, BaseTool> byName, Set<Node> visited) {
-        if (node == null || !visited.add(node)) {
-            return;
-        }
-        if (node instanceof NodeViewAgent nva) {
-            collectToolsRecursive(nva.node(), byName, visited);
-            return;
-        }
-        if (node instanceof LlmAgent llmAgent) {
+        for (LlmAgent agent : collectLlmAgents(node)) {
             try {
-                List<BaseTool> tools = llmAgent.tools().blockingGet();
+                List<BaseTool> tools = agent.tools().blockingGet();
                 if (tools != null) {
                     for (BaseTool tool : tools) {
                         if (tool != null && tool.name() != null && !tool.name().isBlank()) {
@@ -1570,16 +1557,36 @@ public final class AdkSupport {
                 // Best-effort extraction
             }
         }
+        return List.copyOf(byName.values());
+    }
+
+    static List<LlmAgent> collectLlmAgents(Node node) {
+        List<LlmAgent> agents = new ArrayList<>();
+        collectLlmAgentsRecursive(node, agents, Collections.newSetFromMap(new IdentityHashMap<>()));
+        return agents;
+    }
+
+    private static void collectLlmAgentsRecursive(Node node, List<LlmAgent> agents, Set<Node> visited) {
+        if (node == null || !visited.add(node)) {
+            return;
+        }
+        if (node instanceof NodeViewAgent nva) {
+            collectLlmAgentsRecursive(nva.node(), agents, visited);
+            return;
+        }
+        if (node instanceof LlmAgent llmAgent) {
+            agents.add(llmAgent);
+        }
         if (node instanceof BaseAgent agent && agent.subAgents() != null) {
             for (BaseAgent sub : agent.subAgents()) {
-                collectToolsRecursive(sub, byName, visited);
+                collectLlmAgentsRecursive(sub, agents, visited);
             }
         }
         if (node instanceof Workflow workflow && workflow.edges() != null) {
             for (Edge edge : workflow.edges()) {
                 if (edge != null) {
-                    collectToolsRecursive(edge.from(), byName, visited);
-                    collectToolsRecursive(edge.to(), byName, visited);
+                    collectLlmAgentsRecursive(edge.from(), agents, visited);
+                    collectLlmAgentsRecursive(edge.to(), agents, visited);
                 }
             }
         }

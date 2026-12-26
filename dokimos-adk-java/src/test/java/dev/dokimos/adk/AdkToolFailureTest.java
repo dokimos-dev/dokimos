@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.google.adk.agents.BaseAgent;
+import com.google.adk.agents.InvocationContext;
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.apps.App;
@@ -21,6 +22,7 @@ import com.google.adk.plugins.Plugin;
 import com.google.adk.plugins.ReflectAndRetryToolPlugin;
 import com.google.adk.runner.Runner;
 import com.google.adk.sessions.InMemorySessionService;
+import com.google.adk.tools.AgentTool;
 import com.google.adk.tools.Annotations.Schema;
 import com.google.adk.tools.BaseTool;
 import com.google.adk.tools.FunctionTool;
@@ -39,6 +41,7 @@ import com.google.genai.types.Part;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -321,6 +324,82 @@ class AdkToolFailureTest {
         assertThat(run.session.toolCalls()).isEmpty();
         assertThat(run.collected.toolCalls()).isEmpty();
         assertThat(run.collector.toolDefinitions()).isEmpty();
+    }
+
+    @Test
+    void aCallToAToolThatDoesNotExistIsNotValid() {
+        FunctionTool tool = FunctionTool.create(Tools.class, "statusOk");
+
+        Run run = run(agent(model(call("c1", "statusOk"), call("c2", "missing")), tool));
+
+        assertThat(run.collector.toolDefinitions()).extracting("name").containsExactly("statusOk");
+        EvalTestCase testCase = run.collected.toTestCase("Go", run.collector.toolDefinitions());
+        assertThat(ToolCallValidityEvaluator.builder()
+                        .build()
+                        .evaluate(testCase)
+                        .score())
+                .isEqualTo(0.5);
+    }
+
+    @Test
+    void theCollectorDefinesACalledToolThatOnlyTheRequestShows() {
+        // Another plugin can add a tool, and can answer a call before the collector sees the tool
+        FunctionTool called = FunctionTool.create(Tools.class, "statusOk");
+        FunctionTool notCalled = FunctionTool.create(Tools.class, "statusError");
+        AdkTraceCollector collector = new AdkTraceCollector();
+
+        collector.beforeModelCallback(
+                null, LlmRequest.builder().tools(Map.of("statusOk", called, "statusError", notCalled)));
+        collector.onEventCallback(null, event("main", call("c1", "statusOk")));
+
+        assertThat(collector.toolDefinitions())
+                .extracting("name", "description")
+                .containsExactly(tuple("statusOk", "Returns an ok status"));
+
+        collector.reset();
+        collector.onEventCallback(null, event("main", call("c1", "statusOk")));
+        assertThat(collector.toolDefinitions()).extracting("description").containsExactly("");
+    }
+
+    @Test
+    void aCallFromAnAgentWithoutALocalModelIsValid() {
+        // A remote agent reports its calls, but the collector cannot see its tools
+        BaseAgent remote = remoteAgent("remote");
+
+        assertThat(run(remote).collector.toolDefinitions())
+                .extracting("name", "description")
+                .containsExactly(tuple("remoteTool", ""));
+
+        LlmAgent local = LlmAgent.builder()
+                .name("same")
+                .model(model(call("c1", "same", Map.of("request", "Go"))))
+                .tools(AgentTool.create(remoteAgent("same"), false, true))
+                .build();
+        assertThat(run(local).collector.toolDefinitions())
+                .extracting("name")
+                .containsExactlyInAnyOrder("same", "remoteTool");
+    }
+
+    private static BaseAgent remoteAgent(String name) {
+        return new BaseAgent(name, "", List.of(), List.of(), List.of()) {
+            @Override
+            protected Flowable<Event> runAsyncImpl(InvocationContext context) {
+                return Flowable.just(Event.builder()
+                        .id(Event.generateEventId())
+                        .invocationId(context.invocationId())
+                        .author(name())
+                        .content(Content.builder()
+                                .role("model")
+                                .parts(call("c1", "remoteTool"))
+                                .build())
+                        .build());
+            }
+
+            @Override
+            protected Flowable<Event> runLiveImpl(InvocationContext context) {
+                return runAsyncImpl(context);
+            }
+        };
     }
 
     // -------------------------------------------------------------------------

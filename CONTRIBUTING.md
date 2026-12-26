@@ -38,6 +38,7 @@ This compiles the code, runs tests, and installs artifacts to your local Maven r
 - **dokimos-adk-kotlin**: [Google ADK for Kotlin](https://google.github.io/adk-docs/) integration
 - **dokimos-koog**: [Koog](https://docs.koog.ai/) integration
 - **dokimos-embabel**: [Embabel](https://github.com/embabel/embabel-agent) agent integration (Java 21+)
+- **dokimos-mcp-client**: Evaluation of [MCP](https://modelcontextprotocol.io) servers and their tools
 - **dokimos-kotlin**: Kotlin DSL for creating experiments
 - **dokimos-examples**: Example implementations for all frameworks
 - **dokimos-server-client**: Java client library for the experiment server
@@ -63,6 +64,7 @@ dokimos/
 ├── dokimos-adk-kotlin/     # Google ADK for Kotlin integration
 ├── dokimos-koog/           # Koog integration
 ├── dokimos-embabel/        # Embabel agent integration (Java 21+)
+├── dokimos-mcp-client/     # Evaluation of MCP servers and their tools
 ├── dokimos-kotlin/         # Kotlin DSL for creating experiments
 ├── dokimos-server-client/  # Java client library for the experiment server
 ├── dokimos-server/         # Experiment server (backend + frontend)

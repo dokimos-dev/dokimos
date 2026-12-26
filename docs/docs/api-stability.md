@@ -18,7 +18,7 @@ This page shows which parts of Dokimos you can rely on, which may still change, 
 
 - The simulation and generation of conversations: `ConversationSimulator`, `ConversationalApplication`, `SimulatedUser`, `LLMSimulatedUser`, `UserPersonas`, `ScenarioSeed` and `GoldenGenerator`
 - `PlanQualityEvaluator` and `PlanAdherenceEvaluator`
-- The modules `dokimos-adk-java`, `dokimos-adk-kotlin`, `dokimos-embabel`, `dokimos-openai`, `dokimos-server-client`, `dokimos-spring-ai-agent` and `dokimos-spring-ai-alibaba`
+- The modules `dokimos-adk-java`, `dokimos-adk-kotlin`, `dokimos-embabel`, `dokimos-mcp-client`, `dokimos-openai`, `dokimos-server-client`, `dokimos-spring-ai-agent` and `dokimos-spring-ai-alibaba`
 
 The Kotlin functions for these types, such as `simulator` and `planQuality`, are experimental too. Scoring a conversation with `TrajectoryEvaluator` is stable.
 
@@ -78,6 +78,7 @@ You bring your own framework. CI tests each module with the oldest and the newes
 | `dokimos-spring-ai-alibaba` | Spring AI Alibaba | 1.1.2.3 to 2.1.0.1 |
 | `dokimos-spring-ai-agent` | Spring AI Agent | 0.8.1 |
 | `dokimos-openai` | OpenAI Java SDK | 4.11.0 to 5.12.1 (5.x needs Dokimos 1.1.0) |
+| `dokimos-mcp-client` | MCP Java SDK | 0.17.0 to 2.2.1 (needs Dokimos 1.2.0) |
 
 Newer versions often work too, but we have not tested them.
 

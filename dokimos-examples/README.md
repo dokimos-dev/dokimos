@@ -299,6 +299,19 @@ mvn exec:java -pl dokimos-examples \
 mvn test -pl dokimos-examples -Dtest=WhiskyAgentEvaluationTest
 ```
 
+### 15. MCP Server Evaluation
+
+[dev.dokimos.examples.mcp.McpServerExample](./src/main/java/dev/dokimos/examples/mcp/McpServerExample.java)
+
+Starts a small MCP server, loads its tools and calls them. It scores the names and descriptions of the tools, and
+whether the calls failed. [McpServerExampleTest](./src/test/java/dev/dokimos/examples/mcp/McpServerExampleTest.java) does the
+same in JUnit. No API key is needed.
+
+```bash
+mvn exec:exec -pl dokimos-examples -Dexec.executable=java \
+  -Dexec.args="-cp %classpath dev.dokimos.examples.mcp.McpServerExample"
+```
+
 ## Building the Examples
 
 Build all examples:

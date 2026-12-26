@@ -49,6 +49,7 @@
         <module>dokimos-koog</module>
         <module>dokimos-kotlin</module>
         <module>dokimos-server-client</module>
+        <module>dokimos-langfuse</module>
         <module>dokimos-server</module>
         <module>dokimos-examples</module>
         <module>dokimos-mcp-server</module>

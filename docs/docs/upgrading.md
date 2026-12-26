@@ -10,6 +10,10 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.1.2
+
+The code of the existing modules is the same, so you only need the new version number.
+
 ## From 1.1.1
 
 Scores that use tool calls can change in both directions, because more calls are recorded correctly:

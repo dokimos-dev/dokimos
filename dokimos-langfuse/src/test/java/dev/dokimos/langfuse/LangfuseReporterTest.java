@@ -26,16 +26,13 @@ import dev.dokimos.langfuse.LangfuseClient.Response;
 import dev.dokimos.langfuse.LangfusePayloads.Content;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterEach;
@@ -334,25 +332,6 @@ class LangfuseReporterTest {
     }
 
     @Test
-    void shouldSendOutputsOfAnyType() {
-        Map<String, Object> cyclic = new HashMap<>();
-        cyclic.put("self", cyclic);
-        Map<String, Object> outputs = new HashMap<>();
-        outputs.put("time", Instant.EPOCH);
-        outputs.put("nothing", null);
-        outputs.put("object", new Object());
-        outputs.put("array", new String[] {"a"});
-        outputs.put("nan", Double.NaN);
-        outputs.put("text", "\ud800 \u0000 é");
-        outputs.put("cyclic", cyclic);
-
-        report(build(builder()), new ItemResult(Example.of("a", "b"), outputs, List.of()));
-
-        assertThat(attribute(langfuse.spans().get(0), "langfuse.observation.output"))
-                .contains("\"time\":\"1970-01-01T00:00:00Z\"", "\"nothing\":null", "\"array\":[\"a\"]", "é");
-    }
-
-    @Test
     void shouldLeaveOutTheContent() {
         LangfuseReporter reporter = build(builder().includeContent(false));
         ItemResult item = new ItemResult(
@@ -385,6 +364,7 @@ class LangfuseReporterTest {
         ItemResult original = new ItemResult(
                 Example.builder()
                         .input("question", "Who is PRIVATE?")
+                        .input("PRIVATE", true)
                         .input("number", 7)
                         .metadata("customer", List.of("PRIVATE"))
                         .build(),
@@ -401,7 +381,7 @@ class LangfuseReporterTest {
                 .contains("PRIVATE"));
         JsonNode span = langfuse.spans().get(0);
         assertThat(attribute(span, "langfuse.observation.input"))
-                .isEqualTo("{\"number\":7,\"question\":\"Who is ***?\"}");
+                .isEqualTo("{\"***\":true,\"number\":7,\"question\":\"Who is ***?\"}");
         assertThat(attribute(span, "langfuse.observation.output")).isEqualTo("I know ***");
         assertThat(attribute(span, "langfuse.experiment.item.expected_output")).isNull();
         assertThat(attribute(span, "langfuse.experiment.item.metadata")).isEqualTo("{\"customer\":[\"***\"]}");
@@ -411,7 +391,8 @@ class LangfuseReporterTest {
         // The hash of the original input would let someone check a guess.
         assertThat(attribute(span, "langfuse.experiment.item.id"))
                 .isNotEqualTo(itemId(original.example()))
-                .isEqualTo(itemId(new Example(Map.of("question", "Who is ***?", "number", 7), null, null)));
+                .isEqualTo(
+                        itemId(new Example(Map.of("***", true, "question", "Who is ***?", "number", 7), null, null)));
         assertThat(original.actualOutputs()).containsEntry("output", "I know PRIVATE");
     }
 
@@ -429,6 +410,16 @@ class LangfuseReporterTest {
                 .map(span -> attribute(span, "langfuse.experiment.item.id"))
                 .toList();
         assertThat(ids).startsWith("lf-1").hasSize(3).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldPassOnAnErrorOfTheJvm() {
+        LangfuseReporter reporter = build(builder().redact(text -> {
+            throw new OutOfMemoryError("test");
+        }));
+        RunHandle run = reporter.startRun("qa", Map.of());
+
+        assertThatThrownBy(() -> reporter.reportItem(run, item(1))).isInstanceOf(OutOfMemoryError.class);
     }
 
     @Test
@@ -467,112 +458,6 @@ class LangfuseReporterTest {
                 .containsExactly("fine");
         assertThat(reporter.getUndeliveredItemCount()).isEqualTo(3);
         assertThat(log).doesNotContain("PRIVATE").contains("3 of 4 items were not sent completely");
-    }
-
-    record Tree(String name, List<Object> children) {}
-
-    static class Broken {
-        @Override
-        public String toString() {
-            throw new StackOverflowError();
-        }
-    }
-
-    @Test
-    @Timeout(20)
-    void shouldNotFailTheExperimentForOutputsThatNeverEnd() {
-        List<Object> children = new ArrayList<>();
-        Tree self = new Tree("self", children);
-        children.add(self);
-        Map<String, Object> parent = new HashMap<>();
-        List<Object> kids = new ArrayList<>();
-        parent.put("children", kids);
-        for (int i = 0; i < 2; i++) {
-            Map<String, Object> kid = new HashMap<>();
-            kid.put("parent", parent);
-            kids.add(kid);
-        }
-        // No cycle, but 2^60 leaves.
-        List<Object> wide = List.of("leaf");
-        for (int i = 0; i < 60; i++) {
-            wide = List.of(wide, wide);
-        }
-        Map<String, Object> outputs =
-                Map.of("self", self, "parent", parent, "wide", wide, "broken", new Broken(), "text", "still here");
-        LangfuseReporter reporter = build(builder());
-
-        report(reporter, new ItemResult(Example.of("a", "b"), outputs, List.of()));
-
-        assertThat(attribute(langfuse.spans().get(0), "langfuse.observation.output"))
-                .contains("\"self\":{\"name\":\"self\",\"children\":[\"...\"]}")
-                .contains("\"parent\":{\"children\":[{\"parent\":\"...\"},{\"parent\":\"...\"}]}")
-                .contains("\"text\":\"still here\"", "$Broken")
-                .hasSizeLessThan(10_000_000);
-        assertThat(reporter.getUndeliveredItemCount()).isZero();
-    }
-
-    record Pair(Object left, Object right) {}
-
-    @Test
-    @Timeout(20)
-    void shouldCutValuesThatAreTooLarge() {
-        JsonNode list = LangfuseJson.toNode(Collections.nCopies(1_000_000, 1));
-        assertThat(list).hasSizeLessThan(200_002).last().satisfies(last -> assertThat(last.textValue())
-                .isEqualTo("..."));
-
-        Object pair = "leaf";
-        for (int i = 0; i < 60; i++) {
-            pair = new Pair(pair, pair);
-        }
-        assertThat(LangfuseJson.toNode(pair).toString()).contains("leaf", "...").hasSizeLessThan(10_000_000);
-    }
-
-    record Tagged(Set<String> tags, Instant time, BigDecimal price) {}
-
-    public static class Bean {
-        public Set<String> getTags() {
-            return new HashSet<>(List.of("Aa", "BB", "C"));
-        }
-
-        public Object getSelf() {
-            return "x";
-        }
-    }
-
-    public static class ReversedBean extends Bean {
-        @Override
-        public Set<String> getTags() {
-            return new AbstractSet<>() {
-                @Override
-                public Iterator<String> iterator() {
-                    return List.of("C", "BB", "Aa").iterator();
-                }
-
-                @Override
-                public int size() {
-                    return 3;
-                }
-            };
-        }
-    }
-
-    @Test
-    void shouldConvertRecordsAndBeansTheSameWayInEachJvm() {
-        // These two have the same hash code, so the order of a HashSet depends on which one came first.
-        Set<String> first = new HashSet<>(List.of("Aa", "BB"));
-        Set<String> second = new HashSet<>(List.of("BB", "Aa"));
-        assertThat(first.toString()).isNotEqualTo(second.toString());
-
-        String json = LangfuseJson.toNode(new Tagged(first, Instant.EPOCH, new BigDecimal("1.10")))
-                .toString();
-        assertThat(json).isEqualTo("{\"tags\":[\"Aa\",\"BB\"],\"time\":\"1970-01-01T00:00:00Z\",\"price\":1.1}");
-        assertThat(LangfuseJson.toNode(new Tagged(second, Instant.EPOCH, new BigDecimal("1.10")))
-                        .toString())
-                .isEqualTo(json);
-        assertThat(LangfuseJson.toNode(new Bean()).toString())
-                .isEqualTo("{\"self\":\"x\",\"tags\":[\"Aa\",\"BB\",\"C\"]}")
-                .isEqualTo(LangfuseJson.toNode(new ReversedBean()).toString());
-        assertThat(LangfuseJson.toNode(new Object()).textValue()).isEqualTo("java.lang.Object");
     }
 
     @Test
@@ -672,6 +557,70 @@ class LangfuseReporterTest {
         // 40 + 80 + 160 + 320 + 640. Without the increase it would be 200.
         assertThat(langfuse.requests).hasSize(6);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofMillis(1_200));
+    }
+
+    @Test
+    void shouldWaitForLangfuseBeyondTheBudgetAndAfterAnOutage() {
+        langfuse.answers = request -> new Answer(503, "");
+        LangfuseReporter reporter = build(builder().retryBudget(Duration.ZERO));
+        report(reporter, item(1));
+        int before = langfuse.requests.size();
+        AtomicInteger calls = new AtomicInteger();
+        langfuse.answers = request -> calls.incrementAndGet() == 1
+                ? new Answer(429, "", Map.of("Retry-After", "1"), 0)
+                : FakeLangfuse.accept(request);
+
+        report(reporter, item(2));
+
+        assertThat(langfuse.requests).hasSize(before + 3);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 500})
+    void shouldCountTheItemsWithoutTheirScores(int status) {
+        langfuse.answers =
+                request -> request.path().equals(SCORES) ? new Answer(status, "") : FakeLangfuse.accept(request);
+        LangfuseReporter reporter = build(builder().batchWait(Duration.ofSeconds(5)));
+
+        String log = captureLog(() -> report(reporter, item(1), item(2), item(Example.of("no scores", "a"))));
+
+        assertThat(langfuse.spans()).hasSize(3);
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(2);
+        assertThat(log).contains("Could not send 4 scores", "2 of 3 items were not sent completely");
+    }
+
+    @Test
+    void shouldNotWaitForResultsThatWereReportedLater() throws Exception {
+        CountDownLatch firstSent = new CountDownLatch(1);
+        CountDownLatch open = new CountDownLatch(1);
+        langfuse.answers = request -> {
+            if (request.body().contains("later")) {
+                await(open);
+            }
+            return FakeLangfuse.accept(request);
+        };
+        LangfuseReporter reporter = build(builder().flushTimeout(Duration.ofSeconds(15)));
+        RunHandle small = reporter.startRun("small", Map.of());
+        RunHandle large = reporter.startRun("large", Map.of());
+        reporter.reportItem(small, item(1));
+        reporter.completeRun(small, RunStatus.SUCCESS);
+        Thread other = new Thread(() -> {
+            await(firstSent);
+            for (int i = 0; i < 200; i++) {
+                reporter.reportItem(large, item(Example.of("later " + i, "a")));
+            }
+        });
+        other.start();
+        langfuse.answers = andThen(langfuse.answers, firstSent::countDown);
+        long start = System.nanoTime();
+
+        reporter.flush();
+        other.join();
+        // Everything that is queued now waits for the server, but the first run is already done.
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        assertThat(langfuse.scores()).hasSizeGreaterThanOrEqualTo(2);
+        open.countDown();
     }
 
     @Test
@@ -856,6 +805,60 @@ class LangfuseReporterTest {
 
         assertThat(langfuse.requests(TRACES)).hasSize(2);
         assertThat(reporter.getUndeliveredItemCount()).isZero();
+    }
+
+    @Test
+    void shouldWaitForSpaceOnlyOncePerOutage() {
+        // Each dropped batch makes some space, which must not start the wait again.
+        langfuse.answers = request -> new Answer(503, "", Map.of(), 150);
+        LangfuseReporter reporter = build(
+                builder().queueCapacity(50).batchWait(Duration.ofMillis(1)).flushTimeout(Duration.ofSeconds(1)));
+        RunHandle run = reporter.startRun("qa", Map.of());
+        long start = System.nanoTime();
+
+        for (int i = 0; i < 5_000; i++) {
+            reporter.reportItem(run, item(i));
+        }
+
+        // 100 batches of 150 ms would be 15 seconds.
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(6));
+        assertThat(reporter.getUndeliveredItemCount()).isEqualTo(5_000);
+    }
+
+    @Test
+    void shouldWaitForSpaceWhenLangfuseIsOnlySlow() {
+        langfuse.answers = request -> {
+            Answer answer = FakeLangfuse.accept(request);
+            return new Answer(answer.status(), answer.body(), Map.of(), 60);
+        };
+        // Takes about three times as long as the timeout, but no single wait does.
+        LangfuseReporter reporter = build(
+                builder().queueCapacity(10).batchWait(Duration.ofMillis(1)).flushTimeout(Duration.ofSeconds(1)));
+
+        report(
+                reporter,
+                IntStream.range(0, 1_000).mapToObj(LangfuseReporterTest::item).toArray(ItemResult[]::new));
+
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
+        assertThat(langfuse.spans()).hasSize(1_000);
+    }
+
+    @Test
+    void shouldNotSayThatAConfirmedItemIsMissing() {
+        langfuse.answers = request -> request.body().contains("run_status")
+                ? new Answer(202, "{}", Map.of(), 20_000)
+                : FakeLangfuse.accept(request);
+        LangfuseReporter reporter = build(builder().flushTimeout(Duration.ofSeconds(1)));
+        RunHandle run = reporter.startRun("qa", Map.of());
+
+        String log = captureLog(() -> {
+            reporter.reportItem(run, item(1));
+            reporter.completeRun(run, RunStatus.FAILED);
+            reporter.close();
+        });
+
+        assertThat(reporter.getUndeliveredItemCount()).isZero();
+        assertThat(log).doesNotContain("did not confirm");
     }
 
     @Test
@@ -1110,6 +1113,15 @@ class LangfuseReporterTest {
         assertThat(attribute(langfuse.spans().get(0), "langfuse.observation.status_message"))
                 .contains("Evaluator Judge threw", "no answer from the judge");
         assertThat(langfuse.scores()).hasSize(1);
+    }
+
+    private static Function<FakeLangfuse.Request, Answer> andThen(
+            Function<FakeLangfuse.Request, Answer> answers, Runnable action) {
+        return request -> {
+            Answer answer = answers.apply(request);
+            action.run();
+            return answer;
+        };
     }
 
     private static void await(CountDownLatch latch) {

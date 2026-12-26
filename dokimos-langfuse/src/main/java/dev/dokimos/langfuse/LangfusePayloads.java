@@ -223,7 +223,8 @@ final class LangfusePayloads {
     static String itemId(Example example, Content content) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest(content.json(example.inputs()).getBytes(StandardCharsets.UTF_8));
+                    .digest(LangfuseJson.canonical(content.node(example.inputs()))
+                            .getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash, 0, 16);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

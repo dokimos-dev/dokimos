@@ -1,7 +1,12 @@
 package dev.dokimos.langfuse;
 
+import com.fasterxml.jackson.annotation.JacksonAnnotation;
+import com.fasterxml.jackson.core.Base64Variant;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.core.util.JsonGeneratorDelegate;
+import com.fasterxml.jackson.databind.BeanProperty;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonSerializer;
@@ -13,52 +18,70 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.ser.ContextualSerializer;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
-import com.fasterxml.jackson.databind.util.TokenBuffer;
 import java.io.IOException;
-import java.io.StringWriter;
-import java.lang.reflect.RecordComponent;
+import java.io.InputStream;
+import java.io.Writer;
 import java.time.temporal.TemporalAccessor;
 import java.time.temporal.TemporalAmount;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
-import java.util.SortedSet;
-import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.BaseStream;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /**
- * Converts any value to JSON. Task outputs can hold types that Jackson does not know, objects that contain
- * themselves, and objects that would become far larger as JSON. The conversion is limited in all of these
- * cases. Equal values give equal JSON in every JVM, because item ids are calculated from it.
+ * Converts any value to JSON. This class walks through maps, collections and arrays, so that one value that
+ * does not work leaves the others in place. Jackson writes everything else.
+ * <p>
+ * A value that cannot be converted becomes a marker such as {@code <com.example.Answer>}. It never becomes the
+ * result of its {@code toString()}, which can hold what the Jackson annotations of the type hide.
  */
 final class LangfuseJson {
 
-    static final String CUT = "...";
+    static final String CYCLE = "<contains itself>";
+    static final String TOO_LARGE = "<too large>";
 
     private static final int MAX_DEPTH = 100;
     private static final int MAX_NODES = 200_000;
     private static final int MAX_OBJECT_CHARS = 5_000_000;
 
-    @SuppressWarnings("unchecked")
-    private static final Class<Set<?>> SET = (Class<Set<?>>) (Class<?>) Set.class;
-
     static final ObjectMapper MAPPER = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
-            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            // Without this, reading a bean with the map keys 1 and "1" would lose an entry silently.
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .addModule(new SimpleModule()
                     .addSerializer(TemporalAccessor.class, ToStringSerializer.instance)
                     .addSerializer(TemporalAmount.class, ToStringSerializer.instance)
-                    .addSerializer(SET, new SetSerializer()))
-            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .addSerializer(Optional.class, new Replacing<>(value -> value.orElse(null), null))
+                    .addSerializer(
+                            OptionalInt.class,
+                            new Replacing<>(value -> value.isPresent() ? value.getAsInt() : null, null))
+                    .addSerializer(
+                            OptionalLong.class,
+                            new Replacing<>(value -> value.isPresent() ? value.getAsLong() : null, null))
+                    .addSerializer(
+                            OptionalDouble.class,
+                            new Replacing<>(value -> value.isPresent() ? value.getAsDouble() : null, null))
+                    // Reading these would leave nothing for the application.
+                    .addSerializer(Iterator.class, new Replacing<>(LangfuseJson::marker, null))
+                    .addSerializer(BaseStream.class, new Replacing<>(LangfuseJson::marker, null)))
             .build();
 
     private final Set<Object> parents = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -78,6 +101,27 @@ final class LangfuseJson {
         }
     }
 
+    /**
+     * A text that is the same for equal values in every JVM. It ignores the order of arrays, because a set can
+     * have another order each time, and the JSON does not say which arrays were sets.
+     */
+    static String canonical(JsonNode node) {
+        if (node.isObject()) {
+            List<String> fields = new ArrayList<>();
+            node.fields()
+                    .forEachRemaining(
+                            field -> fields.add(write(text(field.getKey())) + ":" + canonical(field.getValue())));
+            return fields.stream().sorted().collect(Collectors.joining(",", "{", "}"));
+        }
+        if (node.isArray()) {
+            return StreamSupport.stream(node.spliterator(), false)
+                    .map(LangfuseJson::canonical)
+                    .sorted()
+                    .collect(Collectors.joining(",", "[", "]"));
+        }
+        return write(node);
+    }
+
     static JsonNode parse(String body) {
         try {
             JsonNode node = body != null ? MAPPER.readTree(body) : null;
@@ -87,14 +131,16 @@ final class LangfuseJson {
         }
     }
 
-    /** Applies the function to every text value, but not to the names of the fields. */
+    /** Applies the function to every text, also to the names of the fields. Only works on nodes of this class. */
     static JsonNode mapText(JsonNode node, UnaryOperator<String> function) {
         if (node.isTextual()) {
-            return text(function.apply(node.textValue()));
+            return text(mapText(node.textValue(), function));
         }
         if (node.isObject()) {
             ObjectNode mapped = MAPPER.createObjectNode();
-            node.fields().forEachRemaining(field -> mapped.set(field.getKey(), mapText(field.getValue(), function)));
+            node.fields()
+                    .forEachRemaining(field ->
+                            put(mapped, mapText(field.getKey(), function), mapText(field.getValue(), function)));
             return mapped;
         }
         if (node.isArray()) {
@@ -105,196 +151,181 @@ final class LangfuseJson {
         return node;
     }
 
+    private static String mapText(String text, UnaryOperator<String> function) {
+        String mapped = function.apply(text);
+        if (mapped == null) {
+            throw new IllegalStateException("The redact function returned null");
+        }
+        return mapped;
+    }
+
     private JsonNode convert(Object value) {
         nodes++;
-        if (value == null) {
-            return MAPPER.nullNode();
-        }
         if (value instanceof CharSequence text) {
             return text(text.toString());
         }
-        if (value instanceof JsonNode node) {
-            return node;
+        boolean isMap = value instanceof Map<?, ?>;
+        boolean isContainer = isMap || value instanceof Collection<?> || value instanceof Object[];
+        if (!isContainer || hasJacksonAnnotation(value.getClass())) {
+            return convertWithJackson(value);
         }
-        if (value instanceof Map<?, ?> || value instanceof Collection<?> || value instanceof Object[]) {
-            return container(value);
+        if (parents.size() >= MAX_DEPTH || nodes >= MAX_NODES) {
+            return text(TOO_LARGE);
         }
-        if (value instanceof Record && !hasJacksonAnnotations(value.getClass())) {
-            return container(value);
-        }
-        if (value instanceof Number || value instanceof Boolean) {
-            return MAPPER.valueToTree(value);
-        }
-        return object(value);
-    }
-
-    private JsonNode container(Object value) {
-        if (parents.size() >= MAX_DEPTH || nodes >= MAX_NODES || !parents.add(value)) {
-            return text(CUT);
+        if (!parents.add(value)) {
+            return text(CYCLE);
         }
         try {
-            if (value instanceof Map<?, ?> map) {
-                return map(map);
-            }
-            if (value instanceof Record) {
-                return record(value);
-            }
-            return array(value instanceof Object[] items ? Arrays.asList(items) : (Collection<?>) value);
+            return isMap
+                    ? convertMap((Map<?, ?>) value)
+                    : convertAll(value instanceof Object[] array ? Arrays.asList(array) : (Collection<?>) value);
         } finally {
             parents.remove(value);
         }
     }
 
-    private ObjectNode map(Map<?, ?> map) {
-        Map<String, Object> sorted = new TreeMap<>();
+    private ObjectNode convertMap(Map<?, ?> map) {
+        List<Map.Entry<String, JsonNode>> entries = new ArrayList<>();
         for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (nodes + sorted.size() >= MAX_NODES) {
-                sorted.put(CUT, null);
+            if (nodes >= MAX_NODES) {
+                entries.add(Map.entry(TOO_LARGE, text(TOO_LARGE)));
                 break;
             }
-            sorted.put(name(entry.getKey()), entry.getValue());
+            JsonNode key = convertWithJackson(entry.getKey());
+            entries.add(Map.entry(key.isTextual() ? key.textValue() : key.toString(), convert(entry.getValue())));
         }
+        // Map.of has another order in each JVM, and the order decides which of two equal names gets a number.
+        entries.sort(Map.Entry.<String, JsonNode>comparingByKey()
+                .thenComparing(entry -> entry.getValue().toString()));
         ObjectNode node = MAPPER.createObjectNode();
-        sorted.forEach((key, entry) -> node.set(key, convert(entry)));
+        entries.forEach(entry -> put(node, entry.getKey(), entry.getValue()));
         return node;
     }
 
-    private ObjectNode record(Object value) {
-        ObjectNode node = MAPPER.createObjectNode();
-        for (RecordComponent component : value.getClass().getRecordComponents()) {
-            Object part;
-            try {
-                component.getAccessor().trySetAccessible();
-                part = component.getAccessor().invoke(value);
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                part = CUT;
-            }
-            node.set(component.getName(), convert(part));
-        }
-        return node;
-    }
-
-    private ArrayNode array(Collection<?> items) {
+    private ArrayNode convertAll(Collection<?> items) {
         List<JsonNode> converted = new ArrayList<>();
         for (Object item : items) {
             if (nodes >= MAX_NODES) {
-                converted.add(text(CUT));
+                converted.add(text(TOO_LARGE));
                 break;
             }
             converted.add(convert(item));
         }
-        if (hasRandomOrder(items)) {
-            converted.sort(Comparator.comparing(JsonNode::toString));
-        }
         return MAPPER.createArrayNode().addAll(converted);
     }
 
-    /** Any other type, with Jackson. A bean can contain itself too, so this limits the size of the text. */
-    private JsonNode object(Object value) {
+    /** The conversion for all other types. Any problem with a part of the value replaces the whole value. */
+    private static JsonNode convertWithJackson(Object value) {
         try {
-            LimitedWriter writer = new LimitedWriter();
-            MAPPER.writeValue(writer, value);
-            JsonNode node = MAPPER.readTree(writer.toString());
-            // Jackson found no properties, but toString can still say something.
-            return node.isObject() && node.isEmpty() ? text(name(value)) : node;
+            JsonNode node = throughText(value);
+            // Jackson found no properties, so the type says more than an empty object.
+            return node.isObject() && node.isEmpty() && !(value instanceof JsonNode) ? text(marker(value)) : node;
         } catch (IOException | RuntimeException | StackOverflowError e) {
-            return text(name(value));
+            return text(marker(value));
         }
     }
 
-    /** The text of a value, without the address in memory that differs each time. */
-    private static String name(Object value) {
-        if (value == null) {
-            return "null";
-        }
-        String type = value.getClass().getName();
+    /**
+     * Writes and reads the value, so that only plain JSON is left. A JsonNode can hold any object or prepared
+     * JSON, which the redact function would not see otherwise.
+     */
+    private static JsonNode throughText(Object value) throws IOException {
+        Limited writer = new Limited();
         try {
-            String text = String.valueOf(value.toString());
-            return text.equals(type + "@" + Integer.toHexString(System.identityHashCode(value))) ? type : text;
-        } catch (RuntimeException | StackOverflowError e) {
-            return type;
+            MAPPER.writeValue(new WithoutBinary(MAPPER.createGenerator(writer)), value);
+        } catch (IOException | RuntimeException e) {
+            if (writer.full) {
+                return text(TOO_LARGE);
+            }
+            throw e;
         }
+        return MAPPER.readTree(writer.text.toString());
     }
 
-    private static boolean hasJacksonAnnotations(Class<?> type) {
-        return Arrays.stream(type.getAnnotations()).anyMatch(annotation -> isJackson(annotation.annotationType()))
-                || Arrays.stream(type.getRecordComponents())
-                        .flatMap(component ->
-                                Arrays.stream(component.getAccessor().getAnnotations()))
-                        .anyMatch(annotation -> isJackson(annotation.annotationType()));
+    private static boolean hasJacksonAnnotation(Class<?> type) {
+        return Arrays.stream(type.getAnnotations())
+                .anyMatch(annotation -> annotation.annotationType().isAnnotationPresent(JacksonAnnotation.class));
     }
 
-    private static boolean isJackson(Class<?> annotation) {
-        return annotation.getName().startsWith("com.fasterxml.jackson.");
+    /** Adds a number to a name that is already there, instead of replacing its value. */
+    private static void put(ObjectNode node, String name, JsonNode value) {
+        String unique = name;
+        for (int i = 2; node.has(unique); i++) {
+            unique = name + " (" + i + ")";
+        }
+        node.set(unique, value);
     }
 
-    private static boolean hasRandomOrder(Object items) {
-        return items instanceof Set<?> && !(items instanceof SortedSet<?>) && !(items instanceof LinkedHashSet<?>);
+    private static String marker(Object value) {
+        return "<" + value.getClass().getName() + ">";
     }
 
     private static JsonNode text(String text) {
-        if (text == null) {
-            throw new IllegalStateException("The redact function returned null");
-        }
         return MAPPER.getNodeFactory().textNode(text);
     }
 
-    private static final class LimitedWriter extends StringWriter {
-        private void check(int length) {
-            if (getBuffer().length() + length > MAX_OBJECT_CHARS) {
-                throw new IllegalStateException("The object is too large");
+    /** Writes another value instead, with the annotations of the property, which can hide fields of the value. */
+    private static final class Replacing<T> extends JsonSerializer<T> implements ContextualSerializer {
+        private final Function<T, Object> replacement;
+        private final BeanProperty property;
+
+        private Replacing(Function<T, Object> replacement, BeanProperty property) {
+            this.replacement = replacement;
+            this.property = property;
+        }
+
+        @Override
+        public JsonSerializer<?> createContextual(SerializerProvider provider, BeanProperty property) {
+            return new Replacing<>(replacement, property);
+        }
+
+        @Override
+        public void serialize(T value, JsonGenerator generator, SerializerProvider provider) throws IOException {
+            Object other = replacement.apply(value);
+            if (other == null) {
+                generator.writeNull();
+            } else {
+                provider.findValueSerializer(other.getClass(), property).serialize(other, generator, provider);
             }
-        }
-
-        @Override
-        public void write(int c) {
-            check(1);
-            super.write(c);
-        }
-
-        @Override
-        public void write(char[] chars, int offset, int length) {
-            check(length);
-            super.write(chars, offset, length);
-        }
-
-        @Override
-        public void write(String text) {
-            check(text.length());
-            super.write(text);
-        }
-
-        @Override
-        public void write(String text, int offset, int length) {
-            check(length);
-            super.write(text, offset, length);
         }
     }
 
-    /** Sorts the sets inside of beans, as {@link #array} does for the others. */
-    private static final class SetSerializer extends JsonSerializer<Set<?>> {
-        @Override
-        public void serialize(Set<?> items, JsonGenerator generator, SerializerProvider provider) throws IOException {
-            List<JsonNode> nodes = new ArrayList<>();
-            for (Object item : items) {
-                // The nodes are not written yet, so the writer cannot limit them.
-                Integer count = (Integer) provider.getAttribute(SetSerializer.class);
-                provider.setAttribute(SetSerializer.class, count == null ? 1 : count + 1);
-                if (count != null && count >= MAX_NODES) {
-                    throw new IllegalStateException("The object is too large");
-                }
-                TokenBuffer buffer = new TokenBuffer(MAPPER, false);
-                provider.defaultSerializeValue(item, buffer);
-                nodes.add(MAPPER.readTree(buffer.asParser()));
-            }
-            if (hasRandomOrder(items)) {
-                nodes.sort(Comparator.comparing(JsonNode::toString));
-            }
-            generator.writeStartArray();
-            for (JsonNode node : nodes) {
-                generator.writeTree(node);
-            }
-            generator.writeEndArray();
+    /** Base64 is no use in Langfuse, and a redact function cannot see what is in it. */
+    private static final class WithoutBinary extends JsonGeneratorDelegate {
+        private WithoutBinary(JsonGenerator generator) {
+            // False, so that nested objects come through this class as well.
+            super(generator, false);
         }
+
+        @Override
+        public void writeBinary(Base64Variant variant, byte[] data, int offset, int length) throws IOException {
+            writeString("<" + length + " bytes>");
+        }
+
+        @Override
+        public int writeBinary(Base64Variant variant, InputStream data, int length) throws IOException {
+            writeString("<binary>");
+            return 0;
+        }
+    }
+
+    private static final class Limited extends Writer {
+        private final StringBuilder text = new StringBuilder();
+        private boolean full;
+
+        @Override
+        public void write(char[] chars, int offset, int length) {
+            if (text.length() + length > MAX_OBJECT_CHARS) {
+                full = true;
+                throw new IllegalStateException("The value is too large");
+            }
+            text.append(chars, offset, length);
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
     }
 }

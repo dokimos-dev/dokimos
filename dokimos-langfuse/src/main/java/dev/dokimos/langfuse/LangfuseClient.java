@@ -82,10 +82,10 @@ class LangfuseClient {
                 down = false;
                 return answer.response;
             }
-            // Langfuse knows best how long to wait, so this can take longer than the budget.
-            boolean late =
-                    answer.retryAfterMs == 0 && System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs) > deadline;
-            if (down || late || attempt == MAX_ATTEMPTS) {
+            boolean late = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs) > deadline;
+            // Langfuse knows best how long to wait, so a Retry-After counts more than the budget.
+            boolean stop = answer.retryAfterMs == 0 && (down || late);
+            if (stop || attempt == MAX_ATTEMPTS) {
                 down = true;
                 return answer.response;
             }

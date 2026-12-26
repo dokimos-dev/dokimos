@@ -67,12 +67,17 @@ public class LangfuseReporter implements Reporter {
 
     private final Map<String, Run> runs = new ConcurrentHashMap<>();
     private final BlockingQueue<Entry> queue;
-    private final Object pendingLock = new Object();
+    private final Object queueLock = new Object();
     private final AtomicInteger undeliveredItems = new AtomicInteger();
     private final Thread worker;
-    // Guarded by pendingLock.
-    private int pending;
-    private volatile boolean queueStuck;
+    // Guarded by queueLock. The worker takes the entries in the order of the queue, so two counts are enough to
+    // know whether an entry is done.
+    private long queued;
+    private long done;
+    // Guarded by queueLock. How long callers may wait for space, or 0 if no one waited since the last success.
+    private long waitForSpaceUntil;
+    // Guarded by queueLock. Whether the log already says that items are dropped.
+    private boolean dropping;
     private volatile boolean closed;
     // Only used by the worker. Older versions of Langfuse accept only one score per request.
     private boolean scoreLists = true;
@@ -219,21 +224,22 @@ public class LangfuseReporter implements Reporter {
     }
 
     /**
-     * Waits until all results are sent, but at most for the {@linkplain Builder#flushTimeout(Duration) flush
+     * Waits until all results that were reported before this call are sent, but at most for the {@linkplain Builder#flushTimeout(Duration) flush
      * timeout}. The background thread keeps trying after that.
      */
     @Override
     public void flush() {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(flushTimeoutMs);
-        synchronized (pendingLock) {
-            while (pending > 0) {
+        synchronized (queueLock) {
+            long target = queued;
+            while (done < target) {
                 long leftMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
                 if (leftMs <= 0) {
                     LOGGER.warn("Langfuse did not accept all results within {} ms", flushTimeoutMs);
                     return;
                 }
                 try {
-                    pendingLock.wait(leftMs);
+                    queueLock.wait(leftMs);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
@@ -262,8 +268,11 @@ public class LangfuseReporter implements Reporter {
     }
 
     /**
-     * Returns how many of the reported items Langfuse has not confirmed, together with all their scores. It
-     * includes the items that are still on their way, so it can go down after a run, until it is 0.
+     * Returns how many of the reported items Langfuse has not confirmed, together with the scores that were sent
+     * for them. It includes the items that are still on their way, so it can go down after a run, until it is 0.
+     * <p>
+     * It does not include two things, which are only logged: scores that are NaN or infinite, because Langfuse
+     * does not accept them, and the score for the status of a run that failed.
      *
      * @return the number of items that Langfuse has not confirmed yet, or did not accept
      */
@@ -272,31 +281,52 @@ public class LangfuseReporter implements Reporter {
     }
 
     private void enqueue(Entry entry) {
-        synchronized (pendingLock) {
-            pending++;
-        }
-        boolean added = false;
-        try {
-            // Wait once for space. If there is none, Langfuse is down, and waiting again would delay every item.
-            added = queue.offer(entry) || (!queueStuck && queue.offer(entry, flushTimeoutMs, TimeUnit.MILLISECONDS));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        if (!added) {
-            if (!queueStuck) {
-                LOGGER.warn("Too many items wait for Langfuse. New ones are not sent until there is space");
+        synchronized (queueLock) {
+            if (!offer(entry)) {
+                return;
             }
-            done(1);
-        } else if (closed && !worker.isAlive()) {
+            queued++;
+        }
+        if (closed && !worker.isAlive()) {
             dropQueue();
         }
-        queueStuck = !added;
+    }
+
+    /** Waits for space, but in total only once for the flush timeout, until Langfuse accepts a request again. */
+    private boolean offer(Entry entry) {
+        while (!queue.offer(entry)) {
+            long now = System.nanoTime();
+            if (waitForSpaceUntil == 0) {
+                waitForSpaceUntil = now + TimeUnit.MILLISECONDS.toNanos(flushTimeoutMs);
+            }
+            long leftMs = TimeUnit.NANOSECONDS.toMillis(waitForSpaceUntil - now);
+            if (leftMs <= 0 || Thread.currentThread().isInterrupted()) {
+                if (!dropping) {
+                    dropping = true;
+                    LOGGER.warn("Too many items wait for Langfuse. New ones are not sent until there is space");
+                }
+                return false;
+            }
+            try {
+                queueLock.wait(leftMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return true;
     }
 
     private void done(int count) {
-        synchronized (pendingLock) {
-            pending -= count;
-            pendingLock.notifyAll();
+        synchronized (queueLock) {
+            done += count;
+            queueLock.notifyAll();
+        }
+    }
+
+    private void accepted() {
+        synchronized (queueLock) {
+            waitForSpaceUntil = 0;
+            dropping = false;
         }
     }
 
@@ -308,7 +338,9 @@ public class LangfuseReporter implements Reporter {
     }
 
     private static void logDropped(List<Entry> entries) {
-        long items = entries.stream().filter(entry -> entry.payload != null).count();
+        long items = entries.stream()
+                .filter(entry -> entry.payload != null && !entry.confirmed)
+                .count();
         if (items > 0) {
             LOGGER.warn("Langfuse did not confirm {} items before the reporter was closed", items);
         }
@@ -366,6 +398,7 @@ public class LangfuseReporter implements Reporter {
         }
         for (Entry entry : items) {
             if (entry.sent && !entry.incomplete) {
+                entry.confirmed = true;
                 entry.run.delivered.incrementAndGet();
                 undeliveredItems.decrementAndGet();
             }
@@ -383,6 +416,7 @@ public class LangfuseReporter implements Reporter {
                 LangfusePayloads.traceRequest(
                         entries.stream().map(entry -> entry.payload.span()).toList()));
         if (response.accepted()) {
+            accepted();
             entries.forEach(entry -> {
                 entry.sent = true;
                 entry.run.visible = true;
@@ -531,6 +565,7 @@ public class LangfuseReporter implements Reporter {
         private final RunStatus status;
         private boolean sent;
         private boolean incomplete;
+        private boolean confirmed;
 
         private Entry(Run run, ItemPayload payload, RunStatus status) {
             this.run = run;
@@ -638,8 +673,9 @@ public class LangfuseReporter implements Reporter {
         /**
          * Sets a function that removes private data. The reporter calls it for each text in the inputs, outputs,
          * expected outputs and metadata, for each reason and error message, and for each text in the metadata of
-         * the experiment, but not for names of fields and numbers. The experiment result keeps the original. If the
-         * function throws or returns null, the item is not sent. The function can run on several threads at once.
+         * the experiment. This includes the names of fields, but not numbers. The experiment result keeps the
+         * original. If the function throws or returns null, the item is not sent. The function can run on several
+         * threads at once.
          *
          * @param redact returns the text to send, or null for no function, which is the default
          * @return this builder

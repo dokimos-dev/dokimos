@@ -40,7 +40,7 @@ public class LangfuseReporterExample {
                     .run();
 
             System.out.println("Pass rate: " + result.passRate());
-            System.out.println("Items that did not reach Langfuse: " + reporter.getFailedItemCount());
+            System.out.println("Items that Langfuse did not confirm: " + reporter.getUndeliveredItemCount());
         }
     }
 }

@@ -132,12 +132,16 @@ In JUnit tests with `@DatasetSource`, use the reporter in a field with `@Dataset
 | A run | An experiment. Its name is the experiment name and the start time. With `runs(3)`, you get three experiments. |
 | An example | An item with its own trace. The trace has one span with the input, the output and the expected output. |
 | The result of an evaluator | A numeric score. The comment is the reason. The metadata holds the threshold, whether the evaluator passed and whether a lower score is better. |
-| All evaluators passed | The score `passed`, which is true or false |
-| The task or an evaluator threw | The item has the level `ERROR` and the message. It gets no `passed` score, and evaluators that threw get no score. |
+| Whether all evaluators passed | The score `passed`, which is true or false |
+| The task or an evaluator threw | The item has the level `ERROR` and the message. It gets no `passed` score, and an evaluator that threw has no score. |
 | Token counts, cost and latency | The usage, cost and latency of the item, if your task [measures them](../evaluation/experiments#recording-tokens-cost-and-latency) |
 | A run that stopped with an error, or a JUnit test with a failed example | The score `run_status` with the value `FAILED` on the experiment |
 
-If two evaluators have the same name, the second one becomes `Name (2)`.
+Items with an error have no `passed` score, so the average of `passed` in Langfuse leaves them out. Dokimos counts them as not passed, so its pass rate can be lower. Check the error count of the experiment too.
+
+Give each evaluator its own name. With two evaluators called `Judge`, the second score becomes `Judge (2)`. If the first evaluator throws, the score of the second one gets the name `Judge`, and you compare the wrong scores.
+
+Langfuse accepts only finite numbers. The reporter does not send a score that is NaN or infinite, and logs a warning.
 
 Langfuse compares items by their id. The id is the `datasetItemId` of the example. Without one, the reporter calculates it from the inputs, so an example keeps its id until you change its inputs.
 
@@ -175,42 +179,37 @@ LangfuseReporter reporter = LangfuseReporter.builder()
 
 Langfuse then gets the names and scores of the evaluators, the types of the errors, the token counts, the cost and the latency. The inputs, outputs, expected outputs, item metadata, reasons and error messages stay out.
 
-To send a changed version of the content, pass a function. The result of the experiment keeps the original:
+To remove private data and send the rest, pass a function that changes a text:
 
 ```java
 LangfuseReporter reporter = LangfuseReporter.builder()
     .baseUrl("https://langfuse.example.com")
     .publicKey(publicKey)
     .secretKey(secretKey)
-    .redact(item -> new ItemResult(
-        Example.of(mask(item.example().input()), mask(item.example().expectedOutput())),
-        Map.of("output", mask(String.valueOf(item.actualOutputs().get("output")))),
-        item.evalResults().stream()
-            .map(result -> new EvalResult(
-                result.name(), result.score(), result.threshold(), result.success(),
-                null, Map.of(), result.lowerIsBetter()))
-            .toList(),
-        item.metrics(),
-        item.errors().stream()
-            .map(error -> new ItemError(error.evaluator(), error.type(), null))
-            .toList()))
+    .redact(text -> text.replaceAll("[\\w.]+@[\\w.]+", "<email>"))
     .build();
 ```
 
-A judge often quotes the answer in its reason, and an exception can quote the input. This function removes both. If the function throws, the item is not sent.
+The reporter calls it for each text in the inputs, outputs, expected outputs and metadata, and for each reason and error message. Your experiment result does not change. If the function throws or returns null, the item is not sent.
+
+Numbers and the names of fields do not go through the function. The names of the experiment, the evaluators and the examples' `datasetItemId` are sent as they are, also with `includeContent(false)`. That option does not remove the metadata of the experiment either.
 
 :::note
-Both options still send the name and the metadata of the experiment. They also send the item id, which is a SHA-256 hash of the original inputs. If someone could guess an input, such as a phone number, they could check the guess against the hash. Set a `datasetItemId` on the examples to avoid that.
+Without a `datasetItemId`, the item id is a SHA-256 hash of the inputs. With `redact`, it is the hash of the redacted inputs. With only `includeContent(false)`, it is the hash of the original inputs, so someone who can guess an input, such as a phone number, can check the guess. Set a `datasetItemId` on the examples to avoid that.
+
+If `redact` makes the inputs of several examples equal, their ids get a number in the order of the results. Set a `datasetItemId` in that case too, so that Langfuse compares the right examples.
 :::
 
 ## When Langfuse is not available
 
-A problem with Langfuse never fails your evaluation. The reporter sends the results in the background, up to 50 items at a time. It repeats a request up to three times if Langfuse is down, too slow or limits the requests. After that, it logs a warning and drops the results.
+A problem with Langfuse does not fail your evaluation. The reporter sends the results in the background, up to 50 items at a time. If Langfuse is down, too slow or limits the requests, the reporter tries again for about 20 seconds, or for as long as Langfuse asks. After that, it logs a warning and drops these results.
 
-At the end of each run, the experiment waits up to 30 seconds for the results to arrive. Change this with `flushTimeout`. To fail a build when results are missing, check the count after the run:
+At the end of each run, the experiment waits up to 30 seconds for the results to arrive. Change this with `flushTimeout`. Results that arrive later are still sent while the program runs.
+
+To fail a build when results are missing, check the count after the run. It includes the items that Langfuse has not confirmed yet:
 
 ```java
-assertEquals(0, reporter.getFailedItemCount());
+assertEquals(0, reporter.getUndeliveredItemCount());
 ```
 
 If the log says `HTTP 401`, check that the keys belong to a project at the address in `LANGFUSE_BASE_URL`.

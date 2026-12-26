@@ -140,7 +140,7 @@ When working on the core framework, understand these central types in `dokimos-c
 ### dokimos-langfuse
 
 - `LangfuseReporter` sends each run as a Langfuse experiment: one OTLP root span per item, then the scores. It uses no Langfuse or OpenTelemetry library.
-- Problems with Langfuse are logged and counted. They must never fail an experiment.
+- Problems with Langfuse, and values that cannot be converted, are logged and counted. They must never fail an experiment.
 - `LangfuseReporterIT` writes to the project of the `LANGFUSE_*` variables, and is skipped without them.
 
 ### dokimos-mcp-server

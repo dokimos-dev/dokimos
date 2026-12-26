@@ -18,7 +18,7 @@ This page shows which parts of Dokimos you can rely on, which may still change, 
 
 - The simulation and generation of conversations: `ConversationSimulator`, `ConversationalApplication`, `SimulatedUser`, `LLMSimulatedUser`, `UserPersonas`, `ScenarioSeed` and `GoldenGenerator`
 - `PlanQualityEvaluator` and `PlanAdherenceEvaluator`
-- The modules `dokimos-adk-java`, `dokimos-adk-kotlin`, `dokimos-embabel`, `dokimos-openai`, `dokimos-server-client`, `dokimos-spring-ai-agent` and `dokimos-spring-ai-alibaba`
+- The modules `dokimos-adk-java`, `dokimos-adk-kotlin`, `dokimos-embabel`, `dokimos-langfuse`, `dokimos-openai`, `dokimos-server-client`, `dokimos-spring-ai-agent` and `dokimos-spring-ai-alibaba`
 
 The Kotlin functions for these types, such as `simulator` and `planQuality`, are experimental too. Scoring a conversation with `TrajectoryEvaluator` is stable.
 

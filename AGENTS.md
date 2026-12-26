@@ -26,6 +26,7 @@ dokimos/
 ├── dokimos-embabel/        # Embabel agent integration (Java 21+, built via a JDK-21 profile)
 ├── dokimos-kotlin/         # Kotlin DSL for experiment builders
 ├── dokimos-server-client/  # HTTP client for the experiment server
+├── dokimos-langfuse/       # Reporter that sends experiments to Langfuse
 ├── dokimos-mcp-server/     # MCP server exposing evaluation tools over stdio to any MCP client
 ├── dokimos-server/         # REST API + React web UI (Spring Boot + PostgreSQL)
 │   └── frontend/           # React + Vite + Tailwind CSS frontend
@@ -135,6 +136,12 @@ When working on the core framework, understand these central types in `dokimos-c
 
 - Uses async batching: background thread batches HTTP calls every 500ms or 10 items.
 - Implements exponential backoff retries (3 attempts).
+
+### dokimos-langfuse
+
+- `LangfuseReporter` sends each run as a Langfuse experiment: one OTLP root span per item, then the scores. It uses no Langfuse or OpenTelemetry library.
+- Problems with Langfuse, and values that cannot be converted, are logged and counted. They must never fail an experiment.
+- `LangfuseReporterIT` writes to the project of the `LANGFUSE_*` variables, and is skipped without them.
 
 ### dokimos-mcp-server
 

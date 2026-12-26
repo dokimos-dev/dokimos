@@ -41,6 +41,7 @@ This compiles the code, runs tests, and installs artifacts to your local Maven r
 - **dokimos-kotlin**: Kotlin DSL for creating experiments
 - **dokimos-examples**: Example implementations for all frameworks
 - **dokimos-server-client**: Java client library for the experiment server
+- **dokimos-langfuse**: Reporter that sends experiments to [Langfuse](https://langfuse.com)
 - **dokimos-server**: Experiment server (backend + frontend)
 
 - To skip tests during build:
@@ -65,6 +66,7 @@ dokimos/
 ├── dokimos-embabel/        # Embabel agent integration (Java 21+)
 ├── dokimos-kotlin/         # Kotlin DSL for creating experiments
 ├── dokimos-server-client/  # Java client library for the experiment server
+├── dokimos-langfuse/       # Reporter for Langfuse
 ├── dokimos-server/         # Experiment server (backend + frontend)
 ├── dokimos-examples/       # Runnable examples
 └── docs/                   # Documentation site (Docusaurus)

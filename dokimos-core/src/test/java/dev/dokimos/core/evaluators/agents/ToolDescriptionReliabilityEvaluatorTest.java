@@ -8,6 +8,9 @@ import dev.dokimos.core.evaluators.EvaluationException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ToolDescriptionReliabilityEvaluatorTest {
 
@@ -355,5 +358,54 @@ class ToolDescriptionReliabilityEvaluatorTest {
 
         assertThat(result).hasSize(9);
         assertThat(result.values()).allMatch(v -> v == 1);
+    }
+
+    // --- tools without a description ---
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  \n"})
+    void toolWithoutDescriptionScoresZeroAndIsNamed(String description) {
+        var evaluator = ToolDescriptionReliabilityEvaluator.builder().build();
+
+        var result = evaluator.evaluate(toolsCase(ToolDefinition.of("search_flights", description, GOOD_SCHEMA)));
+
+        assertThat(result.score()).isZero();
+        assertThat(result.success()).isFalse();
+        assertThat(result.reason()).contains("without a description").contains("search_flights");
+    }
+
+    @Test
+    void toolWithoutDescriptionCountsAsZeroInTheAverage() {
+        var evaluator = ToolDescriptionReliabilityEvaluator.builder().build();
+
+        var result = evaluator.evaluate(toolsCase(
+                ToolDefinition.of("search_flights", "Search for flights", GOOD_SCHEMA),
+                ToolDefinition.of("book_flight", "", GOOD_SCHEMA)));
+
+        assertThat(result.score()).isEqualTo(0.5);
+        assertThat(result.reason()).contains("book_flight").doesNotContain("search_flights");
+        var perTool = (List<?>) result.metadata().get("perToolResults");
+        assertThat(perTool.stream()
+                        .map(tool -> (Object) ((Map<?, ?>) tool).get("hasDescription"))
+                        .toList())
+                .isEqualTo(List.of(true, false));
+    }
+
+    @Test
+    void judgeIsNotAskedAboutAToolWithoutDescription() {
+        var evaluator = ToolDescriptionReliabilityEvaluator.builder()
+                .judge(prompt -> {
+                    throw new AssertionError("The judge has nothing to assess");
+                })
+                .build();
+
+        var result = evaluator.evaluate(toolsCase(ToolDefinition.of("search_flights", null, GOOD_SCHEMA)));
+
+        assertThat(result.score()).isZero();
+    }
+
+    private static EvalTestCase toolsCase(ToolDefinition... tools) {
+        return EvalTestCase.builder().metadata("tools", List.of(tools)).build();
     }
 }

@@ -314,7 +314,7 @@ public final class AdkTraceCollector extends BasePlugin {
      * the full {@link BaseTool} declaration (description and JSON parameter schema) is converted
      * via {@link AdkSupport#toToolDefinition(BaseTool)}. For tool names observed only on
      * {@link Event}s without a {@link BaseTool} instance, a minimal {@link ToolDefinition} with
-     * an empty object schema is synthesized.
+     * an empty description and an empty object schema is synthesized.
      *
      * @return an immutable list of tool definitions in first-seen order
      */

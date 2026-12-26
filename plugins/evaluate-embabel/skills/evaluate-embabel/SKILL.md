@@ -24,7 +24,7 @@ Embabel reports tool calls through per-event `AgenticEventListener` callbacks du
 - **`EmbabelSupport.attach(ProcessOptions, collector)`** — registers the collector on `ProcessOptions`, returning new options to run with.
 - **`EmbabelSupport.attach(AgentInvocation.Builder)`** — registers a fresh collector on an invocation builder and returns it.
 - **`collector.trace()`** — materializes the `AgentTrace` after the run.
-- **`EmbabelSupport.toToolDefinitions(collector)`** — synthesizes `ToolDefinition`s from the observed tool names. These carry an empty input schema, so `ToolDescriptionReliabilityEvaluator` coverage is weakened; build the definitions by hand if you need full schema coverage.
+- **`EmbabelSupport.toToolDefinitions(collector)`** — synthesizes `ToolDefinition`s from the observed tool names. These have no descriptions and an empty input schema, so do not use `ToolDescriptionReliabilityEvaluator` with them: every tool would score 0. Build the definitions by hand if you need it.
 
 The collector is single-run and not thread-safe. Reuse one instance only after calling `reset()`.
 

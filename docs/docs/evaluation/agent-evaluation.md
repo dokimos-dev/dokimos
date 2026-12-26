@@ -318,6 +318,8 @@ Checks tool descriptions with 13 checks. Rule-based checks always run: `input_ar
 
 Without a judge, only the 4 rule-based checks run. The score is based on the checks that actually ran.
 
+A tool without a description of its own scores 0, with or without a judge, and the reason names it. Before Dokimos 1.3.0, it could still get the full score without a judge.
+
 ## Argument Matching
 
 `ToolTrajectoryEvaluator` and `ToolCorrectnessEvaluator` (in `NAMES_AND_ARGS` mode) compare arguments through an `ArgumentMatcher`. The default, `TolerantArgumentMatcher`, compares structurally with a few deliberate tolerances.
@@ -540,7 +542,7 @@ The collector tolerates framework versions: it reads the completion context refl
   </TabItem>
   <TabItem value="embabel" label="Embabel">
 
-Embabel reports tool calls through its `AgenticEventListener`. Attach an `EmbabelTraceCollector` to your run with `EmbabelSupport.attach`, run the agent, then read the trace. The tool definitions are synthesized from the observed tool names with an empty schema, so build them by hand for full `ToolDescriptionReliabilityEvaluator` coverage.
+Embabel reports tool calls through its `AgenticEventListener`. Attach an `EmbabelTraceCollector` to your run with `EmbabelSupport.attach`, run the agent, then read the trace. The tool definitions are synthesized from the observed tool names with an empty schema, so build them by hand if you use `ToolDescriptionReliabilityEvaluator`.
 
 ```java
 import dev.dokimos.embabel.EmbabelSupport;

@@ -158,6 +158,8 @@ export interface OtlpAnyValue {
   boolValue?: boolean;
   intValue?: string;
   doubleValue?: number;
+  arrayValue?: unknown;
+  kvlistValue?: unknown;
 }
 
 export interface OtlpKeyValue {

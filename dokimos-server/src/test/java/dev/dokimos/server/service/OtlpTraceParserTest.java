@@ -7,6 +7,8 @@ import dev.dokimos.server.dto.v1.otlp.OtlpExportTraceServiceRequest;
 import dev.dokimos.server.service.OtlpTraceParser.ParsedSpan;
 import dev.dokimos.server.service.OtlpTraceParser.Result;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Unit coverage for parsing the OTLP/HTTP JSON encoding into the server span model. */
 class OtlpTraceParserTest {
@@ -102,5 +104,88 @@ class OtlpTraceParserTest {
         Result result = parser.parse(decode("{}"));
         assertThat(result.spans()).isEmpty();
         assertThat(result.rejected()).isZero();
+    }
+
+    private ParsedSpan parseSpan(String attributes) throws Exception {
+        Result result = parser.parse(decode("""
+                {"resourceSpans": [{"scopeSpans": [{"spans": [
+                  {"traceId": "t", "spanId": "s", "name": "chat", "attributes": [%s]}
+                ]}]}]}""".formatted(attributes)));
+        assertThat(result.rejected()).isZero();
+        return result.spans().get(0);
+    }
+
+    @Test
+    void readsGenAiMessagesThatAreAJsonString() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "gen_ai.system_instructions", "value": {"stringValue":
+                  "[{\\"type\\":\\"text\\",\\"content\\":\\"Be brief\\"}]"}},
+                {"key": "gen_ai.input.messages", "value": {"stringValue":
+                  "[{\\"role\\":\\"user\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Capital of France?\\"}]}]"}},
+                {"key": "gen_ai.output.messages", "value": {"stringValue":
+                  "[{\\"role\\":\\"assistant\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Paris\\"}]}]"}}""");
+
+        assertThat(span.inputText()).isEqualTo("system: Be brief\n\nuser: Capital of France?");
+        assertThat(span.outputText()).isEqualTo("Paris");
+    }
+
+    @Test
+    void readsGenAiMessagesThatAreAList() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "gen_ai.output.messages", "value": {"arrayValue": {"values": [{"kvlistValue": {"values": [
+                  {"key": "role", "value": {"stringValue": "assistant"}},
+                  {"key": "parts", "value": {"arrayValue": {"values": [{"kvlistValue": {"values": [
+                    {"key": "type", "value": {"stringValue": "text"}},
+                    {"key": "content", "value": {"stringValue": "Paris"}}]}}]}}}]}}]}}}""");
+
+        assertThat(span.outputText()).isEqualTo("Paris");
+        assertThat(span.attributes())
+                .containsEntry(
+                        "gen_ai.output.messages",
+                        "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"Paris\"}]}]");
+    }
+
+    @Test
+    void otherKeysWinOverGenAiMessages() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "output", "value": {"stringValue": "from output"}},
+                {"key": "gen_ai.output.messages", "value": {"stringValue":
+                  "[{\\"role\\":\\"assistant\\",\\"parts\\":[{\\"type\\":\\"text\\",\\"content\\":\\"Paris\\"}]}]"}}""");
+
+        assertThat(span.outputText()).isEqualTo("from output");
+    }
+
+    @Test
+    void otherListsAreStillIgnored() throws Exception {
+        ParsedSpan span = parseSpan("""
+                {"key": "output", "value": {"arrayValue": {"values": [{"stringValue": "a"}]}}},
+                {"key": "gen_ai.output.messages", "value": {}}""");
+
+        assertThat(span.outputText()).isNull();
+        assertThat(span.attributes()).isEmpty();
+    }
+
+    /** These are not valid, but they were ignored before lists were read, and must not fail the request now. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{'arrayValue': []}",
+                "{'arrayValue': 'x'}",
+                "{'arrayValue': {'values': {}}}",
+                "{'arrayValue': {'values': [1, 'a', null, {'intValue': {}}, {'boolValue': 'maybe'}]}}",
+                "{'kvlistValue': []}",
+                "{'kvlistValue': {'values': {'a': {'stringValue': 'b'}}}}",
+                "{'kvlistValue': {'values': [1, {'key': 5}, {'key': 'a', 'value': 'b'}]}}"
+            })
+    void listsWithAnUnexpectedShapeDoNotFailTheRequest(String value) throws Exception {
+        String json = value.replace('\'', '"');
+        ParsedSpan span = parseSpan("""
+                {"key": "some.list", "value": %s},
+                {"key": "gen_ai.output.messages", "value": %s},
+                {"key": "input", "value": {"stringValue": "still here"}}""".formatted(json, json));
+
+        assertThat(span.inputText()).isEqualTo("still here");
+        assertThat(span.outputText()).isNull();
+        assertThat(span.attributes()).doesNotContainKey("some.list");
     }
 }

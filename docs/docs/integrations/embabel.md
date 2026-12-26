@@ -315,7 +315,7 @@ Two limitations follow from how Embabel reports events. Keep them in mind when y
 
 :::warning Synthesized tool definitions
 
-`EmbabelSupport.toToolDefinitions(collector)` builds one `ToolDefinition` per observed tool name, with an **empty input schema**. Embabel's events carry the tool names and call arguments, not the full tool contracts. So `ToolDescriptionReliabilityEvaluator` has little to score (no descriptions, no documented arguments), and its coverage is weakened. For real coverage, build the `ToolDefinition` list by hand from your actual tool contracts and pass that to `trace.toTestCase(input, tools)` instead.
+`EmbabelSupport.toToolDefinitions(collector)` builds one `ToolDefinition` per observed tool name, with an **empty input schema**. Embabel's events carry the tool names and call arguments, not the full tool contracts. So do not use `ToolDescriptionReliabilityEvaluator` with these definitions. They have no descriptions, so the score is always 0 from Dokimos 1.3.0 on. To use it, build the `ToolDefinition` list by hand from your actual tool contracts and pass that to `trace.toTestCase(input, tools)` instead.
 
 :::
 

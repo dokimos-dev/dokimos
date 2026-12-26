@@ -10,6 +10,17 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.2.0
+
+Two agent evaluators find problems that they missed before, so their scores can go down:
+
+- `ToolCallValidityEvaluator` with **Google ADK**: a call to a tool that does not exist now counts as invalid. This applies if you record the run with `AdkTraceCollector`.
+- `ToolDescriptionReliabilityEvaluator`: a tool without a description now scores 0. The score is always 0 with the tool definitions from `EmbabelSupport`, because they have no descriptions.
+
+If a change is expected, [write your baseline again](./evaluation/regression-gate#re-baseline-an-intended-change).
+
+If you run the server and use [eval rules for traces](./server/traces), it can score more spans after the update. It now reads the messages of the OpenTelemetry GenAI conventions, so spans that had no text before can have one. Each scored span costs a call to your judge model.
+
 ## From 1.1.2
 
 The code of the existing modules is the same, so you only need the new version number.

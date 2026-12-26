@@ -276,7 +276,7 @@ val efficiency = ToolEfficiencyEvaluator.builder().build().evaluate(testCase)
 
 ### Option 2: Passive trace collection with `AdkTraceCollector`
 
-`AdkTraceCollector` implements ADK's plugin interface (`BasePlugin` in Java, `com.google.adk.kt.plugins.Plugin` in Kotlin). Because ADK passes the live `BaseTool` instance to tool callbacks, `collector.toolDefinitions()` preserves each observed tool's full description and parameter JSON schema automatically.
+`AdkTraceCollector` implements ADK's plugin interface (`BasePlugin` in Java, `com.google.adk.kt.plugins.Plugin` in Kotlin). Because ADK passes the live `BaseTool` instance to tool callbacks, `collector.toolDefinitions()` preserves each observed tool's full description and parameter JSON schema automatically. If the model calls a tool that does not exist, that tool has no definition, so [`ToolCallValidityEvaluator`](../evaluation/agent-evaluation#toolcallvalidityevaluator) reports the call as an unknown tool. In Dokimos 1.2.0 and earlier, the collector defined such a tool too, and the call counted as valid.
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">

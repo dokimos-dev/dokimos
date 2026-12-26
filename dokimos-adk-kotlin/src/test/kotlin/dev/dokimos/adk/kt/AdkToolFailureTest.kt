@@ -39,6 +39,7 @@ import com.google.adk.kt.workflow.workflow
 import dev.dokimos.core.EvalTestCase
 import dev.dokimos.core.agents.AgentTrace
 import dev.dokimos.core.agents.ToolCall
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator
 import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator
 import io.mockk.every
 import io.mockk.mockk
@@ -317,6 +318,33 @@ class AdkToolFailureTest {
 
         assertThat(call.result()).isNull()
         assertThat(call.metadata()).doesNotContainKey("error")
+    }
+
+    @Test
+    fun `a call to a tool that does not exist is not valid`() {
+        val model = model(call("c1", "search"), call("c2", "missing"))
+
+        val run = run(agent(model, tool("search") { mapOf("status" to "ok") }))
+
+        assertThat(run.collector.observedToolNames()).contains("missing")
+        assertThat(run.collector.toolDefinitions().map { it.name() }).containsExactly("search")
+        val testCase = run.collected.toTestCase("Go", run.collector.toolDefinitions())
+        assertThat(ToolCallValidityEvaluator.builder().build().evaluate(testCase).score()).isEqualTo(0.5)
+    }
+
+    @Test
+    fun `the collector defines a called tool that only the request shows`() = runBlocking<Unit> {
+        // Another plugin can add a tool, and can answer a call before the collector sees the tool
+        val request = LlmRequest(model()).appendTools(listOf(tool("search") { "" }, tool("other") { "" }))
+        val collector = AdkTraceCollector()
+
+        collector.beforeModel(mockk(), request)
+        val content = Content(role = Role.MODEL, parts = listOf(call("c1", "search")))
+        collector.onEvent(mockk(), Event(author = "agent", content = content))
+
+        val definition = collector.toolDefinitions().single()
+        assertThat(definition.name()).isEqualTo("search")
+        assertThat(definition.description()).isEqualTo("Test tool")
     }
 
     // ---------------------------------------------------------------------

@@ -39,6 +39,7 @@ import com.google.genai.types.Part;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolErrorEvaluator;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -321,6 +322,37 @@ class AdkToolFailureTest {
         assertThat(run.session.toolCalls()).isEmpty();
         assertThat(run.collected.toolCalls()).isEmpty();
         assertThat(run.collector.toolDefinitions()).isEmpty();
+    }
+
+    @Test
+    void aCallToAToolThatDoesNotExistIsNotValid() {
+        FunctionTool tool = FunctionTool.create(Tools.class, "statusOk");
+
+        Run run = run(agent(model(call("c1", "statusOk"), call("c2", "missing")), tool));
+
+        assertThat(run.collector.toolDefinitions()).extracting("name").containsExactly("statusOk");
+        EvalTestCase testCase = run.collected.toTestCase("Go", run.collector.toolDefinitions());
+        assertThat(ToolCallValidityEvaluator.builder()
+                        .build()
+                        .evaluate(testCase)
+                        .score())
+                .isEqualTo(0.5);
+    }
+
+    @Test
+    void theCollectorDefinesACalledToolThatOnlyTheRequestShows() {
+        // Another plugin can add a tool, and can answer a call before the collector sees the tool
+        FunctionTool called = FunctionTool.create(Tools.class, "statusOk");
+        FunctionTool notCalled = FunctionTool.create(Tools.class, "statusError");
+        AdkTraceCollector collector = new AdkTraceCollector();
+
+        collector.beforeModelCallback(
+                null, LlmRequest.builder().tools(Map.of("statusOk", called, "statusError", notCalled)));
+        collector.onEventCallback(null, event("main", call("c1", "statusOk")));
+
+        assertThat(collector.toolDefinitions())
+                .extracting("name", "description")
+                .containsExactly(tuple("statusOk", "Returns an ok status"));
     }
 
     // -------------------------------------------------------------------------

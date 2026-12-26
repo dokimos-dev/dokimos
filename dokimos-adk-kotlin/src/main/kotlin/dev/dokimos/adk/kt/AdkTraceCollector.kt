@@ -6,11 +6,13 @@ import com.google.adk.kt.agents.InvocationContext
 import com.google.adk.kt.agents.LlmAgent
 import com.google.adk.kt.callbacks.CallbackChoice
 import com.google.adk.kt.events.Event
+import com.google.adk.kt.models.LlmRequest
 import com.google.adk.kt.models.LlmResponse
 import com.google.adk.kt.plugins.Plugin
 import com.google.adk.kt.tools.BaseTool
 import com.google.adk.kt.tools.ToolContext
 import com.google.adk.kt.types.Content
+import com.google.adk.kt.types.FunctionDeclaration
 import com.google.adk.kt.types.Role
 import com.google.adk.kt.types.UsageMetadata
 import com.google.adk.kt.workflow.Node
@@ -24,6 +26,7 @@ import dev.dokimos.core.agents.ToolDefinition
 import dev.dokimos.core.conversation.ConversationTrajectory
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
@@ -59,6 +62,9 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     private val callbackToolCalls = CopyOnWriteArrayList<ToolCall>()
     private val modelUsages = CopyOnWriteArrayList<UsageMetadata>()
     private val observedTools = Collections.synchronizedMap(LinkedHashMap<String, BaseTool>())
+
+    // The tools in the model requests, including tools that a toolset or another plugin added
+    private val offeredTools = ConcurrentHashMap<String, FunctionDeclaration>()
     private val observedToolNames = Collections.synchronizedSet(LinkedHashSet<String>())
     private val runStartNanos = AtomicLong(0L)
 
@@ -121,6 +127,16 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
             }
         }
         return event
+    }
+
+    override suspend fun beforeModel(
+        context: CallbackContext,
+        request: LlmRequest,
+    ): CallbackChoice<LlmRequest, LlmResponse> {
+        request.config.tools.orEmpty()
+            .flatMap { it.functionDeclarations.orEmpty() }
+            .forEach { offeredTools[it.name] = it }
+        return CallbackChoice.Continue(request)
     }
 
     override suspend fun afterModel(context: CallbackContext, response: LlmResponse): LlmResponse {
@@ -208,6 +224,7 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
         callbackToolCalls.clear()
         modelUsages.clear()
         observedTools.clear()
+        offeredTools.clear()
         observedToolNames.clear()
         runStartNanos.set(0L)
         totalLatencyMs = null
@@ -234,8 +251,12 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
     }
 
     /**
-     * Returns [ToolDefinition]s for all tools configured on the agent or observed during execution,
-     * preserving full descriptions and JSON parameter schemas from the [BaseTool] instances.
+     * Returns [ToolDefinition]s for all tools configured on the agent or called during execution,
+     * preserving full descriptions and JSON parameter schemas from the [BaseTool] instances. A called
+     * tool that did not reach the tool callbacks is looked up in the requests to the model.
+     *
+     * A tool that the model called but that does not exist has no definition here, so
+     * `ToolCallValidityEvaluator` reports the call as an unknown tool.
      */
     fun toolDefinitions(): List<ToolDefinition> {
         val definitions = ArrayList<ToolDefinition>()
@@ -253,17 +274,9 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
             }
         }
         for (call in toolCalls()) {
-            if (seen.add(call.name())) {
-                definitions.add(
-                    ToolDefinition.of(
-                        call.name(),
-                        "",
-                        mapOf(
-                            "type" to "object",
-                            "properties" to emptyMap<String, Any>(),
-                        ),
-                    ),
-                )
+            val declaration = offeredTools[call.name()]
+            if (declaration != null && seen.add(call.name())) {
+                definitions.add(AdkSupport.toToolDefinition(declaration))
             }
         }
         return definitions.toList()
@@ -370,7 +383,10 @@ class AdkTraceCollector(override val name: String = DEFAULT_NAME) : Plugin {
 
     private fun recordTool(tool: BaseTool) {
         if (tool.name.isNotBlank()) {
-            observedTools.putIfAbsent(tool.name, tool)
+            // ADK passes a stand-in without a declaration when the called tool does not exist
+            if (tool.declaration() != null) {
+                observedTools.putIfAbsent(tool.name, tool)
+            }
             observedToolNames.add(tool.name)
         }
     }

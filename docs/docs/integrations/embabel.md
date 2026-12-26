@@ -167,7 +167,6 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolDefinition;
-import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolEfficiencyEvaluator;
 import dev.dokimos.embabel.EmbabelSupport;
@@ -178,7 +177,6 @@ List<ToolDefinition> tools = EmbabelSupport.toToolDefinitions(collector);
 EvalTestCase testCase = trace.toTestCase("Find flights to Paris", tools);
 
 // Deterministic checks, no judge needed
-EvalResult validity = ToolCallValidityEvaluator.builder().build().evaluate(testCase);
 EvalResult efficiency = ToolEfficiencyEvaluator.builder().build().evaluate(testCase);
 EvalResult correctness = ToolCorrectnessEvaluator.builder().build().evaluate(testCase);
 ```
@@ -191,7 +189,6 @@ import dev.dokimos.core.EvalResult
 import dev.dokimos.core.EvalTestCase
 import dev.dokimos.core.agents.AgentTrace
 import dev.dokimos.core.agents.ToolDefinition
-import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator
 import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator
 import dev.dokimos.core.evaluators.agents.ToolEfficiencyEvaluator
 import dev.dokimos.embabel.EmbabelSupport
@@ -202,7 +199,6 @@ val tools: List<ToolDefinition> = EmbabelSupport.toToolDefinitions(collector)
 val testCase: EvalTestCase = trace.toTestCase("Find flights to Paris", tools)
 
 // Deterministic checks, no judge needed
-val validity: EvalResult = ToolCallValidityEvaluator.builder().build().evaluate(testCase)
 val efficiency: EvalResult = ToolEfficiencyEvaluator.builder().build().evaluate(testCase)
 val correctness: EvalResult = ToolCorrectnessEvaluator.builder().build().evaluate(testCase)
 ```
@@ -315,7 +311,12 @@ Two limitations follow from how Embabel reports events. Keep them in mind when y
 
 :::warning Synthesized tool definitions
 
-`EmbabelSupport.toToolDefinitions(collector)` builds one `ToolDefinition` per observed tool name, with an **empty input schema**. Embabel's events carry the tool names and call arguments, not the full tool contracts. So do not use `ToolDescriptionReliabilityEvaluator` with these definitions. They have no descriptions, so the score is always 0 from Dokimos 1.3.0 on. To use it, build the `ToolDefinition` list by hand from your actual tool contracts and pass that to `trace.toTestCase(input, tools)` instead.
+`EmbabelSupport.toToolDefinitions(collector)` builds one `ToolDefinition` per observed tool name, with an **empty input schema**. Embabel's events carry the tool names and call arguments, not the full tool contracts. So do not use these two evaluators with these definitions:
+
+- `ToolDescriptionReliabilityEvaluator`: the definitions have no descriptions, so the score is always 0 from Dokimos 1.3.0 on.
+- `ToolCallValidityEvaluator`: every called tool has a definition and no definition lists parameters, so the score is always 1.
+
+To use them, build the `ToolDefinition` list by hand from your actual tool contracts and pass that to `trace.toTestCase(input, tools)` instead.
 
 :::
 

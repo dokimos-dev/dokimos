@@ -4,7 +4,6 @@ import dev.dokimos.server.entity.Trace;
 import dev.dokimos.server.tenant.AbstractScopedRepository;
 import dev.dokimos.server.tenant.TenantScope;
 import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaDelete;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 import java.time.Instant;
@@ -64,15 +63,17 @@ public class TraceRepositoryFragmentImpl extends AbstractScopedRepository<Trace>
 
     @Override
     public int deleteExpired(Instant cutoff) {
-        // Flush then delete then clear, mirroring the prior @Modifying(flushAutomatically,
-        // clearAutomatically) so managed spans (with their perpetually dirty JSONB maps) are not
-        // re-flushed against rows the cascade has already removed.
+        // Flush then delete then clear, so managed spans are not flushed again after the cascade has
+        // removed their rows. Skipping locked rows means the sweep never waits for an ingest request,
+        // which could otherwise end in a deadlock.
         entityManager.flush();
-        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        CriteriaDelete<Trace> delete = cb.createCriteriaDelete(Trace.class);
-        Root<Trace> root = delete.from(Trace.class);
-        delete.where(cb.lessThanOrEqualTo(root.get("expiresAt"), cutoff));
-        int removed = entityManager.createQuery(delete).executeUpdate();
+        int removed = entityManager
+                .createNativeQuery("""
+                        DELETE FROM traces WHERE id IN (
+                            SELECT id FROM traces WHERE expires_at <= :cutoff FOR UPDATE SKIP LOCKED)
+                        """)
+                .setParameter("cutoff", cutoff)
+                .executeUpdate();
         entityManager.clear();
         return removed;
     }

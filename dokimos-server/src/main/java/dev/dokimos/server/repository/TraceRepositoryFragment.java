@@ -35,7 +35,8 @@ public interface TraceRepositoryFragment extends ScopedRepository<Trace> {
 
     /**
      * Deletes traces whose retention window has closed, across all tenants; spans and trace eval jobs
-     * cascade. Runs off the request thread, so it is unrestricted.
+     * cascade. Skips a trace that an ingest request has locked, because the request extends its retention.
+     * Runs off the request thread, so it is unrestricted.
      */
     int deleteExpired(Instant cutoff);
 }

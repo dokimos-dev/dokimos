@@ -13,7 +13,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Pure translation from the OTLP/HTTP JSON request DTOs into the server's own span model, with no
- * persistence. Malformed spans (missing a trace id, span id, or name) are skipped non-fatally and
+ * persistence. Malformed spans (without a trace id, span id, or name, or with an id, kind or status code
+ * that is too long to store) are skipped non-fatally and
  * reported through the {@link Result} counters so one bad span never fails the whole batch. Resource
  * attributes are merged onto each span so a project-name attribute on the resource is visible to rule
  * matching and to project resolution.
@@ -70,9 +71,9 @@ public class OtlpTraceParser {
     }
 
     private ParsedSpan toParsedSpan(OtlpSpan span, Map<String, Object> resourceAttributes, String projectName) {
-        String traceId = requireNonBlank(span.traceId(), "traceId");
-        String spanId = requireNonBlank(span.spanId(), "spanId");
-        String name = requireNonBlank(span.name(), "name");
+        String traceId = requireFits(requireNonBlank(clean(span.traceId()), "traceId"), "traceId", 64);
+        String spanId = requireFits(requireNonBlank(clean(span.spanId()), "spanId"), "spanId", 32);
+        String name = shorten(requireNonBlank(clean(span.name()), "name"), 512);
 
         Map<String, Object> attributes = new LinkedHashMap<>(resourceAttributes);
         attributes.putAll(flatten(span.attributes()));
@@ -86,15 +87,15 @@ public class OtlpTraceParser {
         if (outputText == null && attributes.get(GenAiMessages.OUTPUT_KEY) instanceof String messages) {
             outputText = GenAiMessages.outputText(messages);
         }
-        String statusCode = span.status() == null ? null : span.status().code();
+        String statusCode = span.status() == null ? null : clean(span.status().code());
 
         return new ParsedSpan(
                 traceId,
                 spanId,
-                blankToNull(span.parentSpanId()),
+                requireFits(blankToNull(clean(span.parentSpanId())), "parentSpanId", 32),
                 name,
-                blankToNull(span.kind()),
-                statusCode,
+                requireFits(blankToNull(clean(span.kind())), "kind", 32),
+                requireFits(statusCode, "status code", 32),
                 parseUnixNano(span.startTimeUnixNano()),
                 parseUnixNano(span.endTimeUnixNano()),
                 attributes,
@@ -119,7 +120,7 @@ public class OtlpTraceParser {
                 value = structured == null ? null : GenAiMessages.toJson(structured);
             }
             if (value != null) {
-                flat.put(kv.key(), value);
+                flat.put(clean(kv.key()), value instanceof String text ? clean(text) : value);
             }
         }
         return flat;
@@ -154,6 +155,25 @@ public class OtlpTraceParser {
             throw new IllegalArgumentException("Span missing required field: " + field);
         }
         return value;
+    }
+
+    private static String requireFits(String value, String field, int maxLength) {
+        if (value != null && value.length() > maxLength) {
+            throw new IllegalArgumentException("Span field is too long: " + field);
+        }
+        return value;
+    }
+
+    /** Counts characters like PostgreSQL does, so that an emoji is one character and is never cut in half. */
+    private static String shorten(String value, int maxLength) {
+        return value.codePointCount(0, value.length()) <= maxLength
+                ? value
+                : value.substring(0, value.offsetByCodePoints(0, maxLength));
+    }
+
+    /** Removes the NUL character, which PostgreSQL cannot store. */
+    private static String clean(String value) {
+        return value == null ? null : value.replace("\0", "");
     }
 
     private static String blankToNull(String value) {

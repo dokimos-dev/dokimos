@@ -13,12 +13,14 @@ import dev.dokimos.server.entity.Trace;
 import dev.dokimos.server.entity.TraceEvalJob;
 import dev.dokimos.server.entity.TraceEvalRule;
 import dev.dokimos.server.entity.TraceMatchType;
+import dev.dokimos.server.entity.TraceSpan;
 import dev.dokimos.server.repository.LlmConnectionRepository;
 import dev.dokimos.server.repository.ProjectRepository;
 import dev.dokimos.server.repository.TraceEvalJobRepository;
 import dev.dokimos.server.repository.TraceEvalRuleRepository;
 import dev.dokimos.server.repository.TraceRepository;
 import dev.dokimos.server.repository.TraceSpanRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +30,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -35,8 +39,10 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -142,6 +148,9 @@ class TraceIngestPostgresTest {
 
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private TraceIngestService ingestService;
@@ -296,7 +305,7 @@ class TraceIngestPostgresTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void parallelRequestsWithTheSameTracesInAnotherOrderDoNotBlockEachOther() throws Exception {
+    void parallelRequestsWithTheSameTracesInAnotherOrderDoNotDeadlock() throws Exception {
         assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres deadlock verification");
 
         Project project = projectWithRuleFor("chat");
@@ -357,10 +366,82 @@ class TraceIngestPostgresTest {
                 project,
                 span("trace-shared", "span-1", "call", null).replaceFirst("\\{", "{\"kind\": \"CLIENT\", "),
                 span("trace-shared", "span-1", "call", null).replaceFirst("\\{", "{\"kind\": \"SERVER\", "),
-                span("trace-shared", "span-1", "other", null))));
+                span("trace-shared", "span-1", "other", null),
+                span("trace-shared", "span-1", "other", null).replace("\"4\"", "\"5\""))));
 
         assertThat(traceRepository.findByTraceId("trace-shared").orElseThrow().getSpanCount())
-                .isEqualTo(3);
+                .isEqualTo(4);
+    }
+
+    @Test
+    void doesNotWriteStoredSpansAgain() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres update verification");
+
+        Project project = projectWithRuleFor("chat");
+        Statistics statistics = entityManager
+                .getEntityManagerFactory()
+                .unwrap(SessionFactory.class)
+                .getStatistics();
+        statistics.setStatisticsEnabled(true);
+        long updatesBefore =
+                statistics.getEntityStatistics(TraceSpan.class.getName()).getUpdateCount();
+
+        String[] spans = new String[5];
+        for (int i = 0; i < spans.length; i++) {
+            spans[i] = span("trace-update-" + i, "span-1", "chat", null)
+                    .replace("[{", "[{\"key\": \"gen_ai.usage.input_tokens\", \"value\": {\"intValue\": \"12\"}}, {");
+        }
+        ingestService.ingest(decode(request(project, spans)));
+        entityManager.flush();
+
+        assertThat(statistics.getEntityStatistics(TraceSpan.class.getName()).getUpdateCount())
+                .isEqualTo(updatesBefore);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void sweeperSkipsAnExpiredTraceThatARequestHasLocked() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres sweep verification");
+
+        Instant past = Instant.now().minusSeconds(60);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        for (String traceId : List.of("trace-sweep-locked", "trace-sweep-free")) {
+            transaction.executeWithoutResult(status -> traceRepository.findOrCreateLocked(traceId, past, past));
+        }
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            transaction.executeWithoutResult(status -> {
+                traceRepository.findOrCreateLocked(
+                        "trace-sweep-locked", past, Instant.now().plusSeconds(60));
+                assertThat(executor.submit(() -> sweeper.sweep())).succeedsWithin(Duration.ofSeconds(10));
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(traceRepository.findByTraceId("trace-sweep-locked")).isPresent();
+        assertThat(traceRepository.findByTraceId("trace-sweep-free")).isEmpty();
+    }
+
+    @Test
+    void storesTheOtherSpansWhenOneHasValuesThatDoNotFit() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres value verification");
+
+        Project project = projectWithRuleFor("chat");
+        TraceIngestResponse response = ingestService.ingest(decode(request(
+                project,
+                span("trace-values", "span-1", "chat", null),
+                span("trace-values", "s".repeat(33), "chat", null),
+                span("trace-values", "span-2", "n".repeat(600), null),
+                span("trace-values", "span-3", "a\\u0000b", null).replace("\"4\"", "\"4\\u0000\""))));
+        entityManager.flush();
+
+        assertThat(response.acceptedSpans()).isEqualTo(3);
+        assertThat(response.rejectedSpans()).isEqualTo(1);
+        assertThat(traceRepository.findByTraceId("trace-values").orElseThrow().getSpans())
+                .extracting(TraceSpan::getName)
+                .containsExactlyInAnyOrder("chat", "n".repeat(512), "ab");
     }
 
     @Test

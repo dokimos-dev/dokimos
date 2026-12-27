@@ -134,22 +134,44 @@ public class TraceIngestService {
 
     /**
      * Tells whether a span was sent before. The span id alone is not enough: a client span and a server
-     * span can share one, and an application that sets its own ids can use one twice.
+     * span can share one, and an application that sets its own ids can use one twice. An exporter that
+     * sends a request again sends the same content.
      */
-    private record SpanKey(String spanId, String kind, String name, Long start, Long end) {
+    private record SpanKey(
+            String spanId,
+            String parentSpanId,
+            String kind,
+            String name,
+            String statusCode,
+            Long start,
+            Long end,
+            String inputText,
+            String outputText) {
 
         static SpanKey of(TraceSpan span) {
             return new SpanKey(
                     span.getSpanId(),
+                    span.getParentSpanId(),
                     span.getKind(),
                     span.getName(),
+                    span.getStatusCode(),
                     span.getStartTimeUnixNano(),
-                    span.getEndTimeUnixNano());
+                    span.getEndTimeUnixNano(),
+                    span.getInputText(),
+                    span.getOutputText());
         }
 
         static SpanKey of(ParsedSpan span) {
             return new SpanKey(
-                    span.spanId(), span.kind(), span.name(), span.startTimeUnixNano(), span.endTimeUnixNano());
+                    span.spanId(),
+                    span.parentSpanId(),
+                    span.kind(),
+                    span.name(),
+                    span.statusCode(),
+                    span.startTimeUnixNano(),
+                    span.endTimeUnixNano(),
+                    span.inputText(),
+                    span.outputText());
         }
     }
 

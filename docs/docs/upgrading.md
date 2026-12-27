@@ -10,6 +10,17 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.3.0
+
+The code of the libraries is the same, so you only need the new version number.
+
+If you run the server, update it too. Earlier versions could lose spans when an exporter sent one trace in parallel requests. Two things change for clients of `POST /api/v1/traces`:
+
+- A request that conflicts with another change gets a 503 instead of a 409. OpenTelemetry exporters send it again on their own. If you wrote your own client, let it send the request again after a 503.
+- `acceptedSpans` in the response counts the spans of the request. Before, it counted all spans of the trace.
+
+Spans that an earlier version stored twice stay in the database.
+
 ## From 1.2.0
 
 Two agent evaluators find problems that they missed before, so their scores can go down:

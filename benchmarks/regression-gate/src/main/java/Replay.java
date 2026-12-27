@@ -34,12 +34,12 @@ import java.util.stream.Stream;
  */
 public final class Replay {
 
-    private static final List<String> SCORES = List.of("Tool Correctness", "Correct Answer");
+    static final List<String> SCORES = List.of("Tool Correctness", "Correct Answer");
     private static final Map<String, Double> THRESHOLDS = Map.of("Tool Correctness", 1.0, "Correct Answer", 0.7);
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Recorded runs by variant and message. */
-    private static final Map<SupportAgent.Variant, Map<Integer, List<JsonNode>>> RUNS =
+    static final Map<SupportAgent.Variant, Map<Integer, List<JsonNode>>> RUNS =
             new EnumMap<>(SupportAgent.Variant.class);
 
     /** Messages 4 and 9 ask about the order that the tool gets wrong. */
@@ -76,13 +76,7 @@ public final class Replay {
     }
 
     public static void main(String[] args) throws Exception {
-        for (String line : Files.readAllLines(Path.of(args[0]))) {
-            JsonNode run = JSON.readTree(line);
-            RUNS.computeIfAbsent(SupportAgent.Variant.valueOf(run.get("variant").asText()), v -> new HashMap<>())
-                    .computeIfAbsent(run.get("message").asInt(), m -> new ArrayList<>())
-                    .add(run);
-        }
-        checkPoolSizes();
+        load(Path.of(args[0]));
         int builds = Integer.parseInt(args[1]);
 
         System.out.printf("%-18s %-16s %7s %11s  %s%n", "app", "gate", "fails", "extra runs", "most named messages");
@@ -109,6 +103,16 @@ public final class Replay {
         for (Gate gate : List.of(Gate.FIVE_BASELINE_RUNS, Gate.DEFAULT)) {
             sometimesWrong(gate, builds);
         }
+    }
+
+    static void load(Path recording) throws IOException {
+        for (String line : Files.readAllLines(recording)) {
+            JsonNode run = JSON.readTree(line);
+            RUNS.computeIfAbsent(SupportAgent.Variant.valueOf(run.get("variant").asText()), v -> new HashMap<>())
+                    .computeIfAbsent(run.get("message").asInt(), m -> new ArrayList<>())
+                    .add(run);
+        }
+        checkPoolSizes();
     }
 
     /** One message about an order gets a wrong answer in only some of its runs. */
@@ -209,7 +213,7 @@ public final class Replay {
         return experiment.build();
     }
 
-    private record RecordedScore(String name) implements Evaluator {
+    record RecordedScore(String name) implements Evaluator {
 
         @Override
         public EvalResult evaluate(EvalTestCase testCase) {
@@ -223,7 +227,7 @@ public final class Replay {
         }
     }
 
-    private static Map<Integer, Iterator<JsonNode>> shuffled(Map<Integer, List<JsonNode>> runs, Random random) {
+    static Map<Integer, Iterator<JsonNode>> shuffled(Map<Integer, List<JsonNode>> runs, Random random) {
         Map<Integer, Iterator<JsonNode>> shuffled = new HashMap<>();
         runs.forEach((message, recorded) -> {
             List<JsonNode> copy = new ArrayList<>(recorded);

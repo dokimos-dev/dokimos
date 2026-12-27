@@ -4,7 +4,7 @@ How often does the [regression gate](https://dokimos.dev/evaluation/regression-g
 
 ## Results
 
-Each number comes from 2,000 simulated builds with Dokimos 0.36.0.
+Each number comes from 2,000 simulated builds with Dokimos 1.4.0. The results with 0.36.0 were the same.
 
 ### The app did not change
 
@@ -45,6 +45,23 @@ This is the weak spot. Here, one message about an order gets a wrong answer in o
 
 **In a single build, the default gate still misses most messages that are wrong in half of their runs or less.** Each build first runs a message once, and if that answer is right, the gate has no reason to look closer. So no number of baseline runs can get far above 50% in the third row.
 
+### How much the results vary
+
+These numbers are for the app that did not change. `Checks` prints them.
+
+A higher limit does not replace the recheck. When the gate compares single runs and only a drop of more than 0.8 counts, 51.2% of the builds still fail. With ten baseline runs and no recheck, it is 17.2%.
+
+The results depend on the messages. We drew 200 other sets of 24 messages from the same ones, so a set can contain a message more than once:
+
+| Gate | False alarms for 90% of the sets | Median | Highest |
+|---|---|---|---|
+| One baseline run, no recheck | 55.0% to 93.0% | 80.0% | 97.5% |
+| Ten baseline runs, with recheck (default) | 0.0% to 4.5% | 1.5% | 7.0% |
+
+They also depend on the baseline. Each build above draws a new one, but a real project keeps one. We wrote 500 baselines and ran 300 builds with each. With the default gate, 73% of the baselines gave fewer than 2% false alarms, and the median was 0.7%. **About 1 in 10 baselines gave more than 5%, and the worst gave 36%.** If the gate often fails on one message although nothing changed, write the baseline again.
+
+The judge varies too. It scored one answer with exactly the same text 31 times, passed it 24 times and failed it 7 times.
+
 ## How it works
 
 The app is a Spring AI support agent for a small shop. It has two tools and runs on `gpt-5.4-mini`. The dataset has 24 customer messages. Two evaluators score each answer: `ToolCorrectnessEvaluator` checks the tool calls, and an `LLMJudgeEvaluator` on `gpt-4.1-mini` compares the answer with a reference. The app is not perfect: about 15% of its answers fail a check, eight of the 24 messages pass only some of the time, and one never passes.
@@ -56,9 +73,7 @@ The gate with one baseline run and no recheck, the 0.35.0 default, the four chan
 ## Limits
 
 - This is one small app, one dataset and one model provider. Your numbers will differ.
-- The results depend on the messages. With five baseline runs, when we drew other sets from the same 24 messages, the 2% ranged from below 1% to about 3.5%, and the 82% from about 45% to 95%.
-- Some messages are ambiguous. For example, a reference expects a number that the customer did not ask for. Five such messages cause most of the 82%. Clearer messages would lower it.
-- Each simulated build draws a new baseline. A real project keeps one. With five baseline runs, most single baselines gave fewer than 2% false alarms, but about 1 in 20 gave more than 5%.
+- For five messages (items 10, 14, 17, 21 and 23), it is not clear what counts as a right answer. For example, a reference expects a number that the customer did not ask for, or the agent looks up an order although nobody mentioned one. These five cause most of the 82%: without them, 18.7% of the builds fail. Clearer messages would lower the 82%.
 - The other defaults of the gate were chosen on an earlier recording of a similar shop assistant with the same model.
 
 ## Run it yourself
@@ -70,6 +85,12 @@ mvn -q compile exec:java -Dexec.mainClass=Replay -Dexec.args="recordings/runs.js
 ```
 
 It takes one to two minutes. Add `-Ddokimos.version=...` to try another version, from 0.35.0 on.
+
+`Checks` needs no key either and takes about five minutes. It also prints an example of the gate's message:
+
+```bash
+mvn -q compile exec:java -Dexec.mainClass=Checks -Dexec.args="recordings/runs.jsonl"
+```
 
 To record new runs, set `OPENAI_API_KEY`. The arguments are the output file, the runs per message for the unchanged and for the changed apps, and a cost limit in US dollars. Prices are set in `Record.java`.
 

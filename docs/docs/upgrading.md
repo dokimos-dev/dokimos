@@ -10,6 +10,10 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.3.1
+
+The code is the same, so you only need the new version number. The modules for OpenAI, Spring AI Alibaba and Embabel and the server client are now [stable](./api-stability).
+
 ## From 1.3.0
 
 The code of the libraries is the same, so you only need the new version number.

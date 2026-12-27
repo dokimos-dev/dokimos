@@ -7,6 +7,22 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.4.0",
+    date: "December 2026",
+    lead: "Four modules are now stable. The code is the same as in 1.3.1.",
+    groups: [
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Stable modules",
+            body: "The public API of the OpenAI, Spring AI Alibaba, Embabel and server client modules now changes in a breaking way only in a major release.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.3.1",
     date: "December 2026",
     lead: "The server no longer loses spans when one trace arrives in parallel requests.",

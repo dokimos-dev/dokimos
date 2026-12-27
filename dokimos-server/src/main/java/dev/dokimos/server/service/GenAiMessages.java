@@ -140,7 +140,7 @@ final class GenAiMessages {
 
     private static String joinOrNull(List<String> texts) {
         // PostgreSQL rejects the NUL character in a text, and the whole batch with it.
-        String text = String.join("\n\n", texts).replace("\0", "");
+        String text = OtlpTraceParser.clean(String.join("\n\n", texts));
         return text.isBlank() ? null : text;
     }
 }

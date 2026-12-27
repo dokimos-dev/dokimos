@@ -57,7 +57,9 @@ public class TraceSpan {
     private Long endTimeUnixNano;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
+    // Not updatable: a number can come back from JSONB with another type, and Hibernate would then write
+    // every span again at each flush.
+    @Column(columnDefinition = "jsonb", updatable = false)
     private Map<String, Object> attributes;
 
     @Column(name = "input_text", columnDefinition = "text")

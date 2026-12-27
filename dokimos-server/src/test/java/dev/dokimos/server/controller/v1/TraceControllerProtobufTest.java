@@ -2,6 +2,7 @@ package dev.dokimos.server.controller.v1;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
@@ -87,6 +90,22 @@ class TraceControllerProtobufTest extends AbstractControllerTest {
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    /** OTLP exporters send a request again after a 503, but not after a 409 or a 500. */
+    @Test
+    void conflictWithAParallelChangeCanBeRetried() throws Exception {
+        for (RuntimeException conflict : List.of(
+                new DataIntegrityViolationException("rule was deleted"),
+                new CannotAcquireLockException("deadlock detected"))) {
+            when(ingestService.ingest(any())).thenThrow(conflict);
+
+            mockMvc.perform(post("/api/v1/traces")
+                            .contentType("application/x-protobuf")
+                            .content(docsExampleProtobuf()))
+                    .andExpect(status().isServiceUnavailable());
+            reset(ingestService);
+        }
     }
 
     /** Mirrors the OTLP span in docs/docs/server/traces.md, encoded as protobuf instead of JSON. */

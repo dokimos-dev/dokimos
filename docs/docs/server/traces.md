@@ -52,7 +52,11 @@ The response tells you how many spans were accepted, how many were rejected, and
 { "acceptedSpans": 1, "rejectedSpans": 0, "traces": 1 }
 ```
 
-A malformed span (missing trace id, span id, or name) is skipped and counted as rejected. One bad span never fails the rest of the batch.
+A malformed span (missing trace id, span id, or name, or an id, kind, or status code that is too long) is skipped and counted as rejected. One bad span never fails the rest of the batch. A name with more than 512 characters is shortened.
+
+The spans of one trace can arrive in several requests, also in parallel. If an exporter sends a span again, the server counts it as accepted but does not store or score it a second time.
+
+If a request conflicts with another change, for example a rule that is deleted at the same moment, the server stores nothing and returns 503. OTLP exporters then send the request again.
 
 For protobuf, point an OTLP/HTTP exporter at the same endpoint. It sends `application/x-protobuf` for you.
 

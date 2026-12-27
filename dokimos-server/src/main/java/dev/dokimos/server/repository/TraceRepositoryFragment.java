@@ -18,6 +18,15 @@ public interface TraceRepositoryFragment extends ScopedRepository<Trace> {
      */
     Optional<Trace> findByTraceId(String traceId);
 
+    /**
+     * Returns the trace with this OTLP trace id, and creates it if it does not exist. Also sets when it
+     * expires. The row stays locked until the transaction ends, so parallel requests for the same trace
+     * run one after another. A transaction that calls this for several traces must do so in the order of
+     * their ids, or two transactions can wait for each other. Regardless of tenant, like {@link
+     * #findByTraceId}.
+     */
+    Trace findOrCreateLocked(String traceId, Instant now, Instant expiresAt);
+
     /** Lists traces newest first within the scope, paginated. */
     Page<Trace> findAllOrdered(Pageable pageable, TenantScope scope);
 
@@ -26,7 +35,8 @@ public interface TraceRepositoryFragment extends ScopedRepository<Trace> {
 
     /**
      * Deletes traces whose retention window has closed, across all tenants; spans and trace eval jobs
-     * cascade. Runs off the request thread, so it is unrestricted.
+     * cascade. Skips a trace that an ingest request has locked, because the request extends its retention.
+     * Runs off the request thread, so it is unrestricted.
      */
     int deleteExpired(Instant cutoff);
 }

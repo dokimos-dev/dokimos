@@ -4,7 +4,6 @@ import dev.dokimos.server.entity.Trace;
 import dev.dokimos.server.tenant.AbstractScopedRepository;
 import dev.dokimos.server.tenant.TenantScope;
 import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaDelete;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 import java.time.Instant;
@@ -32,6 +31,23 @@ public class TraceRepositoryFragmentImpl extends AbstractScopedRepository<Trace>
     }
 
     @Override
+    public Trace findOrCreateLocked(String traceId, Instant now, Instant expiresAt) {
+        // One statement that waits for a parallel insert, update or delete of the row, and then locks it.
+        entityManager
+                .createNativeQuery("""
+                        INSERT INTO traces (id, trace_id, span_count, created_at, expires_at)
+                        VALUES (:id, :traceId, 0, :now, :expiresAt)
+                        ON CONFLICT (trace_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
+                        """)
+                .setParameter("id", UUID.randomUUID())
+                .setParameter("traceId", traceId)
+                .setParameter("now", now)
+                .setParameter("expiresAt", expiresAt)
+                .executeUpdate();
+        return findByTraceId(traceId).orElseThrow();
+    }
+
+    @Override
     public Page<Trace> findAllOrdered(Pageable pageable, TenantScope scope) {
         return finder().findPage(scope, null, (cb, root) -> List.of(cb.desc(root.get("createdAt"))), pageable);
     }
@@ -47,15 +63,17 @@ public class TraceRepositoryFragmentImpl extends AbstractScopedRepository<Trace>
 
     @Override
     public int deleteExpired(Instant cutoff) {
-        // Flush then delete then clear, mirroring the prior @Modifying(flushAutomatically,
-        // clearAutomatically) so managed spans (with their perpetually dirty JSONB maps) are not
-        // re-flushed against rows the cascade has already removed.
+        // Flush then delete then clear, so managed spans are not flushed again after the cascade has
+        // removed their rows. Skipping locked rows means the sweep never waits for an ingest request,
+        // which could otherwise end in a deadlock.
         entityManager.flush();
-        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        CriteriaDelete<Trace> delete = cb.createCriteriaDelete(Trace.class);
-        Root<Trace> root = delete.from(Trace.class);
-        delete.where(cb.lessThanOrEqualTo(root.get("expiresAt"), cutoff));
-        int removed = entityManager.createQuery(delete).executeUpdate();
+        int removed = entityManager
+                .createNativeQuery("""
+                        DELETE FROM traces WHERE id IN (
+                            SELECT id FROM traces WHERE expires_at <= :cutoff FOR UPDATE SKIP LOCKED)
+                        """)
+                .setParameter("cutoff", cutoff)
+                .executeUpdate();
         entityManager.clear();
         return removed;
     }

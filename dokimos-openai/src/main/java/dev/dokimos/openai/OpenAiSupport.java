@@ -13,7 +13,6 @@ import com.openai.models.chat.completions.ChatCompletionMessage;
 import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
 import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 import com.openai.models.chat.completions.ChatCompletionTool;
-import dev.dokimos.core.Experimental;
 import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -41,7 +40,6 @@ import java.util.function.Function;
  * EvalTestCase testCase = trace.toTestCase(userMessage, OpenAiSupport.toToolDefinitions(tools));
  * }</pre>
  */
-@Experimental
 public final class OpenAiSupport {
 
     // Version 5 of the SDK changed the return type of getters such as name() to Optional. The raw getters such as

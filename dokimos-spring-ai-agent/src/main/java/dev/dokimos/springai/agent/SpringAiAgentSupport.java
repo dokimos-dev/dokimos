@@ -32,7 +32,7 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
  * Evaluates agents built with Spring AI Agent.
  *
  * <p><strong>Experimental.</strong> Spring AI Agent is still incubating and its API may change, so this
- * class may change with it in any release.
+ * class may change with it in a minor release.
  *
  * <pre>{@code
  * Experiment.builder()

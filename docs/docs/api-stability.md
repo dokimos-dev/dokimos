@@ -18,9 +18,11 @@ This page shows which parts of Dokimos you can rely on, which may still change, 
 
 - The simulation and generation of conversations: `ConversationSimulator`, `ConversationalApplication`, `SimulatedUser`, `LLMSimulatedUser`, `UserPersonas`, `ScenarioSeed` and `GoldenGenerator`
 - `PlanQualityEvaluator` and `PlanAdherenceEvaluator`
-- The modules `dokimos-adk-java`, `dokimos-adk-kotlin`, `dokimos-embabel`, `dokimos-langfuse`, `dokimos-mcp-client`, `dokimos-openai`, `dokimos-server-client`, `dokimos-spring-ai-agent` and `dokimos-spring-ai-alibaba`
+- The modules `dokimos-adk-java`, `dokimos-adk-kotlin`, `dokimos-langfuse`, `dokimos-mcp-client` and `dokimos-spring-ai-agent`
 
 The Kotlin functions for these types, such as `simulator` and `planQuality`, are experimental too. Scoring a conversation with `TrajectoryEvaluator` is stable.
+
+The modules `dokimos-embabel`, `dokimos-openai`, `dokimos-server-client` and `dokimos-spring-ai-alibaba` are stable from 1.4.0 on.
 
 ## Version numbers
 
@@ -55,7 +57,7 @@ The same rules apply to these parts of the [server](./server/overview):
 
 - **Database**: a new server upgrades the database of an older one when it starts. Going back to an older server is not supported, so make a backup first. The minimum PostgreSQL version can go up in a minor release.
 - **HTTP API**: the `/api/v1` endpoints described in these docs keep their paths, and the fields of their requests and responses keep their names and meaning. So does the [webhook payload](./server/alerting#payload). They can get new optional fields and new values, so ignore the ones you do not know. Other endpoints serve the web UI and can change in any release.
-- **Reporter**: a new server accepts results from older versions of `dokimos-server-client`, although the Java API of that module is experimental. Update the server before the libraries, because an older server drops fields it does not know without an error.
+- **Reporter**: a new server accepts results from older versions of `dokimos-server-client`. Update the server before the libraries, because an older server drops fields it does not know without an error.
 - **Settings**: the Dokimos settings on the [configuration page](./server/configuration) keep working. Any release can move to a new Spring Boot version, also a major one, and that can rename Spring Boot properties. The release notes say so.
 
 The web UI can change in any release. The MCP server is not covered by this page.

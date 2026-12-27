@@ -3,7 +3,6 @@ package dev.dokimos.server.client;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.dokimos.core.Experimental;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.Reporter;
 import dev.dokimos.core.RunHandle;
@@ -42,7 +41,6 @@ import org.slf4j.LoggerFactory;
  * Requests use exponential-backoff retries (3 attempts) and idempotency keys so retried POSTs
  * deduplicate server-side.
  */
-@Experimental
 public class DokimosServerReporter implements Reporter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DokimosServerReporter.class);

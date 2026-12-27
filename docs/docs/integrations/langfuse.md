@@ -9,9 +9,7 @@ import TabItem from '@theme/TabItem';
 
 `LangfuseReporter` sends the results of your experiments to [Langfuse](https://langfuse.com). You run the evaluation in JUnit or in a main method as before, and compare the runs in the Langfuse UI.
 
-:::caution Experimental
-This module may change in any minor release. See [API stability](../api-stability).
-:::
+This module is new, so its API may still change in a minor release. See [API stability](../api-stability).
 
 :::warning Your data leaves the machine
 The reporter sends the inputs, outputs, expected outputs and metadata of each example to Langfuse, and also the reasons of the evaluators and the error messages. With Langfuse Cloud, this data goes to a third party. See [Leave out or redact data](#leave-out-or-redact-data).

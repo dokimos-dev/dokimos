@@ -12,7 +12,6 @@ import com.embabel.agent.core.hitl.AwaitableResponseException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.CallMetrics;
-import dev.dokimos.core.Experimental;
 import dev.dokimos.core.PriceTable;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -62,7 +61,6 @@ import java.util.Set;
  * <p>The tools of one run may finish on several threads. The collector is meant for a single agent run.
  * To reuse one instance across runs, call {@link #reset()} between runs.
  */
-@Experimental
 public final class EmbabelTraceCollector implements AgenticEventListener {
 
     private static final ObjectMapper TOOL_ARG_MAPPER = new ObjectMapper();
@@ -86,8 +84,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
     /**
      * Receives every {@link AgentProcessEvent} for the run and dispatches by concrete type.
      *
-     * <p>This is the single surface that reads Embabel event fields: a pre-1.0 field rename is a
-     * one-method fix. {@link ToolCallResponseEvent}s are mapped to {@link ToolCall}s and
+     * <p>{@link ToolCallResponseEvent}s are mapped to {@link ToolCall}s and
      * {@link AgentProcessCompletedEvent} sets the final response; all other events are ignored.
      *
      * @param event the process event, never null in practice

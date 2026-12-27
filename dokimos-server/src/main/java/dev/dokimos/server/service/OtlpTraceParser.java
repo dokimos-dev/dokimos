@@ -1,5 +1,7 @@
 package dev.dokimos.server.service;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import dev.dokimos.server.dto.v1.otlp.OtlpExportTraceServiceRequest;
 import dev.dokimos.server.dto.v1.otlp.OtlpKeyValue;
 import dev.dokimos.server.dto.v1.otlp.OtlpResourceSpans;
@@ -171,9 +173,12 @@ public class OtlpTraceParser {
                 : value.substring(0, value.offsetByCodePoints(0, maxLength));
     }
 
-    /** Removes the NUL character, which PostgreSQL cannot store. */
-    private static String clean(String value) {
-        return value == null ? null : value.replace("\0", "");
+    /**
+     * Returns the text as PostgreSQL stores it, so that it still equals the stored text when a span is sent
+     * again: without the NUL character, and with a question mark for half of a surrogate pair.
+     */
+    static String clean(String value) {
+        return value == null ? null : new String(value.replace("\0", "").getBytes(UTF_8), UTF_8);
     }
 
     private static String blankToNull(String value) {

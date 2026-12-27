@@ -89,7 +89,10 @@ public class TraceController {
      */
     @ExceptionHandler({DataIntegrityViolationException.class, ConcurrencyFailureException.class})
     ResponseEntity<Map<String, Object>> handleConflict(DataAccessException ex) {
-        LOGGER.warn("Trace request conflicted with a parallel change, the client can retry it", ex);
+        // Only the cause: the full exception contains the values of the failed statement.
+        LOGGER.warn(
+                "Trace request conflicted with a parallel change, the client can retry it: {}",
+                ex.getMostSpecificCause().getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of(
                         "error", "Service Unavailable",

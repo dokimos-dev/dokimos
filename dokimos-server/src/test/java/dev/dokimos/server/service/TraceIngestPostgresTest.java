@@ -356,6 +356,29 @@ class TraceIngestPostgresTest {
         assertThat(jobRepository.findByTracePk(trace.getId())).hasSize(2);
     }
 
+    /** PostgreSQL stores half of an emoji as a question mark. */
+    @Test
+    void recognizesASpanAgainWhenItsTextEndsInHalfAnEmoji() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres text verification");
+
+        Project project = projectWithRuleFor("chat");
+        String output = span("trace-emoji", "span-1", "chat", null).replace("\"4\"", "\"hi \\ud83d\"");
+        String message =
+                "[{\\\"role\\\":\\\"assistant\\\",\\\"parts\\\":[{\\\"type\\\":\\\"text\\\",\\\"content\\\":\\\"hi \\\\ud83d\\\"}]}]";
+        String messages = span("trace-emoji", "span-2", "chat", null)
+                .replace("\"output\"", "\"gen_ai.output.messages\"")
+                .replace("\"4\"", "\"" + message + "\"");
+        for (int i = 0; i < 2; i++) {
+            ingestService.ingest(decode(request(project, output, messages)));
+            entityManager.flush();
+            entityManager.clear();
+        }
+
+        assertThat(traceRepository.findByTraceId("trace-emoji").orElseThrow().getSpans())
+                .extracting(TraceSpan::getOutputText)
+                .containsExactly("hi ?", "hi ?");
+    }
+
     /** A client span and a server span can share one ID, as in Zipkin. Neither may be dropped. */
     @Test
     void keepsDifferentSpansThatShareAnId() throws Exception {

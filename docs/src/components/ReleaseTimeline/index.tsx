@@ -7,6 +7,39 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.3.1",
+    date: "December 2026",
+    lead: "The server no longer loses spans when one trace arrives in parallel requests.",
+    groups: [
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Conflicts on the trace endpoint",
+            body: "The server returns 503 instead of 409, so that OpenTelemetry exporters send the request again.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Parallel trace requests",
+            body: "The server stores all spans, and the span count is right.",
+          },
+          {
+            title: "Spans that are sent again",
+            body: "They are stored and scored once.",
+          },
+          {
+            title: "Values that cannot be stored",
+            body: "The server skips only the span that has them, not the whole request.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.3.0",
     date: "December 2026",
     lead: "The server reads traces from more frameworks. Two agent evaluators are stricter, so scores can change.",

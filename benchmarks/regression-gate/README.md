@@ -4,7 +4,7 @@ How often does the [regression gate](https://dokimos.dev/evaluation/regression-g
 
 ## Results
 
-Each number comes from 2,000 simulated builds with Dokimos 1.4.0. The results with 0.36.0 were the same.
+Unless noted, each number comes from 2,000 simulated builds with Dokimos 1.4.0. The results with 0.36.0 were the same.
 
 ### The app did not change
 
@@ -51,22 +51,24 @@ These numbers are for the app that did not change. `Checks` prints them.
 
 A higher limit does not replace the recheck. When the gate compares single runs and only a drop of more than 0.8 counts, 51.2% of the builds still fail. With ten baseline runs and no recheck, it is 17.2%.
 
-The results depend on the messages. We drew 200 other sets of 24 messages from the same ones, so a set can contain a message more than once:
+The results depend on the messages. We drew 200 other sets of 24 messages from the same ones, so a set can contain a message more than once, and ran 200 builds with each:
 
 | Gate | False alarms for 90% of the sets | Median | Highest |
 |---|---|---|---|
 | One baseline run, no recheck | 55.0% to 93.0% | 80.0% | 97.5% |
 | Ten baseline runs, with recheck (default) | 0.0% to 4.5% | 1.5% | 7.0% |
 
-They also depend on the baseline. Each build above draws a new one, but a real project keeps one. We wrote 500 baselines and ran 300 builds with each. With the default gate, 73% of the baselines gave fewer than 2% false alarms, and the median was 0.7%. **About 1 in 10 baselines gave more than 5%, and the worst gave 36%.** If the gate often fails on one message although nothing changed, write the baseline again.
+They also depend on the baseline. Each build above draws a new one, but a real project keeps one. We wrote 500 baselines and ran 300 builds with each. With the default gate, 73% of the baselines gave fewer than 2% false alarms, and the median was 0.7%. **About 1 in 10 baselines gave more than 5%.** With other random seeds, it was 6% to 8%. A few baselines are much worse: the worst one here gave 36%. The builds draw from the 30 runs that the baseline did not use, which makes these extreme cases somewhat worse.
 
-The judge varies too. It scored one answer with exactly the same text 31 times, passed it 24 times and failed it 7 times.
+If the gate often fails on one message although nothing changed, look at the answers first, and then write the baseline again on the commit it came from. On the current code, this could accept a change that the gate missed.
+
+The judge varies too. 176 answers occur more than once with exactly the same text, and two of them did not always get the same verdict. The worse one passed 24 of 31 times, the other one 34 of 35 times.
 
 ## How it works
 
 The app is a Spring AI support agent for a small shop. It has two tools and runs on `gpt-5.4-mini`. The dataset has 24 customer messages. Two evaluators score each answer: `ToolCorrectnessEvaluator` checks the tool calls, and an `LLMJudgeEvaluator` on `gpt-4.1-mini` compares the answer with a reference. The app is not perfect: about 15% of its answers fail a check, eight of the 24 messages pass only some of the time, and one never passes.
 
-`Record` ran the unchanged app 40 times on each message, and each changed app 11 times. For the wrong order, it ran only the two messages about that order, and the replay uses unchanged runs for the rest. That is 1,774 agent runs, for about $1 at list prices. `Replay` then runs the real gate on random draws from the recording. A single build never uses a recorded run twice.
+`Record` ran the unchanged app 40 times on each message, and each changed app 11 times. For the wrong order, it ran only the two messages about that order, and the replay uses unchanged runs for the rest. That is 1,774 agent runs, for about $1 at list prices. `Replay` then runs the real gate on random draws from the recording. A single build in `Replay` never uses a recorded run twice. In `Checks`, the copies of a repeated message can share runs.
 
 The gate with one baseline run and no recheck, the 0.35.0 default, the four changes and the goals (at most 5% false alarms, at least 80% of the changes caught) were fixed before the recording. The other gates and the changes that happen only some of the time were added later. Ten baseline runs became the default because of the results for these changes, so the last table is not an independent test of that choice. An older recording of another agent showed a similar gain.
 
@@ -86,7 +88,7 @@ mvn -q compile exec:java -Dexec.mainClass=Replay -Dexec.args="recordings/runs.js
 
 It takes one to two minutes. Add `-Ddokimos.version=...` to try another version, from 0.35.0 on.
 
-`Checks` needs no key either and takes about five minutes. It also prints an example of the gate's message:
+`Checks` needs no key either and takes about five minutes. It also prints how often each message passed and an example of the gate's message:
 
 ```bash
 mvn -q compile exec:java -Dexec.mainClass=Checks -Dexec.args="recordings/runs.jsonl"

@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 public final class Replay {
 
     static final List<String> SCORES = List.of("Tool Correctness", "Correct Answer");
-    private static final Map<String, Double> THRESHOLDS = Map.of("Tool Correctness", 1.0, "Correct Answer", 0.7);
+    static final Map<String, Double> THRESHOLDS = Map.of("Tool Correctness", 1.0, "Correct Answer", 0.7);
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Recorded runs by variant and message. */

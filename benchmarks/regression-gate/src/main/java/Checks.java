@@ -46,12 +46,43 @@ public final class Checks {
 
     public static void main(String[] args) throws Exception {
         Replay.load(Path.of(args[0]));
+        passes();
         biggerDrops();
         ambiguousMessages();
         otherMessages();
         singleBaselines();
         judge();
         exampleOutput();
+        delete(DIR);
+    }
+
+    /** Counts how many recorded answers pass both checks. */
+    private static void passes() {
+        System.out.printf("%-54s %14s %14s%n", "Runs that pass both checks", "unchanged", "cheaper model");
+        for (int message : ALL) {
+            System.out.printf(
+                    "%-54s %14s %14s%n",
+                    "item-" + message + " " + Messages.all().get(message).input(),
+                    passed(unchanged(message)),
+                    passed(Replay.RUNS.get(SupportAgent.Variant.CHEAPER_MODEL).get(message)));
+        }
+        System.out.printf(
+                "%-54s %14s %14s%n%n",
+                "all messages",
+                passed(allRuns(SupportAgent.Variant.UNCHANGED)),
+                passed(allRuns(SupportAgent.Variant.CHEAPER_MODEL)));
+    }
+
+    private static List<JsonNode> allRuns(SupportAgent.Variant variant) {
+        return Replay.RUNS.get(variant).values().stream().flatMap(List::stream).toList();
+    }
+
+    private static String passed(List<JsonNode> runs) {
+        long passed = runs.stream()
+                .filter(run -> Replay.SCORES.stream()
+                        .allMatch(score -> run.get(score).asDouble() >= Replay.THRESHOLDS.get(score)))
+                .count();
+        return passed + " of " + runs.size();
     }
 
     /** Lets the gate react only to drops of more than 0.8. */
@@ -114,8 +145,10 @@ public final class Checks {
             delete(baseline);
         }
         print("one baseline", rates);
-        print("baselines with fewer than 2% false alarms", 100.0 * rates.stream().filter(r -> r < 2).count() / rates.size());
-        print("baselines with more than 5% false alarms", 100.0 * rates.stream().filter(r -> r > 5).count() / rates.size());
+        long few = rates.stream().filter(rate -> rate < 2).count();
+        long many = rates.stream().filter(rate -> rate > 5).count();
+        print("baselines with fewer than 2% false alarms", 100.0 * few / rates.size());
+        print("baselines with more than 5% false alarms", 100.0 * many / rates.size());
     }
 
     /** Compares the judge's scores for answers to a message that have exactly the same text. */
@@ -124,9 +157,12 @@ public final class Checks {
         Replay.RUNS.values().forEach(messages -> messages.forEach((message, runs) -> runs.forEach(run -> scores
                 .computeIfAbsent(message + ": " + run.get("answer").asText(), a -> new ArrayList<>())
                 .add(run.get("Correct Answer").asDouble()))));
-        System.out.println("\nAnswers with the same text that the judge passed at some times and failed at others");
+        System.out.printf(
+                "%n%d answers occur more than once with the same text. The judge changed its verdict on:%n",
+                scores.values().stream().filter(s -> s.size() > 1).count());
+        double threshold = Replay.THRESHOLDS.get("Correct Answer");
         scores.forEach((answer, s) -> {
-            long passed = s.stream().filter(score -> score >= 0.7).count();
+            long passed = s.stream().filter(score -> score >= threshold).count();
             if (passed > 0 && passed < s.size()) {
                 System.out.printf("passed %d of %d  item-%s%n", passed, s.size(), answer);
             }
@@ -136,7 +172,8 @@ public final class Checks {
     /** Prints what the gate says about the cheaper model in the first simulated build. */
     private static void exampleOutput() {
         Random random = new Random(0);
-        Map<Integer, Iterator<JsonNode>> unchanged = Replay.shuffled(Replay.RUNS.get(SupportAgent.Variant.UNCHANGED), random);
+        Map<Integer, Iterator<JsonNode>> unchanged =
+                Replay.shuffled(Replay.RUNS.get(SupportAgent.Variant.UNCHANGED), random);
         Map<Integer, Iterator<JsonNode>> cheaper =
                 Replay.shuffled(Replay.RUNS.get(SupportAgent.Variant.CHEAPER_MODEL), random);
         Path baseline = tempFile();

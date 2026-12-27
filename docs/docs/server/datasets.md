@@ -145,7 +145,7 @@ The resolver reads two environment variables.
 | `DOKIMOS_SERVER_URL` | Base URL of the server to fetch from |
 | `DOKIMOS_API_KEY` | Bearer key, when the server requires one |
 
-When `DOKIMOS_SERVER_URL` is unset, the resolver stays inert and resolves nothing. The same test then runs offline against file-based datasets. You do not need to configure the server to run your tests locally.
+If `DOKIMOS_SERVER_URL` is not set, a `dataset://` URI fails with an error that names the variable. Tests that use file-based datasets do not need the server.
 
 ## Offline cache
 

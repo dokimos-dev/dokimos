@@ -84,8 +84,7 @@ public final class EmbabelTraceCollector implements AgenticEventListener {
     /**
      * Receives every {@link AgentProcessEvent} for the run and dispatches by concrete type.
      *
-     * <p>This is the single surface that reads Embabel event fields: a pre-1.0 field rename is a
-     * one-method fix. {@link ToolCallResponseEvent}s are mapped to {@link ToolCall}s and
+     * <p>{@link ToolCallResponseEvent}s are mapped to {@link ToolCall}s and
      * {@link AgentProcessCompletedEvent} sets the final response; all other events are ignored.
      *
      * @param event the process event, never null in practice

@@ -56,10 +56,9 @@ public final class EmbabelSupport {
     /**
      * Creates a fresh collector and registers it on a default {@link ProcessOptions}.
      *
-     * <p>Read the resulting options off the returned collector is not possible directly; prefer
-     * {@link #attach(ProcessOptions, EmbabelTraceCollector)} when you need to keep the options. This
-     * convenience overload registers the collector on the {@link AgentInvocation.Builder} instead and
-     * returns the collector for {@link EmbabelTraceCollector#trace()} after the run.
+     * <p>Sets these options on the builder and replaces options that you set on it before. If you need
+     * your own options, use {@link #attach(ProcessOptions, EmbabelTraceCollector)}. After the run, call
+     * {@link EmbabelTraceCollector#trace()} on the returned collector.
      *
      * @param invocationBuilder the invocation builder to configure, never null
      * @return the registered collector

@@ -36,10 +36,10 @@ import org.slf4j.LoggerFactory;
  * goes to the network so newly published versions are picked up; once it resolves to a concrete
  * version a pinned cache entry is written.
  * <p>
- * Discovered via {@link java.util.ServiceLoader}; the no-arg constructor reads
- * {@code DOKIMOS_SERVER_URL} and {@code DOKIMOS_API_KEY} from the environment at
- * {@link #supports(String)} time, so a JVM that never sets the variable keeps the resolver inert
- * and lets the next resolver in the chain handle the URI.
+ * Discovered via {@link java.util.ServiceLoader}. A resolver from the no-arg constructor reads
+ * {@code DOKIMOS_SERVER_URL} and {@code DOKIMOS_API_KEY} from the environment when it resolves a URI.
+ * If the server URL is not set, {@link #resolve(String)} fails. URIs with another scheme are left to
+ * the other resolvers.
  */
 public class ServerDatasetResolver implements DatasetResolver {
 
@@ -85,7 +85,7 @@ public class ServerDatasetResolver implements DatasetResolver {
      * Package-private constructor for tests.
      * <p>
      * When {@code serverUrl} is {@code null} the resolver behaves as if {@code DOKIMOS_SERVER_URL}
-     * were unset (so {@link #supports(String)} returns {@code false}).
+     * were unset (so {@link #resolve(String)} fails).
      *
      * @param serverUrl  the server base URL, or {@code null} to simulate unset env
      * @param apiKey     bearer key, or {@code null} for unauthenticated requests
@@ -104,9 +104,9 @@ public class ServerDatasetResolver implements DatasetResolver {
     /**
      * Indicates whether this resolver will attempt the given URI.
      * <p>
-     * Returns {@code false} for non {@code dataset://} URIs and when no server URL is configured,
-     * so the registry can fall through to file/classpath resolvers. Malformed URIs are accepted
-     * here and rejected in {@link #resolve(String)} with a precise error message.
+     * Returns {@code true} for every {@code dataset://} URI, and {@code false} for all others, so the
+     * registry can fall through to file/classpath resolvers. A malformed URI or a missing server URL is
+     * accepted here and rejected in {@link #resolve(String)} with a precise error message.
      */
     @Override
     public boolean supports(String uri) {
@@ -119,8 +119,9 @@ public class ServerDatasetResolver implements DatasetResolver {
      * Fetches the dataset at the URI from the server, applying retries on 5xx responses and
      * falling back to the offline cache when a pinned version is unreachable.
      *
-     * @throws DatasetResolutionException if the URI is malformed, the server returns a 4xx,
-     *                                    or all retries fail with no usable cache entry
+     * @throws DatasetResolutionException if the URI is malformed, no server URL is configured, the
+     *                                    server returns a 4xx, or all retries fail with no usable
+     *                                    cache entry
      */
     @Override
     public Dataset resolve(String uri) {

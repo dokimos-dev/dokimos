@@ -20,8 +20,14 @@ import dev.dokimos.server.repository.TraceEvalRuleRepository;
 import dev.dokimos.server.repository.TraceRepository;
 import dev.dokimos.server.repository.TraceSpanRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -29,6 +35,8 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -76,6 +84,8 @@ class TraceIngestPostgresTest {
             return new TraceRetentionSweeper(traceRepository);
         }
     }
+
+    private static final int PARALLEL_REQUESTS = 8;
 
     private static final boolean DOCKER_AVAILABLE =
             DockerClientFactory.instance().isDockerAvailable();
@@ -257,6 +267,162 @@ class TraceIngestPostgresTest {
         assertThat(traceRepository.findByTraceId("trace-abc")).isEmpty();
         assertThat(spanRepository.findByTrace_IdOrderByStartTimeUnixNanoAsc(trace.getId()))
                 .isEmpty();
+    }
+
+    /** An exporter with several workers sends the spans of one new trace in parallel requests. */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void keepsEverySpanOfATraceThatArrivesInParallelRequests() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres parallel verification");
+
+        Project project = projectWithRuleFor("chat");
+        for (int round = 0; round < 10; round++) {
+            String traceId = "trace-parallel-" + round;
+            List<OtlpExportTraceServiceRequest> requests = new ArrayList<>();
+            for (int i = 0; i < PARALLEL_REQUESTS; i++) {
+                requests.add(decode(request(project, span(traceId, "span-" + i, "chat", null))));
+            }
+
+            List<TraceIngestResponse> responses = ingestInParallel(requests);
+
+            assertThat(responses).extracting(TraceIngestResponse::acceptedSpans).containsOnly(1);
+            Trace trace = traceRepository.findByTraceId(traceId).orElseThrow();
+            assertThat(trace.getSpanCount()).isEqualTo(PARALLEL_REQUESTS);
+            assertThat(spanRepository.findByTrace_IdOrderByStartTimeUnixNanoAsc(trace.getId()))
+                    .hasSize(PARALLEL_REQUESTS);
+            assertThat(jobRepository.findByTracePk(trace.getId())).hasSize(PARALLEL_REQUESTS);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void parallelRequestsWithTheSameTracesInAnotherOrderDoNotBlockEachOther() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres deadlock verification");
+
+        Project project = projectWithRuleFor("chat");
+        for (int round = 0; round < 10; round++) {
+            String first = "trace-order-a-" + round;
+            String second = "trace-order-b-" + round;
+            List<OtlpExportTraceServiceRequest> requests = new ArrayList<>();
+            for (int i = 0; i < PARALLEL_REQUESTS; i++) {
+                String spanOfFirst = span(first, "span-" + i, "chat", null);
+                String spanOfSecond = span(second, "span-" + i, "chat", null);
+                requests.add(decode(
+                        i % 2 == 0
+                                ? request(project, spanOfFirst, spanOfSecond)
+                                : request(project, spanOfSecond, spanOfFirst)));
+            }
+
+            ingestInParallel(requests);
+
+            for (String traceId : List.of(first, second)) {
+                assertThat(traceRepository.findByTraceId(traceId).orElseThrow().getSpanCount())
+                        .isEqualTo(PARALLEL_REQUESTS);
+            }
+        }
+    }
+
+    /** An exporter sends a request again when it did not get the response. */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void storesAndScoresASpanOnceWhenTheRequestIsSentAgain() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres resend verification");
+
+        Project project = projectWithRuleFor("chat");
+        OtlpExportTraceServiceRequest request = decode(request(
+                project,
+                span("trace-resend", "span-1", "chat", null),
+                span("trace-resend", "span-2", "chat", "span-1"),
+                span("trace-resend", "span-2", "chat", "span-1")));
+
+        ingestInParallel(List.of(request, request, request, request));
+        TraceIngestResponse again = ingestService.ingest(request);
+
+        assertThat(again.acceptedSpans()).isEqualTo(3);
+        Trace trace = traceRepository.findByTraceId("trace-resend").orElseThrow();
+        assertThat(trace.getSpanCount()).isEqualTo(2);
+        assertThat(spanRepository.findByTrace_IdOrderByStartTimeUnixNanoAsc(trace.getId()))
+                .extracting(span -> span.getSpanId())
+                .containsExactlyInAnyOrder("span-1", "span-2");
+        assertThat(jobRepository.findByTracePk(trace.getId())).hasSize(2);
+    }
+
+    /** A client span and a server span can share one ID, as in Zipkin. Neither may be dropped. */
+    @Test
+    void keepsDifferentSpansThatShareAnId() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres shared ID verification");
+
+        Project project = projectWithRuleFor("chat");
+        ingestService.ingest(decode(request(
+                project,
+                span("trace-shared", "span-1", "call", null).replaceFirst("\\{", "{\"kind\": \"CLIENT\", "),
+                span("trace-shared", "span-1", "call", null).replaceFirst("\\{", "{\"kind\": \"SERVER\", "),
+                span("trace-shared", "span-1", "other", null))));
+
+        assertThat(traceRepository.findByTraceId("trace-shared").orElseThrow().getSpanCount())
+                .isEqualTo(3);
+    }
+
+    @Test
+    void laterRequestDoesNotReplaceTheNameOfTheRootSpan() throws Exception {
+        assumeTrue(DOCKER_AVAILABLE, "Docker is not available, skipping real-Postgres root name verification");
+
+        Project project = projectWithRuleFor("chat");
+        ingestService.ingest(decode(request(project, span("trace-root", "span-2", "early child", "span-1"))));
+        assertThat(traceRepository.findByTraceId("trace-root").orElseThrow().getRootSpanName())
+                .isEqualTo("early child");
+
+        ingestService.ingest(decode(request(project, span("trace-root", "span-1", "root", null))));
+        ingestService.ingest(decode(request(project, span("trace-root", "span-3", "late child", "span-1"))));
+
+        assertThat(traceRepository.findByTraceId("trace-root").orElseThrow().getRootSpanName())
+                .isEqualTo("root");
+    }
+
+    private Project projectWithRuleFor(String spanName) {
+        Project project = projectRepository.save(new Project("project-" + UUID.randomUUID()));
+        LlmConnection connection = new LlmConnection("conn-" + UUID.randomUUID(), "https://api.example.com", "gpt-4");
+        connection.setCredentialRef("OPENAI_API_KEY");
+        connection = connectionRepository.save(connection);
+        ruleRepository.save(new TraceEvalRule(
+                project.getId(), "quality", TraceMatchType.SPAN_NAME, spanName, connection, "judge", "is correct"));
+        return project;
+    }
+
+    /** Starts all requests at the same moment and fails if one of them fails. */
+    private List<TraceIngestResponse> ingestInParallel(List<OtlpExportTraceServiceRequest> requests) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(requests.size());
+        ExecutorService executor = Executors.newFixedThreadPool(requests.size());
+        try {
+            List<Future<TraceIngestResponse>> futures = new ArrayList<>();
+            for (OtlpExportTraceServiceRequest request : requests) {
+                futures.add(executor.submit(() -> {
+                    start.await(30, TimeUnit.SECONDS);
+                    return ingestService.ingest(request);
+                }));
+            }
+            List<TraceIngestResponse> responses = new ArrayList<>();
+            for (Future<TraceIngestResponse> future : futures) {
+                responses.add(future.get(30, TimeUnit.SECONDS));
+            }
+            return responses;
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static String span(String traceId, String spanId, String name, String parentSpanId) {
+        return """
+                {"traceId": "%s", "spanId": "%s", "name": "%s", "parentSpanId": "%s",
+                 "startTimeUnixNano": "1700000000000000000", "endTimeUnixNano": "1700000001000000000",
+                 "attributes": [{"key": "output", "value": {"stringValue": "4"}}]}""".formatted(traceId, spanId, name, parentSpanId == null ? "" : parentSpanId);
+    }
+
+    private static String request(Project project, String... spans) {
+        return """
+                {"resourceSpans": [{
+                  "resource": {"attributes": [{"key": "dokimos.project", "value": {"stringValue": "%s"}}]},
+                  "scopeSpans": [{"spans": [%s]}]}]}""".formatted(project.getName(), String.join(",", spans));
     }
 
     private OtlpExportTraceServiceRequest decode(String json) throws Exception {

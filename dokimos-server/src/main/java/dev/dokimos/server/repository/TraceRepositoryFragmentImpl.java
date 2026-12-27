@@ -32,6 +32,23 @@ public class TraceRepositoryFragmentImpl extends AbstractScopedRepository<Trace>
     }
 
     @Override
+    public Trace findOrCreateLocked(String traceId, Instant now, Instant expiresAt) {
+        // One statement that waits for a parallel insert, update or delete of the row, and then locks it.
+        entityManager
+                .createNativeQuery("""
+                        INSERT INTO traces (id, trace_id, span_count, created_at, expires_at)
+                        VALUES (:id, :traceId, 0, :now, :expiresAt)
+                        ON CONFLICT (trace_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
+                        """)
+                .setParameter("id", UUID.randomUUID())
+                .setParameter("traceId", traceId)
+                .setParameter("now", now)
+                .setParameter("expiresAt", expiresAt)
+                .executeUpdate();
+        return findByTraceId(traceId).orElseThrow();
+    }
+
+    @Override
     public Page<Trace> findAllOrdered(Pageable pageable, TenantScope scope) {
         return finder().findPage(scope, null, (cb, root) -> List.of(cb.desc(root.get("createdAt"))), pageable);
     }

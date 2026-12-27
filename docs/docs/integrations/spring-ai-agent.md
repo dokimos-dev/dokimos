@@ -11,9 +11,7 @@ This page shows you how to evaluate an agent built with [Spring AI Agent](https:
 
 If your agent is a plain Spring AI `ChatClient`, use the [Spring AI integration](./spring-ai#evaluate-tool-calling-agents) instead.
 
-:::caution Experimental
-Spring AI Agent is still incubating and its API may change. This integration may change with it in any Dokimos release.
-:::
+Spring AI Agent is still incubating, so the API of this module may change in a minor release. See [API stability](../api-stability).
 
 ## Add the dependency
 

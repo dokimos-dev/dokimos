@@ -16,9 +16,7 @@ This page shows you how to test a server that you built with the [Model Context 
 
 The server can be written in any language. If you want to run Dokimos evaluations from an AI agent instead, use the [Dokimos MCP server](../mcp-server).
 
-:::caution Experimental
-This module is new and may change in any minor release.
-:::
+This module is new, so its API may still change in a minor release. See [API stability](../api-stability).
 
 ## Add the dependency
 

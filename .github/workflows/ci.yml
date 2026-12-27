@@ -104,7 +104,7 @@ jobs:
       - name: Compare the public API with the last release
         run: >-
           mvn -B verify -Papi-check -DskipTests -Dmaven.javadoc.skip
-          -pl dokimos-core,dokimos-junit,dokimos-kotlin,dokimos-langchain4j,dokimos-spring-ai,dokimos-koog
+          -pl dokimos-core,dokimos-junit,dokimos-kotlin,dokimos-langchain4j,dokimos-spring-ai,dokimos-koog,dokimos-openai,dokimos-spring-ai-alibaba,dokimos-embabel,dokimos-server-client
 
   junit-compat:
     name: JUnit Compatibility (JUnit ${{ matrix.junit.version }})

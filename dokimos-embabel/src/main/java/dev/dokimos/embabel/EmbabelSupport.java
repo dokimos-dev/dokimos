@@ -2,7 +2,6 @@ package dev.dokimos.embabel;
 
 import com.embabel.agent.api.invocation.AgentInvocation;
 import com.embabel.agent.core.ProcessOptions;
-import dev.dokimos.core.Experimental;
 import dev.dokimos.core.agents.ToolDefinition;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +27,6 @@ import java.util.List;
  * EvalTestCase tc = trace.toTestCase(userInput, EmbabelSupport.toToolDefinitions(collector));
  * }</pre>
  */
-@Experimental
 public final class EmbabelSupport {
 
     private EmbabelSupport() {}

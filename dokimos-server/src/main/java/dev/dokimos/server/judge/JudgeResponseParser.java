@@ -28,7 +28,15 @@ final class JudgeResponseParser {
         }
     }
 
-    static ParsedScore parse(String response) {
+    /**
+     * Parses a judge response.
+     *
+     * @param response the raw judge response
+     * @param minScore the lowest score that the prompt allows
+     * @param maxScore the highest score that the prompt allows
+     * @return the score, or a failure when there is no numeric score or it is outside the allowed range
+     */
+    static ParsedScore parse(String response, double minScore, double maxScore) {
         try {
             String json = LlmResponseUtils.stripMarkdown(response);
             JsonNode node = OBJECT_MAPPER.readTree(json);
@@ -37,6 +45,10 @@ final class JudgeResponseParser {
                 return ParsedScore.failure("Judge response missing numeric score: " + response);
             }
             double score = scoreNode.asDouble();
+            if (score < minScore || score > maxScore) {
+                return ParsedScore.failure(
+                        "Judge score must be between " + minScore + " and " + maxScore + ", got " + scoreNode);
+            }
             String reason = node.has("reason") ? node.get("reason").asText() : "No reason provided.";
             return ParsedScore.of(score, reason);
         } catch (Exception e) {

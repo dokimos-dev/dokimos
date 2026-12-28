@@ -10,6 +10,15 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.4.1
+
+The code of the libraries is the same, so you only need the new version number.
+
+If you run the server and use a custom score range, look at your judge thresholds. They use the same scale as the range, and the API now rejects a threshold outside it with a 400. Before, a threshold of 0.5 with a range of 1 to 5 let every valid score pass.
+
+- [Trace eval rules](./server/traces) that are already stored stay as they are. The list in the web UI shows a warning if a threshold does not fit. Correct it before you change such a rule, also if you only rename or disable it.
+- If you create judge jobs or rules through the API, send a threshold inside the range, or leave it out.
+
 ## From 1.4.0
 
 Check your threshold if you use `LLMJudgeEvaluator` with a custom `scoreRange`. It is now always between 0 and 1, as documented. Before, it was read on the judge's own scale:

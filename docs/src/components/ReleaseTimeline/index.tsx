@@ -7,6 +7,26 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.4.2",
+    date: "December 2026",
+    lead: "The server checks that a judge threshold fits its score range.",
+    groups: [
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Threshold outside the score range",
+            body: "The API rejects it. Before, a threshold of 0.5 with a range of 1 to 5 let every valid score pass.",
+          },
+          {
+            title: "Form for trace eval rules",
+            body: "The threshold starts in the middle of the range and follows it. The list shows a warning for stored rules whose threshold does not fit.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.1",
     date: "December 2026",
     lead: "LLM judges read thresholds and scores correctly. Check your threshold if you use a custom score range.",

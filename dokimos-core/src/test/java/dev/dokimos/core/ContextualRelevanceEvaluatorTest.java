@@ -332,7 +332,8 @@ class ContextualRelevanceEvaluatorTest {
 
         assertThatThrownBy(() -> evaluator.evaluate(testCase))
                 .isInstanceOf(EvaluationException.class)
-                .hasRootCauseMessage("Score must be between 0 and 1, got: " + score.replace("\"", ""));
+                .hasMessage("Failed to parse relevance score response for context chunk 0: "
+                        + "Score must be between 0 and 1, got: " + score.replace("\"", ""));
     }
 
     @ParameterizedTest

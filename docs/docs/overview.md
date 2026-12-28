@@ -1,5 +1,8 @@
 ---
 sidebar_position: 1
+title: "What is Dokimos? LLM evaluation for Java and Kotlin"
+sidebar_label: "Overview"
+description: "Dokimos is an open-source LLM and agent evaluation library for Java and Kotlin. Score answers and tool calls, run evals in JUnit, and catch regressions in CI."
 ---
 
 import AgentPrompt from '@site/src/components/AgentPrompt';
@@ -8,9 +11,9 @@ import TabItem from '@theme/TabItem';
 
 # Dokimos Overview
 
-Dokimos lets you score, track, and regression-test the responses of your LLM application in Java and Kotlin, so you know when a prompt or model change made things better or worse.
+Dokimos is an open-source library that evaluates LLM applications and AI agents in Java and Kotlin. It runs your app on example inputs and scores the answers and tool calls, so you know when a prompt or model change made things better or worse.
 
-It is an open-source evaluation framework. It works with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Embabel, or plain Java, and it helps you:
+It works with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, the OpenAI Java SDK, or any other client, and it helps you:
 
 1. Build and manage datasets in code, from files, or with custom sources
 2. Run experiments with built-in evaluators, or your own custom evaluators
@@ -20,9 +23,9 @@ It is an open-source evaluation framework. It works with Spring AI, Spring AI Al
 6. Run evals in a test-driven way with JUnit parameterized tests
 7. Track experiment results over time with an optional server and web UI
 
-Dokimos is framework agnostic. The core depends on no AI framework, so it works with any LLM client, or none at all. The Spring AI, Spring AI Alibaba, LangChain4j, Koog, and Embabel modules are thin, optional bridges that capture a run in one line. You never need them to use Dokimos.
+Dokimos is framework agnostic. The core depends on no AI framework, so it works with any LLM client, or none at all. The modules for these frameworks are thin, optional bridges that capture a run in one line. You never need them to use Dokimos.
 
-Dokimos brings the evaluation tooling that Python developers have to the Java ecosystem.
+If you know DeepEval or Ragas from Python, or want to see other tools for the JVM, read the [comparison](./comparison).
 
 ## See it run
 

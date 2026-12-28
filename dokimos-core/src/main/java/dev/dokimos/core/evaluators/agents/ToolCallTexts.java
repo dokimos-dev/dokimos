@@ -2,6 +2,7 @@ package dev.dokimos.core.evaluators.agents;
 
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.internal.Json;
+import dev.dokimos.core.internal.JsonValues;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -14,11 +15,13 @@ final class ToolCallTexts {
 
     private ToolCallTexts() {}
 
-    /** Two lists of calls, and a hint if they only differ in a part that is not shown. */
+    /** Two lists of calls, and a hint if they look the same. */
     static String of(String firstLabel, List<ToolCall> first, String secondLabel, List<ToolCall> second) {
         String firstText = of(first);
         String secondText = of(second);
-        String hint = firstText.equals(secondText) ? " (they differ in the part that is not shown)" : "";
+        String hint = firstText.equals(secondText)
+                ? " (they look the same here, but differ in a part that is cut or in their Java type)"
+                : "";
         return firstLabel + ": " + firstText + ", " + secondLabel + ": " + secondText + hint;
     }
 
@@ -45,21 +48,22 @@ final class ToolCallTexts {
     /** As JSON, because the text "1001" and the number 1001 do not match and have to look different. */
     private static String json(Object value) {
         try {
-            return Json.writeCompact(value);
-        } catch (RuntimeException e) {
-            return String.valueOf(value);
+            return Json.writeCompact(JsonValues.of(value));
+        } catch (RuntimeException | StackOverflowError e) {
+            // For example a list that contains itself. A value must not fail the evaluation.
+            return "<" + value.getClass().getSimpleName() + ">";
         }
     }
 
     /**
-     * The values come from a model. Without line breaks and control characters, and with a space in {@code ##[},
-     * they cannot pose as a command of GitHub Actions.
+     * The values come from a model. Without line breaks and control characters, and without {@code ##}, they cannot
+     * pose as a command of GitHub Actions or Azure Pipelines.
      */
     private static String shorten(Object value) {
         String text = String.valueOf(value);
         if (text.codePointCount(0, text.length()) > MAX_VALUE_LENGTH) {
             text = text.substring(0, text.offsetByCodePoints(0, MAX_VALUE_LENGTH)) + "...";
         }
-        return text.replaceAll("[\\p{Cntrl}\\u0085\\u2028\\u2029]+", " ").replace("##[", "## [");
+        return text.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]+", " ").replaceAll("#(?=#)", "# ");
     }
 }

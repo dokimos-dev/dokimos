@@ -12,8 +12,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Array;
-import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,7 +19,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -753,84 +750,12 @@ public final class ExperimentResultExporter {
         }
         String text = String.valueOf(value.toString());
         try {
-            Object json = toJsonValue(value);
+            Object json = JsonValues.of(value);
             boolean structured = json instanceof Map || json instanceof List || json instanceof RawValue;
             return structured ? Json.writeCompact(json) : text;
         } catch (RuntimeException | StackOverflowError e) {
             // For example a map that contains itself. One value must not fail the export.
             return text;
-        }
-    }
-
-    /**
-     * Turns a value into maps, lists, texts, numbers and booleans. Other objects become their text and are not read
-     * through their getters, because that can lose the content or show what {@code toString()} hides.
-     */
-    private static Object toJsonValue(Object value) {
-        if (value == null || value instanceof Boolean) {
-            return value;
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> result = new LinkedHashMap<>();
-            map.forEach((key, entry) -> result.put(String.valueOf(key), toJsonValue(entry)));
-            return result;
-        }
-        if (value instanceof Collection<?> collection) {
-            List<Object> list = new ArrayList<>();
-            collection.forEach(element -> list.add(toJsonValue(element)));
-            return list;
-        }
-        // Bytes are images or audio, and as a list of numbers they can fill the memory
-        if (value.getClass().isArray() && !(value instanceof byte[])) {
-            List<Object> list = new ArrayList<>();
-            for (int i = 0; i < Array.getLength(value); i++) {
-                list.add(toJsonValue(Array.get(value, i)));
-            }
-            return list;
-        }
-        String text = String.valueOf(value.toString());
-        if (value instanceof Record record) {
-            Map<String, Object> components = components(record);
-            // Without components, only the text has the name that tells Approve[] from Reject[]
-            if (components.isEmpty() || !text.equals(generatedText(record, components))) {
-                return isJson(text) ? new RawValue(text) : text;
-            }
-            components.replaceAll((name, component) -> toJsonValue(component));
-            return components;
-        }
-        if (value.getClass().getName().startsWith("java.")) {
-            return value instanceof Number ? value : text;
-        }
-        // The JSON types of other libraries print JSON
-        boolean canBeJson = !(value instanceof CharSequence) && !(value instanceof Enum);
-        return canBeJson && isJson(text) ? new RawValue(text) : text;
-    }
-
-    private static Map<String, Object> components(Record record) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (RecordComponent component : record.getClass().getRecordComponents()) {
-            try {
-                component.getAccessor().setAccessible(true);
-                result.put(component.getName(), component.getAccessor().invoke(record));
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalArgumentException("Could not read " + component, e);
-            }
-        }
-        return result;
-    }
-
-    /** The text of a record that does not have its own {@code toString()}. */
-    private static String generatedText(Record record, Map<String, Object> components) {
-        return components.entrySet().stream()
-                .map(component -> component.getKey() + "=" + component.getValue())
-                .collect(Collectors.joining(", ", record.getClass().getSimpleName() + "[", "]"));
-    }
-
-    private static boolean isJson(String text) {
-        try {
-            return !text.isBlank() && Json.reader().readTree(text) != null;
-        } catch (IOException e) {
-            return false;
         }
     }
 

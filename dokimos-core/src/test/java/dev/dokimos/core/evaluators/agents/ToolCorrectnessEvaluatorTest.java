@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -369,7 +370,9 @@ class ToolCorrectnessEvaluatorTest {
         assertThat(reason(Map.of("orderId", 1001), Map.of("orderId", "1001")))
                 .endsWith("Unexpected: [pay(orderId=1001)], Missing: [pay(orderId=\"1001\")]");
         assertThat(reason(Map.of("text", start + "a"), Map.of("text", start + "b")))
-                .endsWith("(they differ in the part that is not shown)");
+                .contains("they look the same here");
+        assertThat(reason(Map.of("state", Thread.State.NEW), Map.of("state", "NEW")))
+                .contains("they look the same here");
     }
 
     @Test
@@ -380,8 +383,27 @@ class ToolCorrectnessEvaluatorTest {
         }
 
         assertThat(reason(many, Map.of())).hasSizeLessThan(400).contains("and 9990 more");
-        assertThat(reason(Map.of("a", "##[add-mask]x", "\u001b[31mb\n::error::", 1), Map.of()))
-                .doesNotContain("##[", "\u001b", "\n");
+        assertThat(reason(Map.of("a", "##[add-mask]x ##vso[task]", "\u001b[31mb\n::error::", 1), Map.of()))
+                .doesNotContain("##", "\u001b", "\n");
+    }
+
+    record Login(String user, String password) {
+        @Override
+        public String toString() {
+            return "Login[user=" + user + ", password=***]";
+        }
+    }
+
+    @Test
+    void namesAndArgsKeepsHiddenValuesHiddenAndSurvivesCycles() {
+        List<Object> first = new ArrayList<>();
+        List<Object> second = new ArrayList<>(List.of(first));
+        first.add(second);
+
+        assertThat(reason(Map.of("login", new Login("u", "hunter2")), Map.of()))
+                .contains("password=***")
+                .doesNotContain("hunter2");
+        assertThat(reason(Map.of("list", first), Map.of())).contains("list=<ArrayList>");
     }
 
     private static String reason(Map<String, Object> actual, Map<String, Object> expected) {

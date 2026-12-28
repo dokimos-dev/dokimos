@@ -15,13 +15,14 @@ We maintain Dokimos, so read this page with that in mind. We checked the documen
 
 | Your situation | Look at |
 |---|---|
-| You want evals in JUnit that work the same way for several AI frameworks, or you write Kotlin | Dokimos |
+| You want evals in JUnit that work the same way for several AI frameworks | Dokimos, [evals4j](https://github.com/dvarahq/evals4j) or [AgentEval](https://github.com/ByteVeda/agenteval) |
+| You write Kotlin, or use Koog, Google ADK or Embabel | Dokimos |
 | You use Quarkus | [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html), which has its own evaluation support |
 | You use LangChain4j and want to check single answers and tool calls in tests | [`langchain4j-test`](https://docs.langchain4j.dev/tutorials/testing) |
 | You use Spring AI and only need to check whether an answer is relevant or supported by the context | [Spring AI's evaluators](https://docs.spring.io/spring-ai/reference/evaluation/evaluators.html) |
 | You want to measure how well your judge agrees with people, or record scores on OpenTelemetry traces | [evals4j](https://github.com/dvarahq/evals4j) |
 | You want ready-made checks for toxicity and bias in Java | [AgentEval](https://github.com/ByteVeda/agenteval) or [evals4j](https://github.com/dvarahq/evals4j) |
-| You want to test your app against attacks such as prompt injection | [Tiberius](https://github.com/tiberius-security/tiberius) for Java, or [promptfoo](https://www.promptfoo.dev/docs/red-team/) |
+| You want to test your app against attacks such as prompt injection | [Tiberius](https://github.com/tiberius-security/tiberius) (Java 21+) or [AgentEval](https://github.com/ByteVeda/agenteval) for Java, or [promptfoo](https://www.promptfoo.dev/docs/red-team/) |
 | Your team already works in Python, or you need the widest choice of metrics | [DeepEval](https://github.com/confident-ai/deepeval) or [Ragas](https://github.com/vibrantlabsai/ragas) |
 | You want a hosted platform where the whole team looks at results | [LangSmith](https://github.com/langchain-ai/langsmith-java) or [Braintrust](https://github.com/braintrustdata/braintrust-sdk-java), which both have a Java SDK with evals. Both SDKs are in beta |
 
@@ -37,7 +38,7 @@ All of these are open source and can be used from a JUnit test. "Not described" 
 | [Rage4J](https://github.com/explore-de/rage4j) | LangChain4j | Yes | Not described. It saves results as JSONL and HTML | 21 |
 | [Spring AI RAGAS](https://github.com/ai-qa-solutions/spring-ai-ragas) | Spring AI 1.1 | Yes | Not described | 17+ |
 | [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html) | Quarkus | Not described as a built-in check | Not in a release yet. A [pull request](https://github.com/quarkiverse/quarkus-langchain4j/pull/3227) is open | See Quarkus |
-| [`langchain4j-test`](https://docs.langchain4j.dev/tutorials/testing) | LangChain4j | Yes, as assertions on one call | Not described | 17+ |
+| [`langchain4j-test`](https://docs.langchain4j.dev/tutorials/testing) | LangChain4j | Yes, as assertions on the tools that an AI Service ran | Not described | 17+ |
 | [Spring AI evaluators](https://docs.spring.io/spring-ai/reference/evaluation/evaluators.html) | Spring AI | Not described | Not described | 17+ |
 
 Dokimos also has a [Kotlin DSL](./getting-started/installation), an optional [server](./server/overview) that you host yourself, and a module to [test MCP servers](./integrations/evaluate-mcp-servers). You can call the other libraries from Kotlin through their Java API.
@@ -76,7 +77,7 @@ For RAG, Dokimos has these evaluators:
 - `ContextualRelevanceEvaluator` scores how relevant each retrieved text is to the question.
 - `PrecisionEvaluator` and `RecallEvaluator` compare the retrieved documents with a list of the right ones that you provide. They do not weigh the order of the results.
 
-If you need context precision that takes the ranking into account, evals4j and Spring AI RAGAS have it.
+If you need context precision that takes the ranking into account, evals4j, AgentEval and Spring AI RAGAS have it.
 
 ## How do I evaluate a Spring AI application?
 

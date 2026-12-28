@@ -28,8 +28,9 @@ const HERO_CODE = `class RefundTest {
 
   @Test
   void refundsABrokenLamp() {
-    var request = "My lamp is broken. Refund order 1001.";
-    var refund = ToolCall.of("refundOrder", Map.of("orderId", "1001"));
+    var request = "I want my money back for order 1001.";
+    var refund = ToolCall.of(
+        "refundOrder", Map.of("orderId", "1001"));
 
     var run = SpringAiSupport.toAgentTrace(agent, request);
 
@@ -150,7 +151,7 @@ function HomepageHeader() {
             Your agent says it&apos;s done. Test what it really did.
           </Heading>
           <p className={styles.heroSubtitle}>
-            Dokimos runs your agent in a JUnit test, records every tool call, and checks the steps
+            Dokimos runs your agent in a JUnit test, records its tool calls, and checks the steps
             as well as the answer. When a new prompt, tool or model makes it worse, your build
             fails. Works with Spring AI, Google ADK, LangChain4j, Koog, Embabel, the OpenAI SDK, or
             your own agent loop.

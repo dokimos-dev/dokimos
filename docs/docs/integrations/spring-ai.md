@@ -27,13 +27,14 @@ This page shows you how to evaluate a [Spring AI](https://spring.io/projects/spr
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-spring-ai</artifactId>
     <version>${dokimos.version}</version>
+    <scope>test</scope>
 </dependency>
 ```
 
 ### Gradle (Groovy DSL)
 
 ```groovy
-implementation "dev.dokimos:dokimos-spring-ai:${dokimosVersion}"
+testImplementation "dev.dokimos:dokimos-spring-ai:${dokimosVersion}"
 ```
 
 ## Step 2: Make a judge
@@ -578,6 +579,79 @@ val resultTask: AsyncTask = SpringAiSupport.reactiveTask { example ->
 ## Evaluate tool-calling agents
 
 An agent trace is the record of one agent run: every tool call with its arguments and result, and the final answer. The [agent evaluators](../evaluation/agent-evaluation) score that trace. Dokimos records it from your `ChatClient`, so you don't need to change the agent or its tools.
+
+### Check one request in a test
+
+This JUnit test sends one request to the agent and compares its tool calls with the expected ones. The test calls your real model and tools, so use test versions of tools that change data.
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS;
+
+import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.agents.AgentTrace;
+import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
+import dev.dokimos.springai.SpringAiSupport;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+@Test
+void refundsABrokenLamp() {
+    String request = "My lamp arrived broken. I want my money back for order 1001.";
+
+    AgentTrace run = SpringAiSupport.toAgentTrace(chatClient, request);
+
+    assertEval(
+        EvalTestCase.builder()
+            .input(request)
+            .actualOutputs(run.toOutputMap())
+            .expectedOutput("toolCalls", List.of(ToolCall.of("refundOrder", Map.of("orderId", "1001"))))
+            .build(),
+        ToolCorrectnessEvaluator.builder().matchMode(NAMES_AND_ARGS).build());
+}
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+import dev.dokimos.core.Assertions.assertEval
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS
+import dev.dokimos.kotlin.dsl.agents.agentTestCase
+import dev.dokimos.kotlin.dsl.toolCorrectness
+import dev.dokimos.springai.SpringAiSupport
+import org.junit.jupiter.api.Test
+
+@Test
+fun `refunds a broken lamp`() {
+    val request = "My lamp arrived broken. I want my money back for order 1001."
+
+    val run = SpringAiSupport.toAgentTrace(chatClient, request)
+
+    assertEval(
+        agentTestCase {
+            input = request
+            trace(run)
+            expectedToolCall("refundOrder", mapOf("orderId" to "1001"))
+        },
+        toolCorrectness { matchMode = NAMES_AND_ARGS },
+    )
+}
+```
+
+  </TabItem>
+</Tabs>
+
+`NAMES_AND_ARGS` compares the arguments too. Without it, `ToolCorrectnessEvaluator` compares only the names, so a refund for the wrong order would pass.
+
+Compile your tools with the `-parameters` option. Spring Boot's parent POM and Gradle plugin set it. Without it, the model sees the argument as `arg0`.
+
+### Check a whole dataset
 
 `SpringAiSupport.agentTask(chatClient)` sends each example of a dataset to the client and returns the trace:
 

@@ -56,6 +56,9 @@ knowledge disagree, the page is correct.
 - LLM-judge evaluators need a JudgeLM; deterministic ones (validity, correctness,
   trajectory, tool error, tool efficiency, exact match, regex) do not. Prefer deterministic
   evaluators for CI gates.
+- To check argument values, such as the right order ID, use ToolCorrectnessEvaluator with
+  MatchMode.NAMES_AND_ARGS, or ToolTrajectoryEvaluator with MatchMode.STRICT, and give the
+  real expected arguments. The default of ToolCorrectnessEvaluator compares only the names.
 - Agent evaluators read specific EvalTestCase keys (toolCalls, tools, tasks). Use
   AgentTrace.toTestCase(...) or a framework extractor rather than wiring keys by hand.
 - Do not invent evaluator names or builder methods. If unsure, fetch the evaluators or

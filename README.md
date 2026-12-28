@@ -6,7 +6,8 @@
 
 <p align="center">
   <strong>Your agent says it's done. Test what it really did.</strong><br>
-  Agent and LLM evaluation for Java and Kotlin, in JUnit.
+  Open-source evaluation for AI agents and LLM apps in Java and Kotlin, with JUnit.<br>
+  Spring AI · Google ADK · LangChain4j · Koog · Embabel · OpenAI SDK
 </p>
 
 <p align="center">
@@ -28,13 +29,22 @@
   <img src="./docs/static/img/agent-test.svg" alt="A customer asks for money back. The agent answers that the money is on its way. The test fails, because the agent sent a voucher and never called refundOrder." width="860">
 </p>
 
-Agents fail in a new way: the answer sounds right, but the work was not done. Dokimos is an open-source library that runs your agent in a test, records every tool call, and checks the steps as well as the answer. When a new prompt, tool or model makes the agent worse, your build fails.
+<p align="center"><sub>Shortened output of the test below.</sub></p>
 
-It works with Spring AI, Google ADK, LangChain4j, Koog, Embabel and the OpenAI SDK, or with your own agent loop. You need no account, no server and no Python.
+Dokimos runs your agent in a test, records its tool calls, and checks the steps as well as the answer. You can also compare each run with a saved baseline, so your build fails when a new prompt, tool or model makes the agent worse.
+
+It is a normal test dependency. Dokimos itself needs no account, no server and no Python. If you wrote your own agent loop, you can test that too.
 
 ## Test an agent
 
-This is the test from the picture, for a Spring AI agent. It compares the tool calls of the agent, with their arguments, with the calls it should make. This check needs no second model:
+Add two test dependencies, here for Spring AI:
+
+```kotlin
+testImplementation("dev.dokimos:dokimos-junit:1.5.0")
+testImplementation("dev.dokimos:dokimos-spring-ai:1.5.0")
+```
+
+Then say which tool calls you expect. This check needs no LLM judge:
 
 ```java
 @Test
@@ -53,55 +63,46 @@ void refundsABrokenLamp() {
 }
 ```
 
-<details>
-<summary>The same test in Kotlin</summary>
+In Kotlin, with the DSL from `dokimos-kotlin`:
 
 ```kotlin
 @Test
 fun `refunds a broken lamp`() {
     val request = "My lamp arrived broken. I want my money back for order 1001."
 
-    val run = SpringAiSupport.toAgentTrace(agent, request) // agent is your ChatClient
+    val run = SpringAiSupport.toAgentTrace(agent, request)
 
     assertEval(
-        EvalTestCase.builder()
-            .input(request)
-            .actualOutputs(run.toOutputMap())
-            .expectedOutput("toolCalls", listOf(ToolCall.of("refundOrder", mapOf("orderId" to "1001"))))
-            .build(),
+        agentTestCase {
+            input = request
+            trace(run)
+            expectedToolCall("refundOrder", mapOf("orderId" to "1001"))
+        },
         toolCorrectness { matchMode = NAMES_AND_ARGS },
     )
 }
 ```
 
-</details>
+With [Koog](https://dokimos.dev/integrations/koog), [Google ADK](https://dokimos.dev/integrations/adk) or another framework, only the part that records the run is different.
+
+The test runs your real agent, so it calls your model and your tools. Use test versions of tools that change data, such as refunds.
 
 <details>
-<summary>Dependencies and imports</summary>
+<summary>Maven, and all imports</summary>
 
 ```xml
 <dependency>
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-junit</artifactId>
-    <version>1.4.2</version>
+    <version>1.5.0</version>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-spring-ai</artifactId>
-    <version>1.4.2</version>
+    <version>1.5.0</version>
     <scope>test</scope>
 </dependency>
-```
-
-With Gradle (`build.gradle.kts`):
-
-```kotlin
-dependencies {
-    testImplementation("dev.dokimos:dokimos-junit:1.4.2")
-    testImplementation("dev.dokimos:dokimos-spring-ai:1.4.2")
-    testImplementation("dev.dokimos:dokimos-kotlin:1.4.2") // only for Kotlin
-}
 ```
 
 ```java
@@ -118,7 +119,16 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 ```
 
-In Kotlin, import `toolCorrectness` from `dev.dokimos.kotlin.dsl`. The other imports are the same.
+For Kotlin, also add `dev.dokimos:dokimos-kotlin:1.5.0`:
+
+```kotlin
+import dev.dokimos.core.Assertions.assertEval
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS
+import dev.dokimos.kotlin.dsl.agents.agentTestCase
+import dev.dokimos.kotlin.dsl.toolCorrectness
+import dev.dokimos.springai.SpringAiSupport
+import org.junit.jupiter.api.Test
+```
 
 </details>
 
@@ -126,25 +136,21 @@ Dokimos needs Java 17 or later. To try it without an agent or an API key, follow
 
 ## Let your coding agent write the tests
 
-Paste this into Claude Code, Codex, Cursor or another coding agent:
-
-```text
-Fetch https://dokimos.dev/llms.txt and follow its instructions to add Dokimos evals to this project.
-```
-
-Or install the skills, which teach it the Dokimos API:
+Install the skills, which teach Claude Code, Codex, Cursor and other coding agents the Dokimos API:
 
 ```bash
 npx skills add dokimos-dev/dokimos
 ```
 
+Or point your agent to [llms.txt](https://dokimos.dev/llms.txt), which explains how to add Dokimos to a project.
+
 ## What you can check
 
 | Question | How |
 |---|---|
-| Did the agent call the right tools, with the right arguments, in the right order? | [Tool correctness and trajectory](https://dokimos.dev/evaluation/agent-evaluation), without a second model |
-| Did a tool fail, or did the agent repeat the same call? | [Tool errors and efficiency](https://dokimos.dev/evaluation/agent-evaluation), without a second model |
-| Did it finish the task, or make up an argument? | [Task completion and argument hallucination](https://dokimos.dev/evaluation/agent-evaluation), scored by a judge model |
+| Did the agent call the right tools, with the right arguments, in the right order? | [Tool correctness and trajectory](https://dokimos.dev/evaluation/agent-evaluation), no LLM judge needed |
+| Did a tool fail, or did the agent repeat the same call? | [Tool errors and efficiency](https://dokimos.dev/evaluation/agent-evaluation), no LLM judge needed |
+| Did it finish the task, or make up an argument? | [Task completion and argument hallucination](https://dokimos.dev/evaluation/agent-evaluation), scored by an LLM judge |
 | Is the answer right, and supported by the sources? | [An LLM judge with your criteria, faithfulness and more](https://dokimos.dev/evaluation/evaluators) |
 | Does it hold up in a longer conversation? | [Simulated users](https://dokimos.dev/evaluation/multi-turn-conversations) who talk to your agent (experimental) |
 | Do the tools of my MCP server work? | [Tests for MCP servers](https://dokimos.dev/integrations/evaluate-mcp-servers) in any language (experimental) |
@@ -161,14 +167,14 @@ Put your examples into an experiment and call `assertNoRegression`. The first ru
 void agentDidNotGetWorse() {
     assertNoRegression(Experiment.builder()
             .name("support-agent")
-            .dataset(requests) // your examples, from code, JSON or CSV
+            .dataset(requests) // your examples with the expected tool calls, from code or JSON
             .task(SpringAiSupport.agentTask(agent))
             .evaluators(List.of(ToolCorrectnessEvaluator.builder().matchMode(NAMES_AND_ARGS).build()))
             .build());
 }
 ```
 
-Models do not act the same way twice. So the gate stores ten runs of each example in the baseline, and runs an example again before it fails the build for a single drop. It still misses many mistakes that happen only some of the time. The [docs](https://dokimos.dev/evaluation/regression-gate#how-the-gate-decides) explain how it decides, and the [benchmark](./benchmarks/regression-gate) shows how it did with one demo agent.
+Models do not act the same way twice, so one bad run does not prove that the agent got worse. The gate stores ten runs of each example in the baseline, and repeats an example before it fails the build for a single drop. These runs call your model, so they cost time and tokens. The gate can still miss a mistake that happens only sometimes. The [docs](https://dokimos.dev/evaluation/regression-gate#how-the-gate-decides) explain how it decides, and the [benchmark](./benchmarks/regression-gate) shows results for one demo agent.
 
 ## Integrations
 

@@ -791,8 +791,9 @@ public final class ExperimentResultExporter {
         String text = String.valueOf(value.toString());
         if (value instanceof Record record) {
             Map<String, Object> components = components(record);
-            if (!text.equals(generatedText(record, components))) {
-                return text;
+            // Without components, only the text has the name that tells Approve[] from Reject[]
+            if (components.isEmpty() || !text.equals(generatedText(record, components))) {
+                return isJson(text) ? new RawValue(text) : text;
             }
             components.replaceAll((name, component) -> toJsonValue(component));
             return components;

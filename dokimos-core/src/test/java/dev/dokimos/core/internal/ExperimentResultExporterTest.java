@@ -608,6 +608,15 @@ class ExperimentResultExporterTest {
         }
     }
 
+    record Approve() {}
+
+    record JsonRecord(int a) {
+        @Override
+        public String toString() {
+            return "{\"b\":" + a + "}";
+        }
+    }
+
     record Failing(String value) {
         @Override
         public String value() {
@@ -632,6 +641,8 @@ class ExperimentResultExporterTest {
                 arguments(new ForeignJson(), "{\"a\":1}"),
                 arguments(List.of(new ForeignJson()), "[{\"a\":1}]"),
                 arguments(Map.of("payload", new ForeignJson()), "{\"payload\":{\"a\":1}}"),
+                arguments(List.of(new Approve()), "[\"Approve[]\"]"),
+                arguments(List.of(new JsonRecord(1)), "[{\"b\":1}]"),
                 arguments(new OtherList(), "[\"8001\"]"),
                 arguments(new ForeignJsonArray(), "[{\"a\":1}]"),
                 arguments(Map.of("login", new Credentials()), "{\"login\":\"Credentials(***)\"}"),
@@ -655,6 +666,7 @@ class ExperimentResultExporterTest {
                 arguments(42.0, "42.0"),
                 arguments(true, "true"),
                 arguments(Status.OPEN, "OPEN"),
+                arguments(new Approve(), "Approve[]"),
                 arguments(new Credentials(), "Credentials(***)"),
                 arguments(new MaskedLogin("u", "secret"), "MaskedLogin[user=u, password=***]"));
     }

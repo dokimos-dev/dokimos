@@ -106,6 +106,26 @@ class OtlpTraceParserTest {
         assertThat(result.rejected()).isZero();
     }
 
+    @Test
+    void readsIdsInUpperAndLowerCaseAsTheSameId() throws Exception {
+        String json = """
+                {"resourceSpans": [{"scopeSpans": [{"spans": [
+                  {"traceId": "5b8efff798038103d269b633813fc60c", "spanId": "eee19b7ec3c1b174", "name": "parent"},
+                  {"traceId": "5B8EFFF798038103D269B633813FC60C", "spanId": "EEE19B7EC3C1B173",
+                   "parentSpanId": "EEE19B7EC3C1B174", "name": "child"}
+                ]}]}]}
+                """;
+
+        Result result = parser.parse(decode(json));
+
+        ParsedSpan parent = result.spans().get(0);
+        ParsedSpan child = result.spans().get(1);
+        assertThat(parent.parentSpanId()).isNull();
+        assertThat(child.traceId()).isEqualTo(parent.traceId());
+        assertThat(child.spanId()).isEqualTo("eee19b7ec3c1b173");
+        assertThat(child.parentSpanId()).isEqualTo(parent.spanId());
+    }
+
     private ParsedSpan parseSpan(String attributes) throws Exception {
         Result result = parser.parse(decode("""
                 {"resourceSpans": [{"scopeSpans": [{"spans": [

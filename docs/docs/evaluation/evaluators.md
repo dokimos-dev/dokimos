@@ -133,6 +133,13 @@ Evaluator emailFormat = RegexEvaluator.builder()
     .ignoreCase(true)
     .threshold(1.0)
     .build();
+
+Evaluator noRefusal = RegexEvaluator.builder()
+    .name("No Refusal")
+    .pattern("I can(no|')t help")
+    .ignoreCase(true)
+    .mustNotMatch(true)  // Fails if the pattern is found
+    .build();
 ```
 
   </TabItem>
@@ -150,6 +157,13 @@ val emailFormat = regex {
     pattern = "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"
     ignoreCase = true
     threshold = 1.0
+}
+
+val noRefusal = regex {
+    name = "No Refusal"
+    pattern = "I can(no|')t help"
+    ignoreCase = true
+    mustNotMatch = true  // Fails if the pattern is found
 }
 ```
 

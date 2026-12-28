@@ -374,6 +374,8 @@
                     <publishingServerId>central</publishingServerId>
                     <autoPublish>true</autoPublish>
                     <waitUntil>validated</waitUntil>
+                    <!-- Maven Central limits the number of files per month and only requires MD5 and SHA-1. -->
+                    <checksums>required</checksums>
                     <waitMaxTime>1800</waitMaxTime>
                 </configuration>
             </plugin>

@@ -32,6 +32,7 @@ import dev.dokimos.kotlin.dsl.toolError
 import dev.dokimos.kotlin.dsl.toolNameReliability
 import dev.dokimos.kotlin.dsl.toolTrajectory
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class EvaluatorDslTest {
@@ -55,6 +56,44 @@ class EvaluatorDslTest {
         assertThat(result.score()).isEqualTo(0.8)
         assertThat(result.success()).isTrue()
         assertThat(result.reason()).contains("fine")
+    }
+
+    @Test
+    fun `llm judge DSL normalizes a custom score range`() {
+        fun evaluate(score: Int): EvalResult {
+            val evaluator = llmJudge(JudgeLM { _ -> """{"score":$score,"reason":"fine"}""" }) {
+                name = "Quality"
+                criteria = "Check quality"
+                params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
+                threshold = 0.8
+                scoreRange(min = 1.0, max = 5.0)
+            }
+            return evaluator.evaluate(EvalTestCase(input = "q", actualOutput = "a", outputContext = emptyList()))
+        }
+
+        val four = evaluate(4)
+        assertThat(four.score()).isEqualTo(0.75)
+        assertThat(four.success()).isFalse()
+
+        val five = evaluate(5)
+        assertThat(five.score()).isEqualTo(1.0)
+        assertThat(five.success()).isTrue()
+    }
+
+    @Test
+    fun `llm judge DSL rejects a threshold on the custom score range`() {
+        val judge = JudgeLM { _ -> """{"score":4,"reason":"fine"}""" }
+
+        assertThatThrownBy {
+            llmJudge(judge) {
+                name = "Quality"
+                criteria = "Check quality"
+                params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
+                threshold = 3.5
+                scoreRange(min = 1.0, max = 5.0)
+            }
+        }.isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("threshold")
     }
 
     @Test

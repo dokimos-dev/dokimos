@@ -79,7 +79,7 @@ class AgentEvaluatorIT {
         judge = prompt -> {
             var params = ChatCompletionCreateParams.builder()
                     .addUserMessage(prompt)
-                    .model(ChatModel.GPT_4O_MINI)
+                    .model(ChatModel.GPT_5_4_MINI)
                     .build();
             return client.chat()
                     .completions()
@@ -275,7 +275,7 @@ class AgentEvaluatorIT {
         var traceBuilder = AgentTrace.builder();
 
         var paramsBuilder = ChatCompletionCreateParams.builder()
-                .model(ChatModel.GPT_4O_MINI)
+                .model(ChatModel.GPT_5_4_MINI)
                 .addSystemMessage("You are a travel assistant. Use the provided tools to fulfill the user's request. "
                         + "Do not answer without calling the appropriate tools first.")
                 .addUserMessage(userMessage);

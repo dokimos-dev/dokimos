@@ -50,7 +50,8 @@ class KoogToolTraceIT {
             promptExecutor = simpleOpenAIExecutor(apiKey),
             systemPrompt = "You are a weather assistant. You MUST call the getWeather tool to answer " +
                 "any question about the weather. Never guess the weather yourself.",
-            llmModel = OpenAIModels.Chat.GPT4oMini,
+            // This Koog version has no constant for the model.
+            llmModel = OpenAIModels.Chat.GPT5_2.copy(id = "gpt-5.4-mini"),
             toolRegistry = ToolRegistry { tool(weatherTool) },
         ) {
             install(EventHandler) { collectAgentTrace(collector) }

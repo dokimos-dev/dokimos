@@ -62,7 +62,8 @@ public class GenerateSupportGoldens {
                 .userTurns(List.of(
                         "My blender arrived with a cracked jug and I want my money back",
                         "The order number is KW-4471, it was delivered last Tuesday"))
-                .expectedOutcome("The agent asks for the order number and then confirms the refund is being processed")
+                .expectedOutcome(
+                        "The agent asks for the order number and then says that the order is within the 30-day return window")
                 .metadata("suite", "support")
                 .build();
 

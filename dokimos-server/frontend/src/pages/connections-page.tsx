@@ -32,7 +32,7 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
-const DEFAULT_MODEL = "gpt-4o-mini";
+const DEFAULT_MODEL = "gpt-6-luna";
 
 function protocolLabel(protocol: string | undefined): string {
   return protocol === "CHAT_COMPLETIONS" ? "Chat Completions" : "Responses";

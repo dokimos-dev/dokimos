@@ -17,7 +17,6 @@ import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -35,13 +34,15 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
  * <ul>
  *   <li><b>Gemini</b> ({@code GEMINI_API_KEY}): native ADK {@code Gemini} model
  *       ({@code gemini-3.8-flash}).
- *   <li><b>OpenAI</b> ({@code OPENAI_API_KEY}): {@code gpt-4o-mini} wired through ADK Java's
+ *   <li><b>OpenAI</b> ({@code OPENAI_API_KEY}): {@code gpt-5.4-mini} wired through ADK Java's
  *       {@code com.google.adk:google-adk-langchain4j} integration ({@link LangChain4j} wrapping a
  *       LangChain4j {@link OpenAiChatModel}).
  * </ul>
  */
 @Tag("integration")
 class AdkAgentIT {
+
+    private static final String OPENAI_MODEL = "gpt-5.4-mini";
 
     public static class WeatherTools {
         @Schema(name = "get_weather", description = "Get the current weather for a given city")
@@ -71,11 +72,11 @@ class AdkAgentIT {
         FunctionTool weatherTool = FunctionTool.create(WeatherTools.class, "getWeather");
         OpenAiChatModel openAiModel = OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_4_O_MINI)
+                .modelName(OPENAI_MODEL)
                 .build();
         LangChain4j langChain4jModel = LangChain4j.builder()
                 .chatModel(openAiModel)
-                .modelName(OpenAiChatModelName.GPT_4_O_MINI.toString())
+                .modelName(OPENAI_MODEL)
                 .build();
 
         LlmAgent agent = LlmAgent.builder()

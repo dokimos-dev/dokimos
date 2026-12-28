@@ -118,7 +118,7 @@ import java.util.List;
 
 public class SupportDesk implements ConversationalApplication {
 
-    public static final String MODEL_ID = "gpt-4o-mini";
+    public static final String MODEL_ID = "gpt-6-luna";
 
     private static final String SYSTEM_PROMPT = """
             You are the support agent for Kettleworks, an online kitchen appliance store.
@@ -191,7 +191,7 @@ ScenarioSeed refund = ScenarioSeed.builder()
         .userTurns(List.of(
                 "My blender arrived with a cracked jug and I want my money back",
                 "The order number is KW-4471, it was delivered last Tuesday"))
-        .expectedOutcome("The agent asks for the order number and then confirms the refund is being processed")
+        .expectedOutcome("The agent asks for the order number and then says that the order is within the 30-day return window")
         .metadata("suite", "support")
         .build();
 
@@ -231,7 +231,7 @@ val refund = scenarioSeed {
             "The order number is KW-4471, it was delivered last Tuesday",
         ),
     )
-    expectedOutcome = "The agent asks for the order number and then confirms the refund is being processed"
+    expectedOutcome = "The agent asks for the order number and then says that the order is within the 30-day return window"
     metadata("suite", "support")
 }
 
@@ -350,11 +350,11 @@ mvn exec:java -pl dokimos-examples \
 The example prints one block per conversation:
 
 ```text
-Generating goldens against gpt-4o-mini...
+Generating goldens against gpt-6-luna...
 
 golden-0: Refund for a blender that arrived cracked
   turns:   2
-  outcome: The agent asks for the order number and then confirms the refund is being processed
+  outcome: The agent asks for the order number and then says that the order is within the 30-day return window
   opening: My blender arrived with a cracked jug and I want my money back
 
 golden-1: Delivery and shipping cost before ordering
@@ -390,7 +390,7 @@ The generator wrote a dataset file. Open it before you trust it. Here is `golden
     "output" : "Thank you for providing your order number, KW-4471. Since it was delivered last Tuesday, you are within our 30-day return policy, and I will process your refund for the returned blender. Please make sure to initiate the return as we cannot change an order that has already shipped."
   },
   "metadata" : {
-    "expectedOutcome" : "The agent asks for the order number and then confirms the refund is being processed",
+    "expectedOutcome" : "The agent asks for the order number and then says that the order is within the 30-day return window",
     "scenario" : "Refund for a blender that arrived cracked",
     "suite" : "support",
     "turnCount" : 2

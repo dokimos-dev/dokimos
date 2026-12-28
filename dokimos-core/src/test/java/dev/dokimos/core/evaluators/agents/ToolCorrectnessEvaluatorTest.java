@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.*;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -320,5 +323,97 @@ class ToolCorrectnessEvaluatorTest {
                 .build();
 
         assertThat(evaluator.evaluate(testCase).score()).isEqualTo(1.0);
+    }
+
+    @Test
+    void namesAndArgsNamesTheWrongAndTheMissingCall() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .build();
+        var refund = ToolCall.of("refundOrder", Map.of("orderId", "1001"));
+        var lookup = ToolCall.of("findOrder", Map.of("orderId", "1001"));
+
+        var wrongTool = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(lookup, ToolCall.of("sendVoucher", Map.of("orderId", "1001"))))
+                .expectedOutput("toolCalls", List.of(lookup, refund))
+                .build());
+        var wrongArgument = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of("refundOrder", Map.of("orderId", "10\n02"))))
+                .expectedOutput("toolCalls", List.of(refund))
+                .build());
+
+        assertThat(wrongTool.reason())
+                .endsWith("Unexpected: [sendVoucher(orderId=\"1001\")], Missing: [refundOrder(orderId=\"1001\")]");
+        assertThat(wrongArgument.reason())
+                .endsWith("Unexpected: [refundOrder(orderId=\"10\\n02\")], Missing: [refundOrder(orderId=\"1001\")]");
+    }
+
+    @Test
+    void namesAndArgsShortensLongCalls() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .build();
+        var call = ToolCall.of("write", Map.of("text", "x".repeat(100_000)));
+
+        var result = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", Collections.nCopies(100, call))
+                .expectedOutput("toolCalls", List.of())
+                .build());
+
+        assertThat(result.reason()).hasSizeLessThan(700).contains("xxx...", "and 95 more");
+    }
+
+    @Test
+    void namesAndArgsShowsWhyCallsThatLookAlikeDoNotMatch() {
+        String start = "x".repeat(100);
+
+        assertThat(reason(Map.of("orderId", 1001), Map.of("orderId", "1001")))
+                .endsWith("Unexpected: [pay(orderId=1001)], Missing: [pay(orderId=\"1001\")]");
+        assertThat(reason(Map.of("text", start + "a"), Map.of("text", start + "b")))
+                .contains("they look the same here");
+        assertThat(reason(Map.of("state", Thread.State.NEW), Map.of("state", "NEW")))
+                .contains("they look the same here");
+    }
+
+    @Test
+    void namesAndArgsLimitsTheArgumentsAndLeavesOutCiCommands() {
+        Map<String, Object> many = new HashMap<>();
+        for (int i = 0; i < 10_000; i++) {
+            many.put("a" + i, i);
+        }
+
+        assertThat(reason(many, Map.of())).hasSizeLessThan(400).contains("and 9990 more");
+        assertThat(reason(Map.of("a", "##[add-mask]x ##vso[task]", "\u001b[31mb\n::error::", 1), Map.of()))
+                .doesNotContain("##", "\u001b", "\n");
+    }
+
+    record Login(String user, String password) {
+        @Override
+        public String toString() {
+            return "Login[user=" + user + ", password=***]";
+        }
+    }
+
+    @Test
+    void namesAndArgsKeepsHiddenValuesHiddenAndSurvivesCycles() {
+        List<Object> first = new ArrayList<>();
+        List<Object> second = new ArrayList<>(List.of(first));
+        first.add(second);
+
+        assertThat(reason(Map.of("login", new Login("u", "hunter2")), Map.of()))
+                .contains("password=***")
+                .doesNotContain("hunter2");
+        assertThat(reason(Map.of("list", first), Map.of())).contains("list=<ArrayList>");
+    }
+
+    private static String reason(Map<String, Object> actual, Map<String, Object> expected) {
+        return ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .build()
+                .evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", List.of(ToolCall.of("pay", actual)))
+                        .expectedOutput("toolCalls", List.of(ToolCall.of("pay", expected)))
+                        .build())
+                .reason();
     }
 }

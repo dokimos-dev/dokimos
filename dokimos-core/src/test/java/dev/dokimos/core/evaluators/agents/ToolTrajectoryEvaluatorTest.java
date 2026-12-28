@@ -394,4 +394,26 @@ class ToolTrajectoryEvaluatorTest {
                 .evaluate(testCase(List.of(), List.of(call("a"))));
         assertThat(result.score()).isEqualTo(0.0);
     }
+
+    @Test
+    void namesTheCallsOnlyIfTheyDiffer() {
+        var evaluator = ToolTrajectoryEvaluator.builder()
+                .matchMode(ToolTrajectoryEvaluator.MatchMode.STRICT)
+                .build();
+        var refund = ToolCall.of("refundOrder", Map.of("orderId", "1001"));
+        var voucher = ToolCall.of("sendVoucher", Map.of("orderId", "1001"));
+
+        var wrong = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(voucher))
+                .expectedOutput("toolCalls", List.of(refund))
+                .build());
+        var right = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(refund))
+                .expectedOutput("toolCalls", List.of(refund))
+                .build());
+
+        assertThat(wrong.reason())
+                .endsWith("Called: [sendVoucher(orderId=\"1001\")], expected: [refundOrder(orderId=\"1001\")]");
+        assertThat(right.reason()).isEqualTo("Trajectory matches exactly (1 calls).");
+    }
 }

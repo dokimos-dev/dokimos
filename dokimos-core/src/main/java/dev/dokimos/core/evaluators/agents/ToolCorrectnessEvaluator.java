@@ -155,13 +155,26 @@ public class ToolCorrectnessEvaluator extends BaseEvaluator {
         int matched = 0;
         List<Boolean> expectedMatched = new ArrayList<>(Collections.nCopies(expected.size(), false));
 
+        List<ToolCall> unexpected = new ArrayList<>();
+
         for (ToolCall actualCall : actual) {
+            boolean found = false;
             for (int j = 0; j < expected.size(); j++) {
                 if (!expectedMatched.get(j) && toolCallsMatch(actualCall, expected.get(j))) {
                     expectedMatched.set(j, true);
                     matched++;
+                    found = true;
                     break;
                 }
+            }
+            if (!found) {
+                unexpected.add(actualCall);
+            }
+        }
+        List<ToolCall> missing = new ArrayList<>();
+        for (int j = 0; j < expected.size(); j++) {
+            if (!expectedMatched.get(j)) {
+                missing.add(expected.get(j));
             }
         }
 
@@ -169,6 +182,9 @@ public class ToolCorrectnessEvaluator extends BaseEvaluator {
         String reason = String.format(
                 "%d of %d actual and %d of %d expected tool calls matched (with arguments).",
                 matched, actual.size(), matched, expected.size());
+        if (!unexpected.isEmpty() || !missing.isEmpty()) {
+            reason += " " + ToolCallTexts.of("Unexpected", unexpected, "Missing", missing);
+        }
 
         return EvalResult.builder()
                 .name(name)

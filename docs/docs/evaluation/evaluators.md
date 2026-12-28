@@ -1,5 +1,8 @@
 ---
 sidebar_position: 4
+title: "LLM evaluators for Java and Kotlin"
+sidebar_label: "Evaluators"
+description: "The built-in evaluators of Dokimos with Java and Kotlin samples: LLM judge, faithfulness, hallucination, contextual relevance, precision, recall, exact match."
 ---
 
 # Evaluators

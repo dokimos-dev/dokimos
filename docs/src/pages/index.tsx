@@ -333,11 +333,10 @@ function GetStartedBand() {
 }
 
 export default function Home(): ReactNode {
-  const { siteConfig } = useDocusaurusContext();
   return (
     <Layout
-      title={siteConfig.title}
-      description="The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, catch regressions in JUnit and CI, and integrate with Spring AI, Spring AI Alibaba, LangChain4j, Koog, and Embabel."
+      title="LLM and agent evaluation for Java and Kotlin"
+      description="The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, catch regressions in JUnit and CI, and integrate with Spring AI, LangChain4j, Koog, Google ADK, and Embabel."
     >
       <HomepageHeader />
       <main>

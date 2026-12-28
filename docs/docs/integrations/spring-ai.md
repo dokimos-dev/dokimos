@@ -1,5 +1,8 @@
 ---
 sidebar_position: 3
+title: "Evaluate Spring AI applications"
+sidebar_label: "Spring AI Integration"
+description: "Evaluate a Spring AI ChatClient, RAG pipeline or tool-calling agent in JUnit, and use a Spring AI ChatModel as the judge. Works with Spring AI 1.1 and 2."
 ---
 
 # Spring AI Integration

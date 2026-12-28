@@ -1,5 +1,8 @@
 ---
 sidebar_position: 4
+title: "Evaluate Koog agents in Kotlin"
+sidebar_label: "Koog Integration"
+description: "Evaluate Koog agents and RAG pipelines with a Kotlin DSL: run a dataset, score answers and tool calls, and use a Koog agent as the judge."
 ---
 
 # Koog Integration

@@ -1,5 +1,8 @@
 ---
 sidebar_position: 7
+title: "Evaluate AI agents and tool calls in Java and Kotlin"
+sidebar_label: "Agent Evaluation"
+description: "Check which tools an AI agent called, with which arguments, in which order, and whether it finished the task. With Java and Kotlin samples."
 ---
 
 # Agent Evaluation

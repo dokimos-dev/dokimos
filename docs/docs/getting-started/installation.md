@@ -1,5 +1,8 @@
 ---
 sidebar_position: 1
+title: "Install Dokimos with Maven or Gradle"
+sidebar_label: "Installation"
+description: "Add Dokimos to a Java or Kotlin project with Maven or Gradle: the core library, the Kotlin DSL, JUnit, the BOM, and the modules for each AI framework."
 ---
 
 # Setup Dokimos in Java / Kotlin
@@ -56,7 +59,7 @@ implementation "dev.dokimos:dokimos-kotlin:${dokimosVersion}"
 </TabItem>
 </Tabs>
 
-Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on dokimos.dev show the latest release. In the Markdown source, they contain a placeholder that you replace with it.
+Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on dokimos.dev show the latest release. In the source files on GitHub, they contain a placeholder that you replace with it.
 
 ## Step 2: Add an integration (optional)
 

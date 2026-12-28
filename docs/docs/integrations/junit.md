@@ -1,5 +1,8 @@
 ---
 sidebar_position: 1
+title: "Test LLM apps in JUnit 5 and 6"
+sidebar_label: "JUnit Integration"
+description: "Run LLM evals as JUnit parameterized tests in Java or Kotlin, with examples from a JSON, JSONL or CSV file."
 ---
 
 # JUnit Integration

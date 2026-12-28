@@ -1,6 +1,7 @@
 ---
 sidebar_position: 0
 title: Quickstart
+description: "Write a first LLM eval in Java with JUnit, from an empty folder to a test that fails when the app gets worse. The first three steps need no API key."
 ---
 
 # Quickstart

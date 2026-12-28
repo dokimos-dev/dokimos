@@ -10,6 +10,20 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.4.0
+
+Check your threshold if you use `LLMJudgeEvaluator` with a custom `scoreRange`. It is now always between 0 and 1, as documented. Before, it was read on the judge's own scale:
+
+- A threshold outside 0 to 1 gives an error. For a range of 1 to 5, change `3.5` to `0.625`.
+- A threshold inside 0 to 1 gives no error, but the result can change. For a range of -1 to 1, change `0` to `0.5` if you mean the middle of the range.
+- Without a threshold, the default of 0.5 now means the middle of the range. Before, every answer passed for a range of 1 to 5.
+
+A judge score that is not a number now fails, and so does a score outside 0 to 1 on the default range. On the server, any score outside the configured range fails. So if your criteria ask for a score from 1 to 5, set the same range.
+
+If a change is expected, [write your baseline again](./evaluation/regression-gate#re-baseline-an-intended-change).
+
+If you run the server, look at your LLM connections before 14 January 2027. OpenAI shuts down `gpt-4o-mini` on that day, and judge runs that use it will fail. The server now suggests `gpt-6-luna`.
+
 ## From 1.3.1
 
 The code is the same, so you only need the new version number. The modules for OpenAI, Spring AI Alibaba and Embabel and the server client are now [stable](./api-stability).

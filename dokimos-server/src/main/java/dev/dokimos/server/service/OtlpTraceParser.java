@@ -9,6 +9,7 @@ import dev.dokimos.server.dto.v1.otlp.OtlpScopeSpans;
 import dev.dokimos.server.dto.v1.otlp.OtlpSpan;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -75,8 +76,8 @@ public class OtlpTraceParser {
     }
 
     private ParsedSpan toParsedSpan(OtlpSpan span, Map<String, Object> resourceAttributes, String projectName) {
-        String traceId = requireFits(requireNonBlank(clean(span.traceId()), "traceId"), "traceId", 64);
-        String spanId = requireFits(requireNonBlank(clean(span.spanId()), "spanId"), "spanId", 32);
+        String traceId = requireFits(requireNonBlank(cleanId(span.traceId()), "traceId"), "traceId", 64);
+        String spanId = requireFits(requireNonBlank(cleanId(span.spanId()), "spanId"), "spanId", 32);
         String name = shorten(requireNonBlank(clean(span.name()), "name"), 512);
 
         Map<String, Object> attributes = new LinkedHashMap<>(resourceAttributes);
@@ -96,7 +97,7 @@ public class OtlpTraceParser {
         return new ParsedSpan(
                 traceId,
                 spanId,
-                requireFits(blankToNull(clean(span.parentSpanId())), "parentSpanId", 32),
+                requireFits(blankToNull(cleanId(span.parentSpanId())), "parentSpanId", 32),
                 name,
                 requireFits(blankToNull(clean(span.kind())), "kind", 32),
                 requireFits(statusCode, "status code", 32),
@@ -106,6 +107,11 @@ public class OtlpTraceParser {
                 inputText,
                 outputText,
                 projectName);
+    }
+
+    /** OTLP/JSON ids are case-insensitive hex strings, so both spellings must become the same id. */
+    private static String cleanId(String id) {
+        return id == null ? null : clean(id).toLowerCase(Locale.ROOT);
     }
 
     private static Map<String, Object> flatten(List<OtlpKeyValue> attributes) {

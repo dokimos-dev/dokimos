@@ -7,6 +7,35 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.4.1",
+    date: "December 2026",
+    lead: "LLM judges read thresholds and scores correctly. Check your threshold if you use a custom score range.",
+    groups: [
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Default judge model of the server",
+            body: "The server suggests gpt-6-luna for new LLM connections, because OpenAI shuts down gpt-4o-mini on 14 January 2027.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Threshold with a custom score range",
+            body: "The threshold of LLMJudgeEvaluator is always between 0 and 1, as documented. Before, a range of 1 to 5 with a threshold of 0.8 accepted every answer.",
+          },
+          {
+            title: "Invalid judge scores",
+            body: "A score that is not a number, or that is outside the default range, now fails with a reason. The server rejects scores outside the configured range.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "December 2026",
     lead: "Four modules are now stable. The code is the same as in 1.3.1.",

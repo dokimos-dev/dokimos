@@ -10,7 +10,8 @@ import java.util.UUID;
 /**
  * Request to create or replace a trace eval rule. {@code matchKey} is required only when
  * {@code matchType} is {@link TraceMatchType#ATTRIBUTE}; for {@link TraceMatchType#SPAN_NAME} it is
- * ignored. {@code minScore} must be less than {@code maxScore}.
+ * ignored. {@code minScore} must be less than {@code maxScore}. {@code threshold} is optional and uses
+ * the same scale.
  */
 public record CreateTraceEvalRuleRequest(
         @NotBlank String name,
@@ -39,5 +40,12 @@ public record CreateTraceEvalRuleRequest(
     @JsonIgnore
     public boolean isScoreRangeValid() {
         return minScore < maxScore;
+    }
+
+    @AssertTrue(message = "threshold must be between minScore and maxScore")
+    @JsonIgnore
+    public boolean isThresholdValid() {
+        // A wrong range has its own message.
+        return threshold == null || !isScoreRangeValid() || (threshold >= minScore && threshold <= maxScore);
     }
 }

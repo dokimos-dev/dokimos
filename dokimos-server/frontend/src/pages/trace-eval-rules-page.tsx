@@ -19,6 +19,7 @@ import { useBreadcrumbs } from "@/lib/breadcrumb-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { fitsRange, middleOfRange, parseScoreFields } from "@/lib/score-range";
 
 function errorMessage(err: unknown, fallback: string): string {
   if (axios.isAxiosError(err)) {
@@ -321,6 +322,21 @@ function RuleRow({
             </span>
           </div>
 
+          {rule.threshold != null &&
+            !fitsRange(
+              rule.threshold,
+              rule.minScore ?? 0,
+              rule.maxScore ?? 1
+            ) && (
+              <p className="text-[12.5px] text-destructive font-prose">
+                The threshold is outside the score range, so{" "}
+                {rule.threshold < (rule.minScore ?? 0)
+                  ? "every valid score passes"
+                  : "no score passes"}
+                . Edit the rule to change it.
+              </p>
+            )}
+
           {rule.criteria && (
             <div className="rounded-md border border-border bg-muted px-3 py-2 text-[12.5px] text-muted-foreground font-prose leading-relaxed">
               {rule.criteria}
@@ -421,7 +437,11 @@ function RuleDialog({
   const [criteria, setCriteria] = useState(rule?.criteria ?? "");
   const [minScore, setMinScore] = useState(String(rule?.minScore ?? 0));
   const [maxScore, setMaxScore] = useState(String(rule?.maxScore ?? 1));
-  const [threshold, setThreshold] = useState(String(rule?.threshold ?? 0.5));
+  // null until the user types a threshold: a new rule then uses the middle of the range.
+  const [typedThreshold, setTypedThreshold] = useState<string | null>(
+    rule ? String(rule.threshold ?? "") : null
+  );
+  const threshold = typedThreshold ?? middleOfRange(minScore, maxScore);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const { trigger: createTrigger, isMutating: isCreating } =
@@ -466,15 +486,9 @@ function RuleDialog({
       setSubmitError("Criteria is required.");
       return;
     }
-    const minScoreNum = Number(minScore);
-    const maxScoreNum = Number(maxScore);
-    const thresholdNum = Number(threshold);
-    if (
-      Number.isNaN(minScoreNum) ||
-      Number.isNaN(maxScoreNum) ||
-      Number.isNaN(thresholdNum)
-    ) {
-      setSubmitError("Score range and threshold must be numbers.");
+    const scores = parseScoreFields(minScore, maxScore, threshold);
+    if (scores.error !== undefined) {
+      setSubmitError(scores.error);
       return;
     }
     setSubmitError(null);
@@ -489,9 +503,7 @@ function RuleDialog({
       connectionId,
       evaluatorName: evaluatorName.trim(),
       criteria: criteria.trim(),
-      minScore: minScoreNum,
-      maxScore: maxScoreNum,
-      threshold: thresholdNum,
+      ...scores,
     };
 
     try {
@@ -708,7 +720,8 @@ function RuleDialog({
                 type="number"
                 step="any"
                 value={threshold}
-                onChange={(e) => setThreshold(e.target.value)}
+                onChange={(e) => setTypedThreshold(e.target.value)}
+                placeholder="Optional"
                 className={inputClass + " tabular-nums"}
               />
             </div>

@@ -11,6 +11,7 @@ import java.util.UUID;
 /**
  * Request to enqueue a server-side judge job for a run. {@code evaluationParams} names which test-case
  * fields are included in the judge prompt; each entry must match a {@link EvalTestCaseParam} name.
+ * {@code threshold} is optional and uses the scale of {@code minScore} and {@code maxScore}.
  */
 public record EnqueueJudgeRequest(
         @NotNull UUID connectionId,
@@ -43,6 +44,13 @@ public record EnqueueJudgeRequest(
     @JsonIgnore
     public boolean isScoreRangeValid() {
         return minScore < maxScore;
+    }
+
+    @AssertTrue(message = "threshold must be between minScore and maxScore")
+    @JsonIgnore
+    public boolean isThresholdValid() {
+        // A wrong range has its own message.
+        return threshold == null || !isScoreRangeValid() || (threshold >= minScore && threshold <= maxScore);
     }
 
     private static boolean isKnownParam(String name) {

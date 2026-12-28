@@ -14,10 +14,12 @@ import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -547,6 +549,31 @@ class ExperimentResultExporterTest {
 
     record DatedInvoice(String number, LocalDate date) {}
 
+    record PricedInvoice(BigDecimal total) {}
+
+    /** Prints JSON, but its getter does not show the content, like the JSON types of some libraries. */
+    static class ForeignJson {
+        public boolean isEmpty() {
+            return false;
+        }
+
+        @Override
+        public String toString() {
+            return "{\"a\":1}";
+        }
+    }
+
+    static class MissingDependency {
+        public String getValue() {
+            throw new NoClassDefFoundError("optional/Type");
+        }
+
+        @Override
+        public String toString() {
+            return "fallback";
+        }
+    }
+
     enum Status {
         OPEN
     }
@@ -555,6 +582,10 @@ class ExperimentResultExporterTest {
         return Stream.of(
                 arguments(Map.of("number", "INV-1"), "{\"number\":\"INV-1\"}"),
                 arguments(List.of("a", "b"), "[\"a\",\"b\"]"),
+                arguments(List.of("1", "2"), "[\"1\",\"2\"]"),
+                arguments(new int[] {1, 2}, "[1,2]"),
+                arguments(new PricedInvoice(new BigDecimal("1200.00")), "{\"total\":1200.00}"),
+                arguments(new ForeignJson(), "{\"a\":1}"),
                 arguments(new Invoice("INV-1", List.of("a", "b")), "{\"number\":\"INV-1\",\"items\":[\"a\",\"b\"]}"));
     }
 
@@ -587,6 +618,16 @@ class ExperimentResultExporterTest {
         var invoice = new DatedInvoice("INV-1", LocalDate.of(2026, 1, 2));
 
         assertThat(exportedActualOutput(Map.of("output", invoice))).isEqualTo(invoice.toString());
+        assertThat(exportedActualOutput(Map.of("output", new MissingDependency())))
+                .isEqualTo("fallback");
+    }
+
+    @Test
+    void shouldExportAMapThatContainsItself() throws IOException {
+        Map<String, Object> cyclic = new HashMap<>();
+        cyclic.put("me", cyclic);
+
+        assertThat(exportedActualOutput(Map.of("output", cyclic))).isEqualTo("{me=(this Map)}");
     }
 
     @Test

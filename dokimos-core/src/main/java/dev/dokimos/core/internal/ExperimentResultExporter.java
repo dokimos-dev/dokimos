@@ -1,6 +1,5 @@
 package dev.dokimos.core.internal;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.dokimos.core.EvalResult;
@@ -19,6 +18,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -748,15 +748,33 @@ public final class ExperimentResultExporter {
         if (value == null) {
             return "";
         }
+        String text = value.toString();
         if (value instanceof CharSequence) {
-            return value.toString();
+            return text;
+        }
+        // JSON types of other libraries print JSON, but Jackson would write their getters. The text of a list can
+        // look like JSON too, although it has lost the quotes of its strings.
+        if (!(value instanceof Collection) && isJsonContainer(text)) {
+            return text;
         }
         try {
-            JsonNode node = Json.toNode(value);
-            return node.isContainerNode() ? Json.writeCompact(node) : value.toString();
-        } catch (RuntimeException e) {
-            // Jackson cannot write every type, and one value must not fail the export
-            return value.toString();
+            // Not through a JsonNode, because that turns the BigDecimal 1200.00 into 1.2E+3
+            String json = Json.writeCompact(value);
+            return json.startsWith("{") || json.startsWith("[") ? json : text;
+        } catch (RuntimeException | StackOverflowError | LinkageError e) {
+            // Jackson cannot write every value, and one value must not fail the export
+            return text;
+        }
+    }
+
+    private static boolean isJsonContainer(String text) {
+        if (!text.startsWith("{") && !text.startsWith("[")) {
+            return false;
+        }
+        try {
+            return Json.reader().readTree(text).isContainerNode();
+        } catch (IOException e) {
+            return false;
         }
     }
 

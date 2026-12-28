@@ -159,11 +159,10 @@ public class TrajectoryEvaluator extends BaseEvaluator {
             }
 
             double score = scoreNode.asDouble();
-            // Normalize score to 0-1 range if needed
-            if (score > 1.0) {
-                score = score / 10.0; // Handle 0-10 scale
+            if (!(score >= 0.0 && score <= 1.0)) {
+                // The judge ignored the 0-1 scale of the prompt, so the scale it used is unknown
+                throw new IllegalArgumentException("score must be between 0 and 1, got " + scoreNode);
             }
-            score = Math.max(0.0, Math.min(1.0, score));
 
             String reason = node.has("reason") ? node.get("reason").asText() : "No reason provided";
 

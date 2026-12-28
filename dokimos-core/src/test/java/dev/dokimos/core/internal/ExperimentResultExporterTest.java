@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.AbstractList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -563,9 +564,34 @@ class ExperimentResultExporterTest {
         }
     }
 
-    static class MissingDependency {
-        public String getValue() {
-            throw new NoClassDefFoundError("optional/Type");
+    /** A list that prints JSON, such as the JsonArray of some libraries. */
+    static class ForeignJsonArray extends AbstractList<Object> {
+        @Override
+        public Object get(int index) {
+            return new ForeignJson();
+        }
+
+        @Override
+        public int size() {
+            return 1;
+        }
+    }
+
+    static class Credentials {
+        public String getKey() {
+            return "secret";
+        }
+
+        @Override
+        public String toString() {
+            return "Credentials(***)";
+        }
+    }
+
+    record Failing(String value) {
+        @Override
+        public String value() {
+            throw new AssertionError("not available");
         }
 
         @Override
@@ -585,7 +611,15 @@ class ExperimentResultExporterTest {
                 arguments(List.of("1", "2"), "[\"1\",\"2\"]"),
                 arguments(new int[] {1, 2}, "[1,2]"),
                 arguments(new PricedInvoice(new BigDecimal("1200.00")), "{\"total\":1200.00}"),
+                arguments(
+                        new DatedInvoice("INV-1", LocalDate.of(2026, 1, 2)),
+                        "{\"number\":\"INV-1\",\"date\":\"2026-01-02\"}"),
                 arguments(new ForeignJson(), "{\"a\":1}"),
+                arguments(List.of(new ForeignJson()), "[{\"a\":1}]"),
+                arguments(Map.of("payload", new ForeignJson()), "{\"payload\":{\"a\":1}}"),
+                arguments(new ForeignJsonArray(), "[{\"a\":1}]"),
+                arguments(Map.of("login", new Credentials()), "{\"login\":\"Credentials(***)\"}"),
+                arguments(Map.of("status", Status.OPEN), "{\"status\":\"OPEN\"}"),
                 arguments(new Invoice("INV-1", List.of("a", "b")), "{\"number\":\"INV-1\",\"items\":[\"a\",\"b\"]}"));
     }
 
@@ -604,7 +638,8 @@ class ExperimentResultExporterTest {
                 arguments(new StringBuilder("Paris"), "Paris"),
                 arguments(42.0, "42.0"),
                 arguments(true, "true"),
-                arguments(Status.OPEN, "OPEN"));
+                arguments(Status.OPEN, "OPEN"),
+                arguments(new Credentials(), "Credentials(***)"));
     }
 
     @ParameterizedTest
@@ -614,12 +649,8 @@ class ExperimentResultExporterTest {
     }
 
     @Test
-    void shouldFallBackToToStringIfJacksonCannotWriteTheValue() throws IOException {
-        var invoice = new DatedInvoice("INV-1", LocalDate.of(2026, 1, 2));
-
-        assertThat(exportedActualOutput(Map.of("output", invoice))).isEqualTo(invoice.toString());
-        assertThat(exportedActualOutput(Map.of("output", new MissingDependency())))
-                .isEqualTo("fallback");
+    void shouldFallBackToToStringIfARecordCannotBeRead() throws IOException {
+        assertThat(exportedActualOutput(Map.of("output", new Failing("x")))).isEqualTo("fallback");
     }
 
     @Test

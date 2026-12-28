@@ -1632,7 +1632,7 @@ An entry in `items`:
 
 | Field | Meaning |
 |---|---|
-| `input`, `expectedOutput`, `actualOutput` | Always text, and empty if there is no value. If a map has an `output` entry, only that entry is written. A map with one entry is written as its value. Any other map is written as JSON text, and so is a value that is a map, a list or an object. An object is written with its public getters and fields. If a value cannot be written as JSON, you get the text of its `toString()`. `actualOutput` comes from the first run. |
+| `input`, `expectedOutput`, `actualOutput` | Always text, and empty if there is no value. If a map has an `output` entry, only that entry is written. A map with one entry is written as its value. Any other map is written as JSON text, and so is a value that is a map, a list, an array or a Java record. Any other object is written as the text of its `toString()`. `actualOutput` comes from the first run. |
 | `success` | `true` if the example passed in every run. |
 | `errors` | Only there if the task or an evaluator threw. `source` is the name of the evaluator, or `task`. |
 | `evaluations` | One entry per evaluator, combined over all runs. |

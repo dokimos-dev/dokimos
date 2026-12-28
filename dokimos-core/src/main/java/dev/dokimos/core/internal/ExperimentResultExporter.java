@@ -2,6 +2,7 @@ package dev.dokimos.core.internal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.util.RawValue;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.ExperimentResult;
 import dev.dokimos.core.ItemError;
@@ -11,6 +12,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Array;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -743,28 +746,76 @@ public final class ExperimentResultExporter {
         }
     }
 
-    /** Writes a structured value as JSON, and a simple value such as a string or an enum as it is. */
+    /** Writes a map, a list, an array or a record as JSON, and any other value as its text. */
     private static String formatSingleValue(Object value) {
         if (value == null) {
             return "";
         }
-        String text = value.toString();
-        if (value instanceof CharSequence) {
-            return text;
-        }
-        // JSON types of other libraries print JSON, but Jackson would write their getters. The text of a list can
-        // look like JSON too, although it has lost the quotes of its strings.
-        if (!(value instanceof Collection) && isJsonContainer(text)) {
-            return text;
-        }
+        String text = String.valueOf(value.toString());
         try {
-            // Not through a JsonNode, because that turns the BigDecimal 1200.00 into 1.2E+3
-            String json = Json.writeCompact(value);
-            return json.startsWith("{") || json.startsWith("[") ? json : text;
-        } catch (RuntimeException | StackOverflowError | LinkageError e) {
-            // Jackson cannot write every value, and one value must not fail the export
+            Object json = toJsonValue(value);
+            boolean structured = json instanceof Map || json instanceof List || json instanceof RawValue;
+            return structured ? Json.writeCompact(json) : text;
+        } catch (RuntimeException | StackOverflowError e) {
+            // For example a map that contains itself. One value must not fail the export.
             return text;
         }
+    }
+
+    /**
+     * Turns a value into maps, lists, texts, numbers and booleans. Other objects become their text and are not read
+     * through their getters, because that can lose the content or show what {@code toString()} hides.
+     */
+    private static Object toJsonValue(Object value) {
+        if (value == null || value instanceof Boolean) {
+            return value;
+        }
+        boolean fromJdk = value.getClass().getName().startsWith("java.");
+        if (value instanceof Number && fromJdk) {
+            return value;
+        }
+        if (value instanceof Record record) {
+            return recordToMap(record);
+        }
+        if (value.getClass().isArray()) {
+            List<Object> list = new ArrayList<>();
+            for (int i = 0; i < Array.getLength(value); i++) {
+                list.add(toJsonValue(Array.get(value, i)));
+            }
+            return list;
+        }
+        if (!fromJdk && !(value instanceof CharSequence)) {
+            // The JSON types of other libraries print JSON, and some of them are also a Map or a List
+            String text = String.valueOf(value.toString());
+            if (isJsonContainer(text)) {
+                return new RawValue(text);
+            }
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((key, entry) -> result.put(String.valueOf(key), toJsonValue(entry)));
+            return result;
+        }
+        if (value instanceof Collection<?> collection) {
+            List<Object> list = new ArrayList<>();
+            collection.forEach(element -> list.add(toJsonValue(element)));
+            return list;
+        }
+        return String.valueOf(value.toString());
+    }
+
+    private static Map<String, Object> recordToMap(Record record) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (RecordComponent component : record.getClass().getRecordComponents()) {
+            try {
+                component.getAccessor().setAccessible(true);
+                result.put(
+                        component.getName(), toJsonValue(component.getAccessor().invoke(record)));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalArgumentException("Could not read " + component, e);
+            }
+        }
+        return result;
     }
 
     private static boolean isJsonContainer(String text) {

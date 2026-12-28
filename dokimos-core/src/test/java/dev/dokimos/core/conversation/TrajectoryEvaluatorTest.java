@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TrajectoryEvaluatorTest {
 
@@ -280,12 +282,10 @@ class TrajectoryEvaluatorTest {
                 .hasMessageContaining("criterion");
     }
 
-    @Test
-    void shouldNormalizeScoresAboveOne() {
-        // Some LLMs might return scores on a 0-10 scale
-        JudgeLM mockJudge = prompt -> """
-                {"score": 8.5, "reason": "Good"}
-                """;
+    @ParameterizedTest
+    @ValueSource(strings = {"1.5", "8", "80", "-0.5"})
+    void shouldTreatScoreOutsideZeroToOneAsParseFailure(String score) {
+        JudgeLM mockJudge = prompt -> "{\"score\": %s, \"reason\": \"Good\"}".formatted(score);
 
         TrajectoryEvaluator evaluator = TrajectoryEvaluator.builder()
                 .name("Test")
@@ -303,7 +303,35 @@ class TrajectoryEvaluatorTest {
 
         EvalResult result = evaluator.evaluate(testCase);
 
-        assertThat(result.score()).isEqualTo(0.85); // 8.5 / 10
+        assertThat(result.score()).isEqualTo(0.0);
+        assertThat(result.metadata().get("criterionScores").toString())
+                .contains("Failed to parse evaluation")
+                .contains("got " + score);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "0.0", "1", "1.0"})
+    void shouldAcceptScoresAtTheEndsOfTheRange(String score) {
+        JudgeLM mockJudge = prompt -> "{\"score\": %s, \"reason\": \"Good\"}".formatted(score);
+
+        TrajectoryEvaluator evaluator = TrajectoryEvaluator.builder()
+                .name("Test")
+                .judge(mockJudge)
+                .criterion(TrajectoryEvaluationCriteria.userSatisfaction())
+                .build();
+
+        ConversationTrajectory trajectory = ConversationTrajectory.builder()
+                .userMessage("Test")
+                .assistantMessage("Response")
+                .build();
+
+        EvalTestCase testCase =
+                EvalTestCase.builder().actualOutput("trajectory", trajectory).build();
+
+        EvalResult result = evaluator.evaluate(testCase);
+
+        assertThat(result.score()).isEqualTo(Double.parseDouble(score));
+        assertThat(result.metadata().get("criterionScores").toString()).doesNotContain("Failed to parse");
     }
 
     @Test

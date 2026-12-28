@@ -192,6 +192,8 @@ A regression is found by either of two guards:
 
 We measured this in a [benchmark](https://github.com/dokimos-dev/dokimos/tree/master/benchmarks/regression-gate) with a small agent. When nothing had changed, 82% of the builds failed if the gate compared single runs, and 2% failed with the default settings. The gate caught all four changes that broke at least one answer in every run. It misses many changes that go wrong only some of the time: an answer that was wrong in half of its runs was named in 28% of the builds, and one that was wrong in 70% of its runs in 64%. Expect other numbers for your app.
 
+Up to 1 in 10 baselines in the benchmark was unlucky and gave more than 5% false alarms. If the gate often fails on the same example, look at its answers first: a change that the gate missed in an earlier build looks the same as an unlucky baseline. If the answers are fine, check out the commit that wrote the baseline and [write it again](#re-baseline-an-intended-change) there. If you write it on the current code, you could accept a real regression.
+
 ### Rechecking a single drop
 
 If a single example scores much lower, the gate does not fail yet. A judge can score the same answer differently, and an agent can answer the same question differently. The gate runs the example again, by default ten times (`recheckRuns`), and compares the new scores with the ten in the baseline. It fails if:

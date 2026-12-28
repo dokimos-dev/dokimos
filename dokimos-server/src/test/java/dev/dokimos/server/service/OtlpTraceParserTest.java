@@ -99,6 +99,19 @@ class OtlpTraceParserTest {
         assertThat(result.spans().get(0).projectName()).isEqualTo("checkout");
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"resourceSpans\": [null, {\"scopeSpans\": [{\"spans\": [{\"traceId\": \"abc123\", \"spanId\": \"span1\", \"name\": \"llm.generate\"}]}]}]}",
+                "{\"resourceSpans\": [{\"scopeSpans\": [null, {\"spans\": [{\"traceId\": \"abc123\", \"spanId\": \"span1\", \"name\": \"llm.generate\"}]}]}]}"
+            })
+    void skipsNullResourceAndScopeSpanEntries(String json) throws Exception {
+        Result result = parser.parse(decode(json));
+
+        assertThat(result.spans()).hasSize(1);
+        assertThat(result.rejected()).isZero();
+    }
+
     @Test
     void emptyRequestYieldsNoSpans() throws Exception {
         Result result = parser.parse(decode("{}"));

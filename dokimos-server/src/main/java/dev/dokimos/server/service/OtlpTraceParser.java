@@ -51,13 +51,15 @@ public class OtlpTraceParser {
     public Result parse(OtlpExportTraceServiceRequest request) {
         java.util.ArrayList<ParsedSpan> parsed = new java.util.ArrayList<>();
         int rejected = 0;
-        for (OtlpResourceSpans resourceSpans : request.resourceSpans().stream().filter(s -> s != null).toList()) {
+        for (OtlpResourceSpans resourceSpans :
+                request.resourceSpans().stream().filter(s -> s != null).toList()) {
             Map<String, Object> resourceAttributes = flatten(
                     resourceSpans.resource() == null
                             ? List.of()
                             : resourceSpans.resource().attributes());
             String projectName = firstPresent(resourceAttributes, PROJECT_NAME_KEYS);
-            for (OtlpScopeSpans scopeSpans : resourceSpans.scopeSpans().stream().filter(s -> s != null).toList()) {
+            for (OtlpScopeSpans scopeSpans :
+                    resourceSpans.scopeSpans().stream().filter(s -> s != null).toList()) {
                 for (OtlpSpan span : scopeSpans.spans()) {
                     try {
                         parsed.add(toParsedSpan(span, resourceAttributes, projectName));

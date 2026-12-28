@@ -10,6 +10,21 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.4.2
+
+Two evaluators no longer guess when the judge gives a score outside 0 to 1:
+
+- `TrajectoryEvaluator`: the criterion now scores 0, and its reason starts with "Failed to parse evaluation". Before, a score above 1 was divided by 10 and limited to 1, so 8 became 0.8.
+- `ContextualRelevanceEvaluator`: the evaluator now throws an `EvaluationException`. In an experiment, the item counts as errored. With the default settings, the regression gate then reports `ERROR`. Before, the score was cut to 0 or 1, so 8 became 1. The text `"NaN"` gave a score of NaN.
+
+If you see this, check that your judge model follows the 0 to 1 scale of the prompt. Old baseline files still work. If a baseline contains scores that were converted this way, [write it again](./evaluation/regression-gate#re-baseline-an-intended-change) once the judge answers on the right scale.
+
+The exports to JSON, HTML, Markdown and CSV now write a map, a list, an array or a Java record as JSON. Before, they often used the text of `toString()`, for example `Order[id=1]`. If a script reads `input`, `expectedOutput` or `actualOutput`, check it. Other objects, bytes, records without components and records with their own `toString()` keep their text.
+
+If you run the server, trace and span IDs are now read without regard to case. This only matters if a client sends IDs in upper case. Stored traces keep their spelling, so spans of such a client can appear twice if it sends them again after the update. Spans that arrive later can end up in a second trace, or lose the link to their parent. If an [eval rule](./server/traces) matches a repeated span, it is scored again, which costs another call to your judge model.
+
+If you compare the reasons of `ToolCorrectnessEvaluator` or `ToolTrajectoryEvaluator` with a fixed text, check it. If tool calls do not match, the reason now also names them with their arguments. These arguments can appear in CI logs and test reports, so check that your test data has no real secrets.
+
 ## From 1.4.1
 
 The code of the libraries is the same, so you only need the new version number.

@@ -7,6 +7,43 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.5.0",
+    date: "December 2026",
+    lead: "Failures say what went wrong, and exports write structured values as JSON.",
+    groups: [
+      {
+        label: "Changed",
+        items: [
+          {
+            title: "Agent tests name the wrong tool call",
+            body: "If tool calls do not match, the reason names the unexpected and the missing calls with their arguments.",
+          },
+          {
+            title: "Structured values in exports",
+            body: "A map, a list, an array or a Java record is written as JSON. Before, it was often the text of toString().",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Judge scores outside 0 to 1",
+            body: "TrajectoryEvaluator and ContextualRelevanceEvaluator reject them and say why. Before, they turned 8 into 0.8 or 1.",
+          },
+          {
+            title: "Trace IDs in upper and lower case",
+            body: "The server treats both spellings as the same trace.",
+          },
+          {
+            title: "null in a trace upload",
+            body: "The server ignores a null entry in resourceSpans or scopeSpans and stores the valid spans.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.2",
     date: "December 2026",
     lead: "The server checks that a judge threshold fits its score range.",

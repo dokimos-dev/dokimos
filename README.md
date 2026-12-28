@@ -1,19 +1,20 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/dokimos-dev/dokimos/master/docs/static/img/logo.jpeg" alt="Dokimos Logo" width="150">
+  <img src="https://raw.githubusercontent.com/dokimos-dev/dokimos/master/docs/static/img/logo.jpeg" alt="Dokimos logo" width="120">
 </p>
 
 <h1 align="center">Dokimos</h1>
 
 <p align="center">
-  <strong>LLM and agent evaluation for Java and Kotlin</strong>
+  <strong>Your agent says it's done. Test what it really did.</strong><br>
+  Agent and LLM evaluation for Java and Kotlin, in JUnit.
 </p>
 
 <p align="center">
   <a href="https://dokimos.dev/getting-started/quickstart">Quickstart</a> •
-  <a href="https://dokimos.dev/overview">Documentation</a> •
+  <a href="https://dokimos.dev/evaluation/agent-evaluation">Test an agent</a> •
+  <a href="https://dokimos.dev/overview">Docs</a> •
   <a href="./dokimos-examples">Examples</a> •
-  <a href="https://dokimos.dev/comparison">Comparison</a> •
-  <a href="https://github.com/dokimos-dev/dokimos/discussions">Discussions</a>
+  <a href="https://dokimos.dev/comparison">Comparison</a>
 </p>
 
 <p align="center">
@@ -23,190 +24,60 @@
   <a href="https://www.oracle.com/java/"><img src="https://img.shields.io/badge/Java-17%2B-orange" alt="Java 17+"></a>
 </p>
 
----
+<p align="center">
+  <img src="./docs/static/img/agent-test.svg" alt="A customer asks for money back. The agent answers that the money is on its way. The test fails, because the agent sent a voucher and never called refundOrder." width="860">
+</p>
 
-Dokimos is an open-source library for Java and Kotlin teams that build chatbots, RAG systems and agents. You give it example inputs and describe a good result. Dokimos runs your app on them, scores the answers and the tool calls, and fails the test if they are not good enough.
+Agents fail in a new way: the answer sounds right, but the work was not done. Dokimos is an open-source library that runs your agent in a test, records every tool call, and checks the steps as well as the answer. When a new prompt, tool or model makes the agent worse, your build fails.
 
-Use it to find out:
+It works with Spring AI, Google ADK, LangChain4j, Koog, Embabel and the OpenAI SDK, or with your own agent loop. You need no account, no server and no Python.
 
-- **Is the answer right?** Compare it with an expected answer, or let a second model judge it by your criteria.
-- **Does it stick to the sources?** Check that a RAG answer is supported by the documents you retrieved.
-- **Did the agent do the right thing?** Check which tools it called, with which arguments, and whether it finished the task.
-- **Did my change make it worse?** Compare a new prompt, model or version with a saved baseline, on your machine and in CI.
+## Test an agent
 
-Your evals are ordinary JUnit tests, or a plain `main` method. You need no account, no server and no Python. Dokimos works with Spring AI, LangChain4j, Koog, Google ADK, Embabel and the OpenAI SDK, or with any other client you can call from Java or Kotlin.
-
-## A first eval
-
-This test asks a shop's support assistant two questions. A second model checks whether each answer has the right facts, because the wording can differ every time.
-
-```java
-class SupportAssistantTest {
-
-    private final Evaluator sameFacts = LLMJudgeEvaluator.builder()
-            .name("Same facts")
-            .criteria("Does the actual output give the customer the same facts as the expected output? "
-                    + "Other wording is fine. A wrong or missing fact is not.")
-            .evaluationParams(List.of(INPUT, EXPECTED_OUTPUT, ACTUAL_OUTPUT))
-            .judge(prompt -> judgeModel.chat(prompt)) // any model client: prompt in, text out
-            .threshold(0.7)
-            .build();
-
-    @ParameterizedTest
-    @DatasetSource(json = """
-            {"examples": [
-              {"input": "Can I return a lamp after six weeks?",
-               "expectedOutput": "No, returns are only possible within 30 days."},
-              {"input": "How long does a refund take?",
-               "expectedOutput": "Five business days after we receive the item."}
-            ]}
-            """)
-    void givesTheRightFacts(Example example) {
-        String answer = assistant.answer(example.input()); // your app
-
-        assertEval(example.toTestCase(answer), sameFacts);
-    }
-}
-```
-
-If an answer is wrong, the test fails and shows why:
-
-```text
-Evaluation 'Same facts' failed: score=0.00 (threshold=0.70), reason=The answer allows a return after 30 days.
-  Input:    Can I return a lamp after six weeks?
-  Expected: No, returns are only possible within 30 days.
-  Actual:   Yes, you can return it within 60 days.
-```
-
-<details>
-<summary>Imports</summary>
-
-```java
-import static dev.dokimos.core.Assertions.assertEval;
-import static dev.dokimos.core.EvalTestCaseParam.*;
-
-import dev.dokimos.core.Evaluator;
-import dev.dokimos.core.Example;
-import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
-import dev.dokimos.junit.DatasetSource;
-import java.util.List;
-import org.junit.jupiter.params.ParameterizedTest;
-```
-
-</details>
-
-To try it without an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart). It takes you from an empty folder to a test that fails when you break the app.
-
-### In Kotlin
-
-Kotlin has its own DSL in `dokimos-kotlin`. This version runs both questions as one experiment and compares the result with a baseline:
-
-```kotlin
-class SupportAssistantTest {
-
-    @Test
-    fun `answers did not get worse`() {
-        experiment {
-            name = "support-assistant"
-            dataset {
-                example {
-                    input = "Can I return a lamp after six weeks?"
-                    expected = "No, returns are only possible within 30 days."
-                }
-                example {
-                    input = "How long does a refund take?"
-                    expected = "Five business days after we receive the item."
-                }
-            }
-            task { example -> mapOf("output" to assistant.answer(example.input())) }
-            evaluators {
-                llmJudge({ prompt -> judgeModel.chat(prompt) }) {
-                    name = "Same facts"
-                    criteria = "Does the actual output give the customer the same facts as the expected output?"
-                    params(INPUT, EXPECTED_OUTPUT, ACTUAL_OUTPUT)
-                    threshold = 0.7
-                }
-            }
-        }.assertNoRegression()
-    }
-}
-```
-
-<details>
-<summary>Imports</summary>
-
-```kotlin
-import dev.dokimos.core.EvalTestCaseParam.ACTUAL_OUTPUT
-import dev.dokimos.core.EvalTestCaseParam.EXPECTED_OUTPUT
-import dev.dokimos.core.EvalTestCaseParam.INPUT
-import dev.dokimos.kotlin.core.assertNoRegression
-import dev.dokimos.kotlin.dsl.experiment
-import org.junit.jupiter.api.Test
-```
-
-</details>
-
-## Evaluate an agent
-
-An agent can give a good answer and still call the wrong tool. This test runs a Spring AI agent, records its tool calls, and checks them together with the answer:
+This is the test from the picture, for a Spring AI agent. It compares the tool calls of the agent, with their arguments, with the calls it should make. This check needs no second model:
 
 ```java
 @Test
-void agentDidNotGetWorse() {
-    Example orderStatus = Example.builder()
-            .input("input", "Where is order 1001?")
-            .expectedOutput("toolCalls", List.of(ToolCall.of("orderStatus", Map.of("orderNumber", "1001"))))
-            .build();
+void refundsABrokenLamp() {
+    String request = "My lamp arrived broken. I want my money back for order 1001.";
 
-    Experiment experiment = Experiment.builder()
-            .name("support-agent")
-            .dataset(Dataset.builder().addExample(orderStatus).build())
-            .task(SpringAiSupport.agentTask(chatClient))
-            .evaluators(List.of(
-                    ToolCorrectnessEvaluator.builder().build(),
-                    LLMJudgeEvaluator.builder()
-                            .name("Helpful")
-                            .criteria("Does the answer tell the customer where the order is?")
-                            .evaluationParams(List.of(INPUT, ACTUAL_OUTPUT))
-                            .judge(SpringAiSupport.asJudge(chatModel))
-                            .build()))
-            .build();
+    AgentTrace run = SpringAiSupport.toAgentTrace(agent, request); // agent is your ChatClient
 
-    assertNoRegression(experiment);
+    assertEval(
+            EvalTestCase.builder()
+                    .input(request)
+                    .actualOutputs(run.toOutputMap())
+                    .expectedOutput("toolCalls", List.of(ToolCall.of("refundOrder", Map.of("orderId", "1001"))))
+                    .build(),
+            ToolCorrectnessEvaluator.builder().matchMode(NAMES_AND_ARGS).build());
 }
 ```
 
-The other integrations record tool calls too. See [agent evaluation](https://dokimos.dev/evaluation/agent-evaluation) for all checks and frameworks, with samples in Java and Kotlin.
+<details>
+<summary>The same test in Kotlin</summary>
 
-## Catch regressions in CI
+```kotlin
+@Test
+fun `refunds a broken lamp`() {
+    val request = "My lamp arrived broken. I want my money back for order 1001."
 
-`assertNoRegression` is the regression gate. The first run on your machine saves the scores to a file, the baseline, which you commit. Later runs fail if the app got worse, and name the examples that did:
+    val run = SpringAiSupport.toAgentTrace(agent, request) // agent is your ChatClient
 
-```text
-Eval gate FAILED: pass rate 75% -> 50% (-25 pts).
-Regressed cases: item-1 Exact Match 1->0 (Where is my package?)
+    assertEval(
+        EvalTestCase.builder()
+            .input(request)
+            .actualOutputs(run.toOutputMap())
+            .expectedOutput("toolCalls", listOf(ToolCall.of("refundOrder", mapOf("orderId" to "1001"))))
+            .build(),
+        toolCorrectness { matchMode = NAMES_AND_ARGS },
+    )
+}
 ```
 
-Models do not answer the same way twice. So the gate saves ten runs of each example in the baseline, and runs an example again before it fails the build for a single drop.
+</details>
 
-We tested this with a small demo agent and 24 messages, in simulated builds that draw from recorded answers of real models. With the default settings, fewer than 2% of the builds failed although nothing had changed. The gate also has a weak spot: it misses many mistakes that happen only some of the time. The [benchmark](./benchmarks/regression-gate) has all results, and your app will give other numbers. Read [how the gate decides](https://dokimos.dev/evaluation/regression-gate#how-the-gate-decides) before you rely on it.
-
-## What is included
-
-- **Evaluators for answers**: exact match, regex, length, structured output, and an LLM judge with your own criteria
-- **Evaluators for RAG**: faithfulness, hallucination, contextual relevance, precision and recall
-- **Evaluators for agents**: tool choice, arguments, order, errors and efficiency, task completion, and the quality of tool names and descriptions
-- **Your own evaluators**: extend `BaseEvaluator`
-- **Datasets**: JSON, CSV, JSONL or code
-- **Conversations**: [simulate users](https://dokimos.dev/evaluation/multi-turn-conversations) who talk to your app over several turns, and save the conversations as test data (experimental)
-- **Reports**: HTML, JSON, Markdown and CSV, with [tokens, cost and latency](https://dokimos.dev/evaluation/cost-and-pricing) if your integration records them
-- **Server**: an optional [web UI](https://dokimos.dev/server/overview) that you host yourself, to compare runs over time and score production traces
-
-Dokimos has no ready-made checks for toxicity or bias, and no attack library for security tests. The [comparison](https://dokimos.dev/comparison) shows when another tool fits better.
-
-## Installation
-
-Dokimos needs Java 17 or later. For evals in JUnit, add one test dependency:
+<details>
+<summary>Dependencies and imports</summary>
 
 ```xml
 <dependency>
@@ -215,18 +86,89 @@ Dokimos needs Java 17 or later. For evals in JUnit, add one test dependency:
     <version>1.4.2</version>
     <scope>test</scope>
 </dependency>
+<dependency>
+    <groupId>dev.dokimos</groupId>
+    <artifactId>dokimos-spring-ai</artifactId>
+    <version>1.4.2</version>
+    <scope>test</scope>
+</dependency>
 ```
 
-With Gradle (`build.gradle.kts`), and with the Kotlin DSL:
+With Gradle (`build.gradle.kts`):
 
 ```kotlin
 dependencies {
     testImplementation("dev.dokimos:dokimos-junit:1.4.2")
+    testImplementation("dev.dokimos:dokimos-spring-ai:1.4.2")
     testImplementation("dev.dokimos:dokimos-kotlin:1.4.2") // only for Kotlin
 }
 ```
 
-If you use several modules, the [installation guide](https://dokimos.dev/getting-started/installation) shows how to set the version once with the BOM.
+```java
+import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS;
+
+import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.agents.AgentTrace;
+import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
+import dev.dokimos.springai.SpringAiSupport;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+```
+
+In Kotlin, import `toolCorrectness` from `dev.dokimos.kotlin.dsl`. The other imports are the same.
+
+</details>
+
+Dokimos needs Java 17 or later. To try it without an agent or an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart).
+
+## Let your coding agent write the tests
+
+Paste this into Claude Code, Codex, Cursor or another coding agent:
+
+```text
+Fetch https://dokimos.dev/llms.txt and follow its instructions to add Dokimos evals to this project.
+```
+
+Or install the skills, which teach it the Dokimos API:
+
+```bash
+npx skills add dokimos-dev/dokimos
+```
+
+## What you can check
+
+| Question | How |
+|---|---|
+| Did the agent call the right tools, with the right arguments, in the right order? | [Tool correctness and trajectory](https://dokimos.dev/evaluation/agent-evaluation), without a second model |
+| Did a tool fail, or did the agent repeat the same call? | [Tool errors and efficiency](https://dokimos.dev/evaluation/agent-evaluation), without a second model |
+| Did it finish the task, or make up an argument? | [Task completion and argument hallucination](https://dokimos.dev/evaluation/agent-evaluation), scored by a judge model |
+| Is the answer right, and supported by the sources? | [An LLM judge with your criteria, faithfulness and more](https://dokimos.dev/evaluation/evaluators) |
+| Does it hold up in a longer conversation? | [Simulated users](https://dokimos.dev/evaluation/multi-turn-conversations) who talk to your agent (experimental) |
+| Do the tools of my MCP server work? | [Tests for MCP servers](https://dokimos.dev/integrations/evaluate-mcp-servers) in any language (experimental) |
+| Did my change make it worse? | [The regression gate](https://dokimos.dev/evaluation/regression-gate), see below |
+
+If a check is missing, [write your own](https://dokimos.dev/evaluation/evaluators).
+
+## Catch regressions in CI
+
+Put your examples into an experiment and call `assertNoRegression`. The first run on your machine saves the scores in a baseline file, which you commit. After that, the build fails when the agent gets worse, and names the examples:
+
+```java
+@Test
+void agentDidNotGetWorse() {
+    assertNoRegression(Experiment.builder()
+            .name("support-agent")
+            .dataset(requests) // your examples, from code, JSON or CSV
+            .task(SpringAiSupport.agentTask(agent))
+            .evaluators(List.of(ToolCorrectnessEvaluator.builder().matchMode(NAMES_AND_ARGS).build()))
+            .build());
+}
+```
+
+Models do not act the same way twice. So the gate stores ten runs of each example in the baseline, and runs an example again before it fails the build for a single drop. It still misses many mistakes that happen only some of the time. The [docs](https://dokimos.dev/evaluation/regression-gate#how-the-gate-decides) explain how it decides, and the [benchmark](./benchmarks/regression-gate) shows how it did with one demo agent.
 
 ## Integrations
 
@@ -256,13 +198,9 @@ Add the module for your framework. You bring your own version of the framework. 
 
 "Experimental" means that the API can change in a minor release. The rest follows the rules on [API stability](https://dokimos.dev/api-stability).
 
-## Use a coding agent
+Results can go to HTML, JSON, Markdown and CSV, or to an optional [server with a web UI](https://dokimos.dev/server/overview) that you host yourself.
 
-The docs have an [llms.txt](https://dokimos.dev/llms.txt), and every page has a Markdown version. There are also skills that teach a coding agent the Dokimos API:
-
-```bash
-npx skills add dokimos-dev/dokimos
-```
+Dokimos has no ready-made checks for toxicity or bias, and no attack library for security tests. The [comparison](https://dokimos.dev/comparison) shows when another tool fits better.
 
 ## Get help and contribute
 

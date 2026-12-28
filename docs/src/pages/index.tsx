@@ -24,20 +24,25 @@ const lightSyntax: PrismTheme = {
   plain: { ...themes.oneLight.plain, backgroundColor: "transparent" },
 };
 
-const HERO_CODE = `class AssistantEvalTest {
+const HERO_CODE = `class RefundTest {
 
   @Test
-  void answersAreCorrect() {
-    var result = Experiment.builder()
-        .dataset(Dataset.load("classpath:qa-pairs.json"))
-        .task(example ->
-            Map.of("output", assistant.answer(example.input())))
-        .evaluators(List.of(correctness))
-        .build()
-        .run();
+  void refundsABrokenLamp() {
+    var request = "My lamp is broken. Refund order 1001.";
+    var refund = ToolCall.of("refundOrder", Map.of("orderId", "1001"));
 
-    // fail the build if quality drops below 90%
-    assertThat(result.passRate()).isGreaterThanOrEqualTo(0.9);
+    var run = SpringAiSupport.toAgentTrace(agent, request);
+
+    // The agent says "Your money is on its way".
+    // Did it really refund the right order?
+    assertEval(
+        EvalTestCase.builder()
+            .actualOutputs(run.toOutputMap())
+            .expectedOutput("toolCalls", List.of(refund))
+            .build(),
+        ToolCorrectnessEvaluator.builder()
+            .matchMode(NAMES_AND_ARGS)
+            .build());
   }
 }`;
 
@@ -140,15 +145,15 @@ function HomepageHeader() {
     <header className={styles.hero}>
       <div className={styles.heroInner}>
         <div className={styles.heroCopy}>
-          <span className={styles.eyebrow}>LLM evaluation for the JVM</span>
+          <span className={styles.eyebrow}>Agent and LLM evaluation for Java and Kotlin</span>
           <Heading as="h1" className={styles.heroTitle}>
-            The LLM evaluation framework for Java and Kotlin.
+            Your agent says it&apos;s done. Test what it really did.
           </Heading>
           <p className={styles.heroSubtitle}>
-            Evaluate responses and agent tool calls, track quality over time, and catch regressions
-            before they ship. Runs in the JUnit suite and CI you already have, one dependency, no
-            new infrastructure. Framework agnostic, with one-line integrations for Spring AI, Spring
-            AI Alibaba, LangChain4j, Koog, and Embabel.
+            Dokimos runs your agent in a JUnit test, records every tool call, and checks the steps
+            as well as the answer. When a new prompt, tool or model makes it worse, your build
+            fails. Works with Spring AI, Google ADK, LangChain4j, Koog, Embabel, the OpenAI SDK, or
+            your own agent loop.
           </p>
           <div className={styles.heroButtons}>
             <Link className="button button--primary button--lg" to="/overview">
@@ -182,7 +187,7 @@ function HomepageHeader() {
             <span className={styles.codeDot} />
             <span className={styles.codeDot} />
             <span className={styles.codeDot} />
-            <span className={styles.codeName}>AssistantEvalTest.java</span>
+            <span className={styles.codeName}>RefundTest.java</span>
           </div>
           <CodeBlock code={HERO_CODE} language="java" />
         </div>

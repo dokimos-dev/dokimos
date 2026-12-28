@@ -105,6 +105,8 @@ curl -X POST http://localhost:8080/api/v1/projects/{projectId}/trace-eval-rules 
   }'
 ```
 
+The `threshold` uses the same scale as `minScore` and `maxScore`, and must lie between them. A score passes when it is at least as high. With a range of 1 to 5, `0.8` is rejected, and `4` means that 4 and 5 pass. If you leave the threshold out, every valid score passes. This differs from `LLMJudgeEvaluator` in the library, where the [threshold is always between 0 and 1](../evaluation/evaluators).
+
 Set `matchType` to one of two values:
 
 - `SPAN_NAME`: compare `matchValue` to the span name.

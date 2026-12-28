@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/eval-job-controller/eval-job-controller";
 import type { LlmConnectionView } from "@/lib/api/generated.schemas";
 import { Button } from "@/components/ui/button";
+import { parseScoreFields } from "@/lib/score-range";
 
 const EVALUATION_PARAMS = [
   "INPUT",
@@ -264,20 +265,10 @@ export default function JudgeDialog({
       return;
     }
 
-    const minScoreNum = Number(minScore);
-    const maxScoreNum = Number(maxScore);
-    if (Number.isNaN(minScoreNum) || Number.isNaN(maxScoreNum)) {
-      setSubmitError("Min and max score must be numbers.");
+    const scores = parseScoreFields(minScore, maxScore, threshold);
+    if (scores.error !== undefined) {
+      setSubmitError(scores.error);
       return;
-    }
-
-    let thresholdNum: number | undefined;
-    if (threshold.trim() !== "") {
-      thresholdNum = Number(threshold);
-      if (Number.isNaN(thresholdNum)) {
-        setSubmitError("Threshold must be a number.");
-        return;
-      }
     }
 
     setSubmitError(null);
@@ -287,9 +278,7 @@ export default function JudgeDialog({
         evaluatorName: evaluatorName.trim(),
         criteria: criteria.trim() || undefined,
         evaluationParams: EVALUATION_PARAMS.filter((p) => params.has(p)),
-        minScore: minScoreNum,
-        maxScore: maxScoreNum,
-        threshold: thresholdNum,
+        ...scores,
       });
       globalMutate(getListKey(runId));
       onEnqueued();

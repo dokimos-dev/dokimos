@@ -1,5 +1,6 @@
 package dev.dokimos.server.controller.v1;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -89,6 +90,35 @@ class EvalJobControllerTest extends AbstractControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(toJson(invalid)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void enqueue_shouldReturn400WhenThresholdIsOutsideTheRange() throws Exception {
+        for (double threshold : new double[] {0.5, 5.1}) {
+            mockMvc.perform(post("/api/v1/runs/" + runId + "/judge-jobs")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(requestFrom1To5(threshold))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value(containsString("threshold must be between minScore and maxScore")));
+        }
+    }
+
+    @Test
+    void enqueue_shouldAcceptThresholdWithinTheRange() throws Exception {
+        when(jobService.enqueue(eq(runId), any(), any(TenantScope.class))).thenReturn(view(UUID.randomUUID()));
+
+        for (Double threshold : new Double[] {null, 1.0, 3.5, 5.0}) {
+            mockMvc.perform(post("/api/v1/runs/" + runId + "/judge-jobs")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(requestFrom1To5(threshold))))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    private EnqueueJudgeRequest requestFrom1To5(Double threshold) {
+        return new EnqueueJudgeRequest(
+                connectionId, "judge", "is correct", List.of("ACTUAL_OUTPUT"), 1.0, 5.0, threshold);
     }
 
     @Test

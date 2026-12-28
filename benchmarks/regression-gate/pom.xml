@@ -11,8 +11,22 @@
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <dokimos.version>1.4.0</dokimos.version>
-        <spring-ai.version>1.1.6</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Without Spring Boot's versions, Spring AI 2.1 gets a Jackson version that is too old. -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>

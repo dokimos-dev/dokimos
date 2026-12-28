@@ -47,10 +47,12 @@ public final class Replay {
 
     /**
      * The gate settings to compare. The last one is the default since 0.36.0, the one before it was
-     * the default in 0.35.0, and the first one works like 0.34.0.
+     * the default in 0.35.0, and the first one works like 0.34.0. The second one only reacts when a score
+     * drops by more than 0.8 instead of 0.15.
      */
     private enum Gate {
         ONE_RUN("one run", 1, 0),
+        BIG_DROPS("one run, > 0.8", 1, 0, 0.8),
         MORE_BASELINE_RUNS("10 baseline runs", 10, 0),
         RECHECK_ONLY("recheck only", 1, 10),
         FIVE_BASELINE_RUNS("5 runs, recheck", 5, 10),
@@ -60,10 +62,15 @@ public final class Replay {
         private final GateConfig config;
 
         Gate(String label, int baselineRuns, int recheckRuns) {
+            this(label, baselineRuns, recheckRuns, GateConfig.defaults().severityMargin());
+        }
+
+        Gate(String label, int baselineRuns, int recheckRuns, double severityMargin) {
             this.label = label;
             this.config = GateConfig.builder()
                     .baselineRuns(baselineRuns)
                     .recheckRuns(recheckRuns)
+                    .severityMargin(severityMargin)
                     .build();
         }
     }
@@ -100,7 +107,7 @@ public final class Replay {
             }
         }
 
-        for (Gate gate : List.of(Gate.FIVE_BASELINE_RUNS, Gate.DEFAULT)) {
+        for (Gate gate : List.of(Gate.ONE_RUN, Gate.BIG_DROPS, Gate.FIVE_BASELINE_RUNS, Gate.DEFAULT)) {
             sometimesWrong(gate, builds);
         }
     }

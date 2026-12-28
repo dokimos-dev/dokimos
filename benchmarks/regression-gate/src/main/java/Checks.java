@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -48,6 +49,7 @@ public final class Checks {
         Replay.load(Path.of(args[0]));
         passes();
         biggerDrops();
+        noisiestMessages();
         ambiguousMessages();
         otherMessages();
         singleBaselines();
@@ -96,6 +98,20 @@ public final class Checks {
                     .build();
             print(baselineRuns + " baseline run(s)", falseAlarms(ALL, config, 2000));
         }
+    }
+
+    /** Leaves out the four messages that cause the most false alarms on their own. */
+    private static void noisiestMessages() {
+        Map<Integer, Double> alone = new HashMap<>();
+        ALL.forEach(message -> alone.put(message, falseAlarms(List.of(message), SINGLE_RUNS, 2000)));
+        List<Integer> noisiest = ALL.stream()
+                .sorted(Comparator.comparing(alone::get).reversed())
+                .limit(4)
+                .sorted()
+                .toList();
+        System.out.println("\nThe app did not change, gate with single runs, without the 4 noisiest messages");
+        print("without items " + noisiest, falseAlarms(
+                ALL.stream().filter(m -> !noisiest.contains(m)).toList(), SINGLE_RUNS, 2000));
     }
 
     private static void ambiguousMessages() {
@@ -157,21 +173,46 @@ public final class Checks {
         Replay.RUNS.values().forEach(messages -> messages.forEach((message, runs) -> runs.forEach(run -> scores
                 .computeIfAbsent(message + ": " + run.get("answer").asText(), a -> new ArrayList<>())
                 .add(run.get("Correct Answer").asDouble()))));
+        List<List<Double>> repeated =
+                scores.values().stream().filter(s -> s.size() > 1).toList();
         System.out.printf(
-                "%n%d answers occur more than once with the same text. The judge changed its verdict on:%n",
-                scores.values().stream().filter(s -> s.size() > 1).count());
+                "%n%d answers occur more than once with the same text. For %d of them, the judge's scores differ by more"
+                        + " than 0.15. It changed its verdict on:%n",
+                repeated.size(),
+                repeated.stream()
+                        .filter(s -> Collections.max(s) - Collections.min(s) > 0.15)
+                        .count());
         double threshold = Replay.THRESHOLDS.get("Correct Answer");
         scores.forEach((answer, s) -> {
             long passed = s.stream().filter(score -> score >= threshold).count();
             if (passed > 0 && passed < s.size()) {
-                System.out.printf("passed %d of %d  item-%s%n", passed, s.size(), answer);
+                System.out.printf(
+                        Locale.ROOT,
+                        "passed %d of %d, scores %.2f to %.2f  item-%s%n",
+                        passed,
+                        s.size(),
+                        Collections.min(s),
+                        Collections.max(s),
+                        answer);
             }
         });
     }
 
-    /** Prints what the gate says about the cheaper model in the first simulated build. */
+    /** Prints what the gate says about the cheaper model in the first simulated build that fails. */
     private static void exampleOutput() {
-        Random random = new Random(0);
+        System.out.println("\nThe gate's message for the cheaper model in the first build that fails");
+        System.out.println(IntStream.range(0, 2000)
+                .mapToObj(Checks::cheaperModel)
+                .flatMap(Optional::stream)
+                .findFirst()
+                .orElse("No build failed.")
+                .lines()
+                .limit(2)
+                .collect(Collectors.joining("\n")));
+    }
+
+    private static Optional<String> cheaperModel(int build) {
+        Random random = new Random(build);
         Map<Integer, Iterator<JsonNode>> unchanged =
                 Replay.shuffled(Replay.RUNS.get(SupportAgent.Variant.UNCHANGED), random);
         Map<Integer, Iterator<JsonNode>> cheaper =
@@ -179,12 +220,7 @@ public final class Checks {
         Path baseline = tempFile();
         Assertions.assertNoRegression(
                 experiment(ALL, ALL.stream().map(unchanged::get).toList()), baseline, DEFAULT);
-        System.out.println("\nThe gate's message for the cheaper model in one build");
-        System.out.println(failure(ALL, ALL.stream().map(cheaper::get).toList(), baseline, DEFAULT)
-                .orElse("The gate passed.")
-                .lines()
-                .limit(2)
-                .collect(Collectors.joining("\n")));
+        return failure(ALL, ALL.stream().map(cheaper::get).toList(), baseline, DEFAULT);
     }
 
     /** The share of builds that fail although each one compares the unchanged app with itself. */

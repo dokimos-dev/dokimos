@@ -21,9 +21,8 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
+import org.springframework.ai.openai.responses.OpenAiResponsesChatModel;
+import org.springframework.ai.openai.responses.OpenAiResponsesChatOptions;
 
 /**
  * Runs the agent against OpenAI and writes one line per run to a file. This costs money, so it starts no new
@@ -34,15 +33,13 @@ import org.springframework.ai.openai.api.OpenAiApi;
  */
 public final class Record {
 
-    private static final String AGENT_MODEL = "gpt-5.4-mini";
-    private static final String CHEAPER_MODEL = "gpt-4o-mini";
-    private static final String JUDGE_MODEL = "gpt-4.1-mini";
+    private static final String AGENT_MODEL = "gpt-6.1-terra";
+    private static final String CHEAPER_MODEL = "gpt-6-luna";
+    private static final String JUDGE_MODEL = "gpt-6-luna";
 
-    /** US dollars per million input and output tokens, on 23 December 2026. */
-    private static final Map<String, double[]> PRICES = Map.of(
-            AGENT_MODEL, new double[] {0.75, 4.50},
-            CHEAPER_MODEL, new double[] {0.15, 0.60},
-            JUDGE_MODEL, new double[] {0.40, 1.60});
+    /** US dollars per million input and output tokens, on 28 December 2026. */
+    private static final Map<String, double[]> PRICES =
+            Map.of("gpt-6.1-terra", new double[] {1.00, 5.00}, "gpt-6-luna", new double[] {0.10, 0.50});
 
     private static final DoubleAdder COST = new DoubleAdder();
 
@@ -55,10 +52,9 @@ public final class Record {
         int changedRuns = Integer.parseInt(args[2]);
         double limit = Double.parseDouble(args[3]);
 
-        OpenAiApi api = OpenAiApi.builder().apiKey(System.getenv("OPENAI_API_KEY")).build();
-        ChatModel agentModel = new CountingModel(api, AGENT_MODEL);
-        ChatModel cheaperModel = new CountingModel(api, CHEAPER_MODEL);
-        ChatModel judge = new CountingModel(api, JUDGE_MODEL);
+        ChatModel agentModel = new CountingModel(AGENT_MODEL);
+        ChatModel cheaperModel = new CountingModel(CHEAPER_MODEL);
+        ChatModel judge = new CountingModel(JUDGE_MODEL);
         List<Evaluator> evaluators = List.of(
                 ToolCorrectnessEvaluator.builder().build(),
                 LLMJudgeEvaluator.builder()
@@ -130,10 +126,12 @@ public final class Record {
         private final ChatModel model;
         private final double[] price;
 
-        private CountingModel(OpenAiApi api, String name) {
-            this.model = OpenAiChatModel.builder()
-                    .openAiApi(api)
-                    .defaultOptions(OpenAiChatOptions.builder().model(name).build())
+        private CountingModel(String name) {
+            this.model = OpenAiResponsesChatModel.builder()
+                    .options(OpenAiResponsesChatOptions.builder()
+                            .apiKey(System.getenv("OPENAI_API_KEY"))
+                            .model(name)
+                            .build())
                     .build();
             this.price = PRICES.get(name);
         }
@@ -147,8 +145,8 @@ public final class Record {
         }
 
         @Override
-        public ChatOptions getDefaultOptions() {
-            return model.getDefaultOptions();
+        public ChatOptions getOptions() {
+            return model.getOptions();
         }
     }
 

@@ -163,7 +163,7 @@ public class ContextualRelevanceEvaluator extends BaseEvaluator {
         } catch (Exception e) {
             throw new EvaluationException(
                     "Failed to parse relevance score response for context chunk %d: %s"
-                            .formatted(index, e.getMessage()),
+                            .formatted(index, e.getMessage() != null ? e.getMessage() : e.toString()),
                     e);
         }
     }

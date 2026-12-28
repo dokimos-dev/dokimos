@@ -539,7 +539,7 @@ When events come from an ADK 2.0 workflow, `AdkSupport.toAgentTrace(...)` and `A
 
 - `trace.metadata().get("visitedNodes")` — ordered list of executed node names (preserving loop revisits while deduplicating multi-event turns).
 - `trace.metadata().get("routes")` — map of routing node name to emitted `Route` scalar values.
-- `trace.metadata().get("nodeOutputs")` — map of node name to each node's emitted output.
+- `trace.metadata().get("nodeOutputs")` — map of node name to each node's emitted output. In a loop, only the last output per node name is kept (earlier iterations are overwritten, while `visitedNodes` still records every revisit).
 - `trace.metadata().get("output")` — raw structured output from the root workflow's terminal node (typed deserialization via `trace.metadataAs("output", MyRecord.class)`).
 - `toolCall.metadata()` includes `"nodeName"` and `"nodePath"` for tool calls inside a workflow.
 

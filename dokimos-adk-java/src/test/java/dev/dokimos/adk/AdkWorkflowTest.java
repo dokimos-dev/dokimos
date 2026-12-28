@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.adk.agents.AgentMode;
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.agents.RunConfig;
@@ -29,10 +31,20 @@ import com.google.genai.types.FunctionResponse;
 import com.google.genai.types.GenerateContentResponseUsageMetadata;
 import com.google.genai.types.Part;
 import dev.dokimos.core.CallMetrics;
+import dev.dokimos.core.Dataset;
+import dev.dokimos.core.EvalResult;
+import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.Evaluator;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.Experiment;
+import dev.dokimos.core.ExperimentResult;
+import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.JudgeLM;
 import dev.dokimos.core.MeasuredTask;
 import dev.dokimos.core.PriceTable;
+import dev.dokimos.core.Reporter;
+import dev.dokimos.core.RunHandle;
+import dev.dokimos.core.RunStatus;
 import dev.dokimos.core.TaskResult;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
@@ -41,6 +53,10 @@ import dev.dokimos.core.conversation.ConversationTrajectory;
 import dev.dokimos.core.conversation.ConversationalApplication;
 import dev.dokimos.core.conversation.Message;
 import io.reactivex.rxjava3.core.Flowable;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -469,6 +485,158 @@ class AdkWorkflowTest {
                 .containsExactly("work", "check", "work", "check", "done");
         assertThat((Map<String, List<Object>>) trace.metadata().get("routes"))
                 .containsEntry("check", List.of(false, true));
+        assertThat((Map<String, Object>) trace.metadata().get("nodeOutputs"))
+                .containsEntry("work", "job#1#2")
+                .containsEntry("check", "job#1#2")
+                .containsEntry("done", "completed:job#1#2");
+    }
+
+    public enum TicketSeverity {
+        LOW,
+        HIGH
+    }
+
+    public record AuditTrail(String reviewer, List<String> labels) {}
+
+    public record TriageReport(
+            String ticketId, TicketSeverity severity, AuditTrail audit, Map<String, Object> attributes) {}
+
+    @Test
+    void nonTrivialStructuredOutputSerializesThroughReporterAndJsonExport() throws IOException {
+        FunctionNode<String, AuditTrail> auditStep = FunctionNodes.of(
+                "audit_step",
+                String.class,
+                AuditTrail.class,
+                (ctx, input) -> new AuditTrail("triage-bot", List.of("billing", "vip")));
+        FunctionNode<AuditTrail, TriageReport> reportStep = FunctionNodes.of(
+                "report_step",
+                AuditTrail.class,
+                TriageReport.class,
+                (ctx, audit) -> new TriageReport(
+                        "INC-42", TicketSeverity.HIGH, audit, Map.of("retries", 2, "escalated", true)));
+
+        Workflow workflow = Workflow.builder()
+                .name("triage_report_wf")
+                .edges(g -> g.fromStart().chain(auditStep, reportStep))
+                .build();
+
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> reportedItemsJson = new ArrayList<>();
+        Reporter jsonReporter = new Reporter() {
+            @Override
+            public RunHandle startRun(String experimentName, Map<String, Object> metadata) {
+                try {
+                    mapper.writeValueAsString(metadata);
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Failed to serialize run metadata", e);
+                }
+                return new RunHandle("run-1");
+            }
+
+            @Override
+            public void reportItem(RunHandle handle, ItemResult result) {
+                try {
+                    reportedItemsJson.add(mapper.writeValueAsString(result.actualOutputs()));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Failed to serialize item actualOutputs", e);
+                }
+            }
+
+            @Override
+            public void completeRun(RunHandle handle, RunStatus status) {}
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+
+        Evaluator hasOutput = new Evaluator() {
+            @Override
+            public EvalResult evaluate(EvalTestCase testCase) {
+                boolean present = testCase.actualOutputs().containsKey("output");
+                return present
+                        ? EvalResult.success("has_output", 1.0, "output present")
+                        : EvalResult.failure("has_output", 0.0, "output missing");
+            }
+
+            @Override
+            public String name() {
+                return "has_output";
+            }
+
+            @Override
+            public double threshold() {
+                return 1.0;
+            }
+        };
+
+        Dataset dataset = Dataset.builder()
+                .name("structured-output-dataset")
+                .addExample(Example.of("escalate refund", ""))
+                .build();
+
+        ExperimentResult metadataResult = Experiment.builder()
+                .name("structured-metadata-exp")
+                .dataset(dataset)
+                .task(example -> {
+                    AgentTrace trace = AdkSupport.toAgentTrace(workflow, example.input());
+                    Map<String, Object> combined = new LinkedHashMap<>(trace.toOutputMap());
+                    combined.putAll(trace.metadata());
+                    return combined;
+                })
+                .evaluator(hasOutput)
+                .reporter(jsonReporter)
+                .build()
+                .run();
+
+        assertThat(reportedItemsJson).hasSize(1);
+        JsonNode itemJson = mapper.readTree(reportedItemsJson.get(0));
+        assertThat(itemJson.path("output").path("ticketId").asText()).isEqualTo("INC-42");
+        assertThat(itemJson.path("output").path("severity").asText()).isEqualTo("HIGH");
+        assertThat(itemJson.path("output").path("audit").path("reviewer").asText())
+                .isEqualTo("triage-bot");
+        assertThat(itemJson.path("output").path("audit").path("labels"))
+                .extracting(JsonNode::asText)
+                .containsExactly("billing", "vip");
+        assertThat(itemJson.path("output").path("attributes").path("retries").asInt())
+                .isEqualTo(2);
+        assertThat(itemJson.path("output").path("attributes").path("escalated").asBoolean())
+                .isTrue();
+        assertThat(itemJson.path("nodeOutputs")
+                        .path("audit_step")
+                        .path("reviewer")
+                        .asText())
+                .isEqualTo("triage-bot");
+        assertThat(itemJson.path("nodeOutputs")
+                        .path("report_step")
+                        .path("ticketId")
+                        .asText())
+                .isEqualTo("INC-42");
+        assertThat(itemJson.path("visitedNodes"))
+                .extracting(JsonNode::asText)
+                .containsExactly("audit_step", "report_step");
+
+        String exportedMetadataJson = metadataResult.toJson();
+        assertThat(mapper.readTree(exportedMetadataJson)).isNotNull();
+        assertThat(exportedMetadataJson).contains("INC-42");
+
+        reportedItemsJson.clear();
+        ExperimentResult agentTaskResult = Experiment.builder()
+                .name("structured-agent-task-exp")
+                .dataset(dataset)
+                .task(AdkSupport.agentTask(workflow))
+                .evaluator(hasOutput)
+                .reporter(jsonReporter)
+                .build()
+                .run();
+
+        assertThat(reportedItemsJson).hasSize(1);
+        assertThat(reportedItemsJson.get(0)).contains("INC-42").contains("triage-bot");
+        String exportedAgentTaskJson = agentTaskResult.toJson();
+        assertThat(mapper.readTree(exportedAgentTaskJson)).isNotNull();
+        assertThat(exportedAgentTaskJson).contains("INC-42").contains("triage-bot");
     }
 
     @Test

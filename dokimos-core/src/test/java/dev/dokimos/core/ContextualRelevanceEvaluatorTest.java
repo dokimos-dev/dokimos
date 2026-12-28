@@ -332,7 +332,25 @@ class ContextualRelevanceEvaluatorTest {
 
         assertThatThrownBy(() -> evaluator.evaluate(testCase))
                 .isInstanceOf(EvaluationException.class)
-                .hasRootCauseMessage("Score must be between 0 and 1, got: " + score.replace("\"", ""));
+                .hasMessage("Failed to parse relevance score response for context chunk 0: "
+                        + "Score must be between 0 and 1, got: " + score.replace("\"", ""));
+    }
+
+    @Test
+    void shouldNameTheExceptionIfItHasNoMessage() {
+        JudgeLM failingJudge = prompt -> {
+            throw new IllegalStateException();
+        };
+        var evaluator =
+                ContextualRelevanceEvaluator.builder().judge(failingJudge).build();
+        var testCase = EvalTestCase.builder()
+                .input("test query")
+                .actualOutput("retrievalContext", List.of("context"))
+                .build();
+
+        assertThatThrownBy(() -> evaluator.evaluate(testCase))
+                .isInstanceOf(EvaluationException.class)
+                .hasMessageEndingWith("context chunk 0: java.lang.IllegalStateException");
     }
 
     @ParameterizedTest

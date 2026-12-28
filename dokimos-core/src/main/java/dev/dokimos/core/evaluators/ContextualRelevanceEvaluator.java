@@ -162,7 +162,9 @@ public class ContextualRelevanceEvaluator extends BaseEvaluator {
             return new ContextScore(context, score, reason);
         } catch (Exception e) {
             throw new EvaluationException(
-                    "Failed to parse relevance score response for context chunk %d".formatted(index), e);
+                    "Failed to parse relevance score response for context chunk %d: %s"
+                            .formatted(index, e.getMessage() != null ? e.getMessage() : e.toString()),
+                    e);
         }
     }
 

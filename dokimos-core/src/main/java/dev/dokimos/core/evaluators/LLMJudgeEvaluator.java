@@ -99,7 +99,7 @@ public class LLMJudgeEvaluator extends BaseEvaluator {
     private EvalResult parseResponse(String response) {
         try {
             JsonNode node = LlmResponseUtils.parseTree(response);
-            double score = normalizeScore(node.get("score").asDouble());
+            double score = normalizeScore(readScore(node.get("score")));
             String reason = node.has("reason") ? node.get("reason").asText() : "No reason provided.";
 
             return EvalResult.builder()
@@ -112,6 +112,29 @@ public class LLMJudgeEvaluator extends BaseEvaluator {
             LOGGER.error("Error parsing LLM judge response: {}", response, e);
             return EvalResult.failure(name, 0.0, "Failed to parse LLM response: " + e.getMessage());
         }
+    }
+
+    private double readScore(JsonNode node) {
+        if (node == null) {
+            throw new IllegalArgumentException("Judge response has no score");
+        }
+        // asDouble() would turn null or "N/A" into 0, so accept only numbers and numeric strings.
+        double score;
+        if (node.isNumber()) {
+            score = node.doubleValue();
+        } else if (node.isTextual()) {
+            score = Double.parseDouble(node.asText());
+        } else {
+            throw new IllegalArgumentException("Judge score must be a number, got " + node);
+        }
+        if (!Double.isFinite(score)) {
+            throw new IllegalArgumentException("Judge score must be a finite number, got " + node);
+        }
+        // Custom ranges are clamped by normalizeScore; the default range has no clamp.
+        if (minScore == 0.0 && maxScore == 1.0 && (score < 0.0 || score > 1.0)) {
+            throw new IllegalArgumentException("Judge score must be between 0 and 1, got " + node);
+        }
+        return score;
     }
 
     private double normalizeScore(double raw) {

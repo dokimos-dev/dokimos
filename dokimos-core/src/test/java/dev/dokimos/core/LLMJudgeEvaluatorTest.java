@@ -410,4 +410,43 @@ class LLMJudgeEvaluatorTest {
     }
 
     private record Whisky(String name, int age) {}
+
+    @Test
+    void shouldFailWhenScoreIsNull() {
+        assertRejected("null");
+    }
+
+    @Test
+    void shouldFailWhenScoreIsNotANumber() {
+        assertRejected("\"N/A\"");
+    }
+
+    @Test
+    void shouldFailWhenScoreIsOutsideDefaultRange() {
+        assertRejected("8");
+    }
+
+    @Test
+    void shouldAcceptScoreAsText() {
+        assertThat(evaluateScore("\"0.8\"").score()).isEqualTo(0.8);
+    }
+
+    private static void assertRejected(String score) {
+        var result = evaluateScore(score);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.reason()).contains("Failed to parse", score);
+    }
+
+    private static EvalResult evaluateScore(String score) {
+        var evaluator = LLMJudgeEvaluator.builder()
+                .name("score")
+                .criteria("Check correctness")
+                .evaluationParams(List.of(EvalTestCaseParam.ACTUAL_OUTPUT))
+                .judge(prompt -> "{\"score\": " + score + ", \"reason\": \"r\"}")
+                .build();
+
+        return evaluator.evaluate(
+                EvalTestCase.builder().input("q").actualOutput("a").build());
+    }
 }

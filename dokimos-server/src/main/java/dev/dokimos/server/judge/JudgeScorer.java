@@ -47,7 +47,7 @@ public final class JudgeScorer {
         String prompt =
                 JudgePromptBuilder.build(criteria, params, minScore, maxScore, input, expectedOutput, actualOutput);
         String response = judge.generate(prompt);
-        JudgeResponseParser.ParsedScore parsed = JudgeResponseParser.parse(response);
+        JudgeResponseParser.ParsedScore parsed = JudgeResponseParser.parse(response, minScore, maxScore);
         if (!parsed.parsed()) {
             return new ScoreOutcome(0.0, parsed.reason(), false);
         }

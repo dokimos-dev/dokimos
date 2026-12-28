@@ -9,7 +9,7 @@ class JudgeResponseParserTest {
 
     @Test
     void parsesPlainJson() {
-        ParsedScore result = JudgeResponseParser.parse("{\"score\": 0.8, \"reason\": \"good\"}");
+        ParsedScore result = JudgeResponseParser.parse("{\"score\": 0.8, \"reason\": \"good\"}", 0, 1);
 
         assertThat(result.parsed()).isTrue();
         assertThat(result.score()).isEqualTo(0.8);
@@ -18,7 +18,7 @@ class JudgeResponseParserTest {
 
     @Test
     void parsesMarkdownWrappedJson() {
-        ParsedScore result = JudgeResponseParser.parse("```json\n{\"score\": 1.0, \"reason\": \"perfect\"}\n```");
+        ParsedScore result = JudgeResponseParser.parse("```json\n{\"score\": 1.0, \"reason\": \"perfect\"}\n```", 0, 1);
 
         assertThat(result.parsed()).isTrue();
         assertThat(result.score()).isEqualTo(1.0);
@@ -27,7 +27,7 @@ class JudgeResponseParserTest {
 
     @Test
     void defaultsReasonWhenMissing() {
-        ParsedScore result = JudgeResponseParser.parse("{\"score\": 0.5}");
+        ParsedScore result = JudgeResponseParser.parse("{\"score\": 0.5}", 0, 1);
 
         assertThat(result.parsed()).isTrue();
         assertThat(result.score()).isEqualTo(0.5);
@@ -36,7 +36,7 @@ class JudgeResponseParserTest {
 
     @Test
     void failsWhenScoreMissing() {
-        ParsedScore result = JudgeResponseParser.parse("{\"reason\": \"no score here\"}");
+        ParsedScore result = JudgeResponseParser.parse("{\"reason\": \"no score here\"}", 0, 1);
 
         assertThat(result.parsed()).isFalse();
         assertThat(result.score()).isEqualTo(0.0);
@@ -45,9 +45,30 @@ class JudgeResponseParserTest {
 
     @Test
     void failsOnMalformedJson() {
-        ParsedScore result = JudgeResponseParser.parse("not json at all");
+        ParsedScore result = JudgeResponseParser.parse("not json at all", 0, 1);
 
         assertThat(result.parsed()).isFalse();
         assertThat(result.reason()).contains("Failed to parse judge response");
+    }
+
+    @Test
+    void failsWhenScoreIsOutsideRange() {
+        for (String score : new String[] {"8", "-0.1", "1e999"}) {
+            ParsedScore result = JudgeResponseParser.parse("{\"score\": " + score + ", \"reason\": \"r\"}", 0, 1);
+
+            assertThat(result.parsed()).isFalse();
+            assertThat(result.score()).isEqualTo(0.0);
+            assertThat(result.reason()).contains("must be between 0.0 and 1.0");
+        }
+    }
+
+    @Test
+    void acceptsScoresUpToTheLimitsOfACustomRange() {
+        for (double score : new double[] {1, 3.5, 5}) {
+            ParsedScore result = JudgeResponseParser.parse("{\"score\": " + score + "}", 1, 5);
+
+            assertThat(result.parsed()).isTrue();
+            assertThat(result.score()).isEqualTo(score);
+        }
     }
 }

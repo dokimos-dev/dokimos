@@ -396,7 +396,7 @@ The `if: always()` on the report step is the load-bearing part. The gate writes 
 
 **Not on GitHub?** A failing `mvn test` is the gate on every runner: GitLab, Jenkins, Gradle, local. The verdict JSON lands under `target/dokimos`, one file per baseline (named for the baseline stem), if you want to render it yourself. Its fields keep their names and meaning, see [API stability](../api-stability).
 
-**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. Set `recheckRuns` to change that. In our test with 24 questions this was 16 to 19 more app calls per run. Writing a baseline runs every example ten times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
+**Cost.** The candidate re-runs the eval on every push, so an LLM-judge gate costs tokens each time. The recheck adds about ten runs for each example that scores much lower. Set `recheckRuns` to change that. In our tests with 24 questions this was 7 to 19 more app calls per run. Writing a baseline runs every example ten times. Path-filter the workflow to PRs that touch datasets, prompts, model config, or the code under test. There is nothing to regress when only docs changed. Deterministic evaluators are free, so a gate built on those can run on every push.
 
 ## Server-based gate
 

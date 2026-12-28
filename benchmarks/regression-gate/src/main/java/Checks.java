@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -48,6 +49,7 @@ public final class Checks {
         Replay.load(Path.of(args[0]));
         passes();
         biggerDrops();
+        noisiestMessages();
         ambiguousMessages();
         otherMessages();
         singleBaselines();
@@ -96,6 +98,20 @@ public final class Checks {
                     .build();
             print(baselineRuns + " baseline run(s)", falseAlarms(ALL, config, 2000));
         }
+    }
+
+    /** Leaves out the four messages that cause the most false alarms on their own. */
+    private static void noisiestMessages() {
+        Map<Integer, Double> alone = new HashMap<>();
+        ALL.forEach(message -> alone.put(message, falseAlarms(List.of(message), SINGLE_RUNS, 2000)));
+        List<Integer> noisiest = ALL.stream()
+                .sorted(Comparator.comparing(alone::get).reversed())
+                .limit(4)
+                .sorted()
+                .toList();
+        System.out.println("\nThe app did not change, gate with single runs, without the 4 noisiest messages");
+        print("without items " + noisiest, falseAlarms(
+                ALL.stream().filter(m -> !noisiest.contains(m)).toList(), SINGLE_RUNS, 2000));
     }
 
     private static void ambiguousMessages() {

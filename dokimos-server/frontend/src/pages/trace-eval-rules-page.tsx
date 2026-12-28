@@ -145,12 +145,12 @@ export default function TraceEvalRulesPage() {
         </div>
       )}
 
-      {projectId && (
+      {createOpen && projectId && (
         <RuleDialog
           key={`create-${projectId}`}
           mode="create"
           projectId={projectId}
-          open={createOpen}
+          open
           connections={connections}
           onClose={() => setCreateOpen(false)}
           onSaved={handleSaved}

@@ -2,7 +2,7 @@
 export function middleOfRange(min: string, max: string): string {
   const range = parseRange(min, max);
   if (!range) return "";
-  return String(Number(((range.min + range.max) / 2).toFixed(4)));
+  return String(Number(((range.min + range.max) / 2).toPrecision(12)));
 }
 
 /** Reads the score fields of a judge form. An empty threshold means that every valid score passes. */

@@ -46,14 +46,14 @@ suspend fun main() {
     // Generation agent
     fun agent() = AIAgent(
         promptExecutor = simpleOpenAIExecutor(apiKey),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10,
     )
 
     // Judge agent
     fun judgeAgent() = AIAgent(
         promptExecutor = simpleOpenAIExecutor(apiKey),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10,
     )
 

@@ -23,14 +23,14 @@ fun main() {
     // 1. Set up Koog single-run agent (idiomatic creation)
     fun agent() = AIAgent(
         promptExecutor = simpleOpenAIExecutor(apiKey),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10,
     )
 
     // 2-5. Build experiment with Kotlin DSL
     fun judgeAgent() = AIAgent(
         promptExecutor = simpleOpenAIExecutor(apiKey),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10,
     )
     val judge = asJudge(::judgeAgent)

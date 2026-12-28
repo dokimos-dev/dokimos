@@ -13,7 +13,6 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModelName;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.Result;
 import java.util.List;
@@ -45,7 +44,7 @@ class LangChain4jToolTraceIT {
     void capturesToolCallsFromLiveAgent() {
         ChatModel chatModel = OpenAiChatModel.builder()
                 .apiKey(System.getenv("OPENAI_API_KEY"))
-                .modelName(OpenAiChatModelName.GPT_4_O_MINI)
+                .modelName("gpt-5.4-mini")
                 .build();
 
         WeatherAssistant assistant = AiServices.builder(WeatherAssistant.class)

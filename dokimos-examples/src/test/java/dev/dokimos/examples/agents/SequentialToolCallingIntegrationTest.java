@@ -41,9 +41,9 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
  * ToolCall.Builder#resultJson(Object)} (a structured record, not a {@code toString()}), and {@link
  * ToolCall#resultAs(Class)} round-trips it back into a typed object from a <i>real</i> agent trace.
  *
- * <p>Model: {@link ChatModel#GPT_4O_MINI}. Chosen because it is a current, cheap, tool-calling model
- * that honors {@code temperature(0)} (GPT-5 family models reject a non-default temperature), which
- * keeps the live run deterministic enough for the assertions below.
+ * <p>Model: {@link ChatModel#GPT_5_4_MINI}. Chosen because it is a cheap model that calls tools with Chat
+ * Completions and accepts {@code temperature(0)}, which keeps the live run deterministic enough for the
+ * assertions below.
  *
  * <p>Integration-tagged: excluded from {@code mvn test}, runs under {@code mvn verify
  * -Dgroups=integration}, and requires {@code OPENAI_API_KEY}.
@@ -169,7 +169,7 @@ class SequentialToolCallingIntegrationTest {
         AgentTrace.Builder traceBuilder = AgentTrace.builder();
 
         ChatCompletionCreateParams.Builder params = ChatCompletionCreateParams.builder()
-                .model(ChatModel.GPT_4O_MINI)
+                .model(ChatModel.GPT_5_4_MINI)
                 .temperature(0.0)
                 .addUserMessage(prompt);
         for (ToolDefinition def : TOOLS) {

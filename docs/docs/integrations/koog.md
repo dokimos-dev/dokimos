@@ -71,14 +71,14 @@ fun main() {
     // Generation agent.
     fun agent() = AIAgent(
         promptExecutor = MultiLLMPromptExecutor(OpenAILLMClient(apiKey)),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10
     )
 
     // Judge agent, wrapped as a JudgeLM.
     fun judgeAgent() = AIAgent(
         promptExecutor = MultiLLMPromptExecutor(OpenAILLMClient(apiKey)),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10
     )
     val judge = asJudge(::judgeAgent)
@@ -142,7 +142,7 @@ import dev.dokimos.kotlin.dsl.experiment
 
 fun agent() = AIAgent(
     promptExecutor = MultiLLMPromptExecutor(OpenAILLMClient(apiKey)),
-    llmModel = OpenAIModels.Chat.GPT5Nano,
+    llmModel = OpenAIModels.Chat.GPT5_2,
     maxIterations = 10
 )
 
@@ -253,13 +253,13 @@ suspend fun main() {
 
     fun agent() = AIAgent(
         promptExecutor = simpleOpenAIExecutor(apiKey),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10
     )
 
     fun judgeAgent() = AIAgent(
         promptExecutor = simpleOpenAIExecutor(apiKey),
-        llmModel = OpenAIModels.Chat.GPT5Nano,
+        llmModel = OpenAIModels.Chat.GPT5_2,
         maxIterations = 10
     )
     val judge = asJudge(::judgeAgent)

@@ -2,6 +2,7 @@ package dev.dokimos.core.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -13,13 +14,21 @@ import dev.dokimos.core.ItemError;
 import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.AbstractList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ExperimentResultExporterTest {
 
@@ -535,6 +544,186 @@ class ExperimentResultExporterTest {
         String csv = ExperimentResultExporter.toCsv(result);
         assertThat(csv).contains("The actual response text");
         assertThat(csv).doesNotContain("retrievedContext");
+    }
+
+    record Invoice(String number, List<String> items) {}
+
+    record DatedInvoice(String number, LocalDate date) {}
+
+    record PricedInvoice(BigDecimal total) {}
+
+    /** Prints JSON, but its getter does not show the content, like the JSON types of some libraries. */
+    static class ForeignJson {
+        public boolean isEmpty() {
+            return false;
+        }
+
+        @Override
+        public String toString() {
+            return "{\"a\":1}";
+        }
+    }
+
+    /** A list that prints JSON, such as the JsonArray of some libraries. */
+    static class ForeignJsonArray extends AbstractList<Object> {
+        @Override
+        public Object get(int index) {
+            return new ForeignJson();
+        }
+
+        @Override
+        public int size() {
+            return 1;
+        }
+    }
+
+    static class Credentials {
+        public String getKey() {
+            return "secret";
+        }
+
+        @Override
+        public String toString() {
+            return "Credentials(***)";
+        }
+    }
+
+    record MaskedLogin(String user, String password) {
+        @Override
+        public String toString() {
+            return "MaskedLogin[user=" + user + ", password=***]";
+        }
+    }
+
+    /** Not a list of the JDK, such as the result of buildList in Kotlin. */
+    static class OtherList extends AbstractList<Object> {
+        @Override
+        public Object get(int index) {
+            return "8001";
+        }
+
+        @Override
+        public int size() {
+            return 1;
+        }
+    }
+
+    record Approve() {}
+
+    record JsonRecord(int a) {
+        @Override
+        public String toString() {
+            return "{\"b\":" + a + "}";
+        }
+    }
+
+    record Failing(String value) {
+        @Override
+        public String value() {
+            throw new AssertionError("not available");
+        }
+    }
+
+    enum Status {
+        OPEN
+    }
+
+    static Stream<Arguments> structuredValues() {
+        return Stream.of(
+                arguments(Map.of("number", "INV-1"), "{\"number\":\"INV-1\"}"),
+                arguments(List.of("a", "b"), "[\"a\",\"b\"]"),
+                arguments(List.of("1", "2"), "[\"1\",\"2\"]"),
+                arguments(new int[] {1, 2}, "[1,2]"),
+                arguments(new PricedInvoice(new BigDecimal("1200.00")), "{\"total\":1200.00}"),
+                arguments(
+                        new DatedInvoice("INV-1", LocalDate.of(2026, 1, 2)),
+                        "{\"number\":\"INV-1\",\"date\":\"2026-01-02\"}"),
+                arguments(new ForeignJson(), "{\"a\":1}"),
+                arguments(List.of(new ForeignJson()), "[{\"a\":1}]"),
+                arguments(Map.of("payload", new ForeignJson()), "{\"payload\":{\"a\":1}}"),
+                arguments(List.of(new Approve()), "[\"Approve[]\"]"),
+                arguments(List.of(new JsonRecord(1)), "[{\"b\":1}]"),
+                arguments(new OtherList(), "[\"8001\"]"),
+                arguments(new ForeignJsonArray(), "[{\"a\":1}]"),
+                arguments(Map.of("login", new Credentials()), "{\"login\":\"Credentials(***)\"}"),
+                arguments(Map.of("status", Status.OPEN), "{\"status\":\"OPEN\"}"),
+                arguments(new Invoice("INV-1", List.of("a", "b")), "{\"number\":\"INV-1\",\"items\":[\"a\",\"b\"]}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("structuredValues")
+    void shouldWriteStructuredValuesAsJsonText(Object value, String expected) throws IOException {
+        assertThat(exportedActualOutput(Map.of("output", value))).isEqualTo(expected);
+        assertThat(exportedActualOutput(Map.of("invoice", value))).isEqualTo(expected);
+        assertThat(exportedActualOutput(Map.of("output", value, "other", 1))).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> simpleValues() {
+        return Stream.of(
+                arguments("Paris", "Paris"),
+                arguments("{\"a\": 1}", "{\"a\": 1}"),
+                arguments(new StringBuilder("Paris"), "Paris"),
+                arguments(42.0, "42.0"),
+                arguments(true, "true"),
+                arguments(Status.OPEN, "OPEN"),
+                arguments(new Approve(), "Approve[]"),
+                arguments(new Credentials(), "Credentials(***)"),
+                arguments(new MaskedLogin("u", "secret"), "MaskedLogin[user=u, password=***]"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("simpleValues")
+    void shouldWriteSimpleValuesWithoutQuotes(Object value, String expected) throws IOException {
+        assertThat(exportedActualOutput(Map.of("output", value))).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldFallBackToToStringIfARecordCannotBeRead() throws IOException {
+        assertThat(exportedActualOutput(Map.of("output", new Failing("x")))).isEqualTo("Failing[value=x]");
+    }
+
+    @Test
+    void shouldNotWriteTheContentOfBytes() throws IOException {
+        byte[] image = {1, 2, 3};
+
+        assertThat(exportedActualOutput(Map.of("output", image))).isEqualTo(image.toString());
+        assertThat(exportedActualOutput(Map.of("output", List.of(image)))).isEqualTo("[\"" + image + "\"]");
+    }
+
+    @Test
+    void shouldExportAMapThatContainsItself() throws IOException {
+        Map<String, Object> cyclic = new HashMap<>();
+        cyclic.put("me", cyclic);
+
+        assertThat(exportedActualOutput(Map.of("output", cyclic))).isEqualTo("{me=(this Map)}");
+    }
+
+    @Test
+    void shouldWriteStructuredValuesAsJsonTextInTheOtherFormats() {
+        ExperimentResult result = resultWithOutputs(Map.of("output", Map.of("number", "INV-1")));
+
+        assertThat(ExperimentResultExporter.toMarkdown(result)).contains("{\"number\":\"INV-1\"}");
+        assertThat(ExperimentResultExporter.toCsv(result)).contains("\"{\"\"number\"\":\"\"INV-1\"\"}\"");
+        assertThat(ExperimentResultExporter.toHtml(result)).contains("{&quot;number&quot;:&quot;INV-1&quot;}");
+    }
+
+    private static String exportedActualOutput(Map<String, Object> outputs) throws IOException {
+        JsonNode root = MAPPER.readTree(ExperimentResultExporter.toJson(resultWithOutputs(outputs)));
+        return root.get("items").get(0).get("actualOutput").asText();
+    }
+
+    private static ExperimentResult resultWithOutputs(Map<String, Object> outputs) {
+        // Failed, because the Markdown export writes the outputs of failed items only
+        return new ExperimentResult(
+                "structured-output",
+                "",
+                Map.of(),
+                List.of(new RunResult(
+                        0,
+                        List.of(new ItemResult(
+                                Example.of("question", "answer"),
+                                outputs,
+                                List.of(EvalResult.failure("accuracy", 0.1, "Wrong")))))));
     }
 
     // ========== Tests with ExperimentResult ==========

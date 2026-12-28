@@ -136,7 +136,7 @@ class LLMJudgeEvaluatorTest {
                 .criteria("Rate the quality")
                 .evaluationParams(List.of(EvalTestCaseParam.ACTUAL_OUTPUT))
                 .scoreRange(1, 5)
-                .threshold(3.5)
+                .threshold(0.625)
                 .judge(mockJudge)
                 .build();
 
@@ -161,7 +161,7 @@ class LLMJudgeEvaluatorTest {
                 .criteria("Rate the quality")
                 .evaluationParams(List.of(EvalTestCaseParam.ACTUAL_OUTPUT))
                 .scoreRange(1, 5)
-                .threshold(3.5)
+                .threshold(0.625)
                 .judge(mockJudge)
                 .build();
 
@@ -231,6 +231,34 @@ class LLMJudgeEvaluatorTest {
         assertThat(result.score()).isEqualTo(0.9);
         assertThat(result.success()).isTrue();
         assertThat(result.reason()).isEqualTo("Matches well");
+    }
+
+    @Test
+    void shouldCompareThresholdWithMappedScoreInCustomRange() {
+        assertThat(scoreFrom1To5("4", 0.8).success()).isFalse();
+        assertThat(scoreFrom1To5("4.2", 0.8).success()).isTrue();
+        assertThat(scoreFrom1To5("1", 0.5).success()).isFalse();
+    }
+
+    @Test
+    void shouldRejectThresholdOutsideZeroToOne() {
+        for (double threshold : new double[] {3.5, -0.1, Double.NaN}) {
+            assertThatThrownBy(() -> scoreFrom1To5("4", threshold))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("between 0 and 1");
+        }
+    }
+
+    private static EvalResult scoreFrom1To5(String score, double threshold) {
+        return LLMJudgeEvaluator.builder()
+                .name("quality")
+                .criteria("Rate the quality")
+                .evaluationParams(List.of(EvalTestCaseParam.ACTUAL_OUTPUT))
+                .scoreRange(1, 5)
+                .threshold(threshold)
+                .judge(prompt -> "{\"score\": " + score + "}")
+                .build()
+                .evaluate(EvalTestCase.builder().input("q").actualOutput("a").build());
     }
 
     @Test

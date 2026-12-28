@@ -1,5 +1,6 @@
 package dev.dokimos.adk.kt
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.google.adk.kt.agents.AgentMode
 import com.google.adk.kt.agents.Instruction
 import com.google.adk.kt.agents.LlmAgent
@@ -27,9 +28,18 @@ import com.google.adk.kt.workflow.Start
 import com.google.adk.kt.workflow.asNode
 import com.google.adk.kt.workflow.node
 import com.google.adk.kt.workflow.workflow
+import dev.dokimos.core.Dataset
+import dev.dokimos.core.EvalResult
+import dev.dokimos.core.EvalTestCase
+import dev.dokimos.core.Evaluator
 import dev.dokimos.core.Example
+import dev.dokimos.core.Experiment
+import dev.dokimos.core.ItemResult
 import dev.dokimos.core.OutputType
 import dev.dokimos.core.PriceTable
+import dev.dokimos.core.Reporter
+import dev.dokimos.core.RunHandle
+import dev.dokimos.core.RunStatus
 import dev.dokimos.core.agents.ToolCall
 import dev.dokimos.core.conversation.ConversationTrajectory
 import dev.dokimos.core.conversation.Message
@@ -40,6 +50,8 @@ import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.io.UncheckedIOException
 import java.util.concurrent.atomic.AtomicInteger
 
 class AdkWorkflowTest {
@@ -419,6 +431,181 @@ class AdkWorkflowTest {
             .containsExactly("work", "check", "work", "check", "done")
         assertThat(trace.metadata()["routes"] as Map<String, List<Any>>)
             .containsEntry("check", listOf(false, true))
+        assertThat(trace.metadata()["nodeOutputs"] as Map<String, Any>)
+            .containsEntry("work", "job#1#2")
+            .containsEntry("check", "job#1#2")
+            .containsEntry("done", "completed:job#1#2")
+    }
+
+    enum class TicketSeverity {
+        LOW,
+        HIGH,
+    }
+
+    data class AuditTrail(val reviewer: String, val labels: List<String>)
+
+    data class TriageReport(
+        val ticketId: String,
+        val severity: TicketSeverity,
+        val audit: AuditTrail,
+        val attributes: Map<String, Any>,
+    )
+
+    @Test
+    fun `non-trivial structured output serializes through Reporter and ExperimentResult toJson`() {
+        // 1. End-to-end ADK Kotlin Workflow using nested JSON-native maps (as ADK Kotlin requires
+        //    either @Serializable or JSON-native port types on FunctionNode).
+        val auditStep = node<String, Map<String, Any?>>("audit_step") { _, _ ->
+            mapOf("reviewer" to "triage-bot", "labels" to listOf("billing", "vip"))
+        }
+        val reportStep = node<Map<String, Any?>, Map<String, Any?>>("report_step") { _, audit ->
+            mapOf(
+                "ticketId" to "INC-42",
+                "severity" to TicketSeverity.HIGH.name,
+                "audit" to audit,
+                "attributes" to mapOf("retries" to 2, "escalated" to true),
+            )
+        }
+
+        val wf = workflow("triage_report_wf") {
+            Start.then(auditStep).then(reportStep)
+        }
+
+        val mapper = ObjectMapper()
+        val reportedItemsJson = mutableListOf<String>()
+        val jsonReporter = object : Reporter {
+            override fun startRun(experimentName: String, metadata: Map<String, Any>): RunHandle {
+                try {
+                    mapper.writeValueAsString(metadata)
+                } catch (e: IOException) {
+                    throw UncheckedIOException("Failed to serialize run metadata", e)
+                }
+                return RunHandle("run-1")
+            }
+
+            override fun reportItem(handle: RunHandle, result: ItemResult) {
+                try {
+                    reportedItemsJson.add(mapper.writeValueAsString(result.actualOutputs()))
+                } catch (e: IOException) {
+                    throw UncheckedIOException("Failed to serialize item actualOutputs", e)
+                }
+            }
+
+            override fun completeRun(handle: RunHandle, status: RunStatus) {}
+
+            override fun flush() {}
+
+            override fun close() {}
+        }
+
+        val hasOutput = object : Evaluator {
+            override fun evaluate(testCase: EvalTestCase): EvalResult =
+                if (testCase.actualOutputs().containsKey("output")) {
+                    EvalResult.success("has_output", 1.0, "output present")
+                } else {
+                    EvalResult.failure("has_output", 0.0, "output missing")
+                }
+
+            override fun name(): String = "has_output"
+
+            override fun threshold(): Double = 1.0
+        }
+
+        val dataset = Dataset.builder()
+            .name("structured-output-dataset")
+            .addExample(Example.of("escalate refund", ""))
+            .build()
+
+        val metadataResult = Experiment.builder()
+            .name("structured-metadata-exp")
+            .dataset(dataset)
+            .task { example ->
+                val trace = wf.toAgentTrace(example.input())
+                trace.toOutputMap() + trace.metadata()
+            }
+            .evaluator(hasOutput)
+            .reporter(jsonReporter)
+            .build()
+            .run()
+
+        assertThat(reportedItemsJson).hasSize(1)
+        val itemJson = mapper.readTree(reportedItemsJson[0])
+        assertThat(itemJson.path("output").path("ticketId").asText()).isEqualTo("INC-42")
+        assertThat(itemJson.path("output").path("severity").asText()).isEqualTo("HIGH")
+        assertThat(itemJson.path("output").path("audit").path("reviewer").asText()).isEqualTo("triage-bot")
+        assertThat(itemJson.path("output").path("audit").path("labels").map { it.asText() })
+            .containsExactly("billing", "vip")
+        assertThat(itemJson.path("output").path("attributes").path("retries").asInt()).isEqualTo(2)
+        assertThat(itemJson.path("output").path("attributes").path("escalated").asBoolean()).isTrue()
+        assertThat(itemJson.path("nodeOutputs").path("audit_step").path("reviewer").asText())
+            .isEqualTo("triage-bot")
+        assertThat(itemJson.path("nodeOutputs").path("report_step").path("ticketId").asText())
+            .isEqualTo("INC-42")
+        assertThat(itemJson.path("visitedNodes").map { it.asText() })
+            .containsExactly("audit_step", "report_step")
+
+        val exportedMetadataJson = metadataResult.toJson()
+        assertThat(mapper.readTree(exportedMetadataJson)).isNotNull()
+        assertThat(exportedMetadataJson).contains("INC-42")
+
+        reportedItemsJson.clear()
+        val agentTaskResult = Experiment.builder()
+            .name("structured-agent-task-exp")
+            .dataset(dataset)
+            .task(AdkSupport.agentTask(wf))
+            .evaluator(hasOutput)
+            .reporter(jsonReporter)
+            .build()
+            .run()
+
+        assertThat(reportedItemsJson).hasSize(1)
+        assertThat(reportedItemsJson[0]).contains("INC-42").contains("triage-bot")
+        val exportedAgentTaskJson = agentTaskResult.toJson()
+        assertThat(mapper.readTree(exportedAgentTaskJson)).isNotNull()
+        assertThat(exportedAgentTaskJson).contains("INC-42").contains("triage-bot")
+
+        // 2. Raw Kotlin data class in Event.output (for custom Node implementations emitting JVM objects).
+        val rawReport = TriageReport(
+            ticketId = "INC-99",
+            severity = TicketSeverity.HIGH,
+            audit = AuditTrail("triage-bot", listOf("billing", "vip")),
+            attributes = mapOf("retries" to 2, "escalated" to true),
+        )
+        val rawEvent = Event(
+            author = "report_step",
+            nodeInfo = NodeInfo(
+                path = "custom_wf@1/report_step@1",
+                outputFor = listOf("custom_wf@1", "custom_wf@1/report_step@1"),
+            ),
+            output = rawReport,
+        )
+        reportedItemsJson.clear()
+        val rawTraceResult = Experiment.builder()
+            .name("structured-raw-event-exp")
+            .dataset(dataset)
+            .task {
+                val trace = AdkSupport.toAgentTrace(listOf(rawEvent))
+                trace.toOutputMap() + trace.metadata()
+            }
+            .evaluator(hasOutput)
+            .reporter(jsonReporter)
+            .build()
+            .run()
+
+        assertThat(reportedItemsJson).hasSize(1)
+        val rawJson = mapper.readTree(reportedItemsJson[0])
+        assertThat(rawJson.path("output").path("ticketId").asText()).isEqualTo("INC-99")
+        assertThat(rawJson.path("output").path("severity").asText()).isEqualTo("HIGH")
+        assertThat(rawJson.path("output").path("audit").path("reviewer").asText()).isEqualTo("triage-bot")
+        assertThat(rawJson.path("output").path("audit").path("labels").map { it.asText() })
+            .containsExactly("billing", "vip")
+        assertThat(rawJson.path("output").path("attributes").path("retries").asInt()).isEqualTo(2)
+        assertThat(rawJson.path("output").path("attributes").path("escalated").asBoolean()).isTrue()
+        assertThat(rawJson.path("nodeOutputs").path("report_step").path("ticketId").asText())
+            .isEqualTo("INC-99")
+        val exportedRawJson = rawTraceResult.toJson()
+        assertThat(mapper.readTree(exportedRawJson)).isNotNull()
+        assertThat(exportedRawJson).contains("INC-99")
     }
 
     @Test

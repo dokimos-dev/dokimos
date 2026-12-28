@@ -588,15 +588,30 @@ class ExperimentResultExporterTest {
         }
     }
 
+    record MaskedLogin(String user, String password) {
+        @Override
+        public String toString() {
+            return "MaskedLogin[user=" + user + ", password=***]";
+        }
+    }
+
+    /** Not a list of the JDK, such as the result of buildList in Kotlin. */
+    static class OtherList extends AbstractList<Object> {
+        @Override
+        public Object get(int index) {
+            return "8001";
+        }
+
+        @Override
+        public int size() {
+            return 1;
+        }
+    }
+
     record Failing(String value) {
         @Override
         public String value() {
             throw new AssertionError("not available");
-        }
-
-        @Override
-        public String toString() {
-            return "fallback";
         }
     }
 
@@ -617,6 +632,7 @@ class ExperimentResultExporterTest {
                 arguments(new ForeignJson(), "{\"a\":1}"),
                 arguments(List.of(new ForeignJson()), "[{\"a\":1}]"),
                 arguments(Map.of("payload", new ForeignJson()), "{\"payload\":{\"a\":1}}"),
+                arguments(new OtherList(), "[\"8001\"]"),
                 arguments(new ForeignJsonArray(), "[{\"a\":1}]"),
                 arguments(Map.of("login", new Credentials()), "{\"login\":\"Credentials(***)\"}"),
                 arguments(Map.of("status", Status.OPEN), "{\"status\":\"OPEN\"}"),
@@ -639,7 +655,8 @@ class ExperimentResultExporterTest {
                 arguments(42.0, "42.0"),
                 arguments(true, "true"),
                 arguments(Status.OPEN, "OPEN"),
-                arguments(new Credentials(), "Credentials(***)"));
+                arguments(new Credentials(), "Credentials(***)"),
+                arguments(new MaskedLogin("u", "secret"), "MaskedLogin[user=u, password=***]"));
     }
 
     @ParameterizedTest
@@ -650,7 +667,15 @@ class ExperimentResultExporterTest {
 
     @Test
     void shouldFallBackToToStringIfARecordCannotBeRead() throws IOException {
-        assertThat(exportedActualOutput(Map.of("output", new Failing("x")))).isEqualTo("fallback");
+        assertThat(exportedActualOutput(Map.of("output", new Failing("x")))).isEqualTo("Failing[value=x]");
+    }
+
+    @Test
+    void shouldNotWriteTheContentOfBytes() throws IOException {
+        byte[] image = {1, 2, 3};
+
+        assertThat(exportedActualOutput(Map.of("output", image))).isEqualTo(image.toString());
+        assertThat(exportedActualOutput(Map.of("output", List.of(image)))).isEqualTo("[\"" + image + "\"]");
     }
 
     @Test

@@ -770,27 +770,6 @@ public final class ExperimentResultExporter {
         if (value == null || value instanceof Boolean) {
             return value;
         }
-        boolean fromJdk = value.getClass().getName().startsWith("java.");
-        if (value instanceof Number && fromJdk) {
-            return value;
-        }
-        if (value instanceof Record record) {
-            return recordToMap(record);
-        }
-        if (value.getClass().isArray()) {
-            List<Object> list = new ArrayList<>();
-            for (int i = 0; i < Array.getLength(value); i++) {
-                list.add(toJsonValue(Array.get(value, i)));
-            }
-            return list;
-        }
-        if (!fromJdk && !(value instanceof CharSequence)) {
-            // The JSON types of other libraries print JSON, and some of them are also a Map or a List
-            String text = String.valueOf(value.toString());
-            if (isJsonContainer(text)) {
-                return new RawValue(text);
-            }
-        }
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> result = new LinkedHashMap<>();
             map.forEach((key, entry) -> result.put(String.valueOf(key), toJsonValue(entry)));
@@ -801,16 +780,37 @@ public final class ExperimentResultExporter {
             collection.forEach(element -> list.add(toJsonValue(element)));
             return list;
         }
-        return String.valueOf(value.toString());
+        // Bytes are images or audio, and as a list of numbers they can fill the memory
+        if (value.getClass().isArray() && !(value instanceof byte[])) {
+            List<Object> list = new ArrayList<>();
+            for (int i = 0; i < Array.getLength(value); i++) {
+                list.add(toJsonValue(Array.get(value, i)));
+            }
+            return list;
+        }
+        String text = String.valueOf(value.toString());
+        if (value instanceof Record record) {
+            Map<String, Object> components = components(record);
+            if (!text.equals(generatedText(record, components))) {
+                return text;
+            }
+            components.replaceAll((name, component) -> toJsonValue(component));
+            return components;
+        }
+        if (value.getClass().getName().startsWith("java.")) {
+            return value instanceof Number ? value : text;
+        }
+        // The JSON types of other libraries print JSON
+        boolean canBeJson = !(value instanceof CharSequence) && !(value instanceof Enum);
+        return canBeJson && isJson(text) ? new RawValue(text) : text;
     }
 
-    private static Map<String, Object> recordToMap(Record record) {
+    private static Map<String, Object> components(Record record) {
         Map<String, Object> result = new LinkedHashMap<>();
         for (RecordComponent component : record.getClass().getRecordComponents()) {
             try {
                 component.getAccessor().setAccessible(true);
-                result.put(
-                        component.getName(), toJsonValue(component.getAccessor().invoke(record)));
+                result.put(component.getName(), component.getAccessor().invoke(record));
             } catch (ReflectiveOperationException e) {
                 throw new IllegalArgumentException("Could not read " + component, e);
             }
@@ -818,12 +818,16 @@ public final class ExperimentResultExporter {
         return result;
     }
 
-    private static boolean isJsonContainer(String text) {
-        if (!text.startsWith("{") && !text.startsWith("[")) {
-            return false;
-        }
+    /** The text of a record that does not have its own {@code toString()}. */
+    private static String generatedText(Record record, Map<String, Object> components) {
+        return components.entrySet().stream()
+                .map(component -> component.getKey() + "=" + component.getValue())
+                .collect(Collectors.joining(", ", record.getClass().getSimpleName() + "[", "]"));
+    }
+
+    private static boolean isJson(String text) {
         try {
-            return Json.reader().readTree(text).isContainerNode();
+            return !text.isBlank() && Json.reader().readTree(text) != null;
         } catch (IOException e) {
             return false;
         }

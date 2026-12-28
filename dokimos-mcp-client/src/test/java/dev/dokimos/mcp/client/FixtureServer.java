@@ -217,9 +217,14 @@ final class FixtureServer {
                 waitForever();
             }
             case "hang" -> {}
-            case "crash_while_answering" -> {
+            case "crash_while_answering", "delayed_crash_while_answering" -> {
                 System.out.print("{\"jsonrpc\": \"2.0\", ");
                 System.out.flush();
+                if (name.equals("delayed_crash_while_answering")) {
+                    // Let the client read the incomplete line before the process exits.
+                    System.out.close();
+                    Thread.sleep(400);
+                }
                 Runtime.getRuntime().halt(9);
             }
             case "crash" -> Runtime.getRuntime().halt(9);

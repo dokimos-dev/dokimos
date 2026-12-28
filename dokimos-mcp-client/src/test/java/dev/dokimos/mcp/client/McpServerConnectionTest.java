@@ -259,7 +259,7 @@ class McpServerConnectionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"crash", "crash_while_answering"})
+    @ValueSource(strings = {"crash", "crash_while_answering", "delayed_crash_while_answering"})
     @Timeout(15)
     void recordsACrashWithoutWaitingForTheTimeout(String tool) {
         try (McpServerConnection server = start("normal")) {

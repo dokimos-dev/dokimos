@@ -1,5 +1,6 @@
 package dev.dokimos.core.internal;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.dokimos.core.EvalResult;
@@ -730,17 +731,32 @@ public final class ExperimentResultExporter {
         }
         // If map has a single entry, return its value directly
         if (map.size() == 1) {
-            Object value = map.values().iterator().next();
-            return value != null ? value.toString() : "";
+            return formatSingleValue(map.values().iterator().next());
         }
         if (map.containsKey("output")) {
-            Object value = map.get("output");
-            return value != null ? value.toString() : "";
+            return formatSingleValue(map.get("output"));
         }
         try {
             return MAPPER.writeValueAsString(map);
         } catch (IOException e) {
             return map.toString();
+        }
+    }
+
+    /** Writes a structured value as JSON, and a simple value such as a string or an enum as it is. */
+    private static String formatSingleValue(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof CharSequence) {
+            return value.toString();
+        }
+        try {
+            JsonNode node = Json.toNode(value);
+            return node.isContainerNode() ? Json.writeCompact(node) : value.toString();
+        } catch (RuntimeException e) {
+            // Jackson cannot write every type, and one value must not fail the export
+            return value.toString();
         }
     }
 

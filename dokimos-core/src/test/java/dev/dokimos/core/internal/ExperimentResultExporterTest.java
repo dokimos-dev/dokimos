@@ -2,6 +2,7 @@ package dev.dokimos.core.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,10 +17,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ExperimentResultExporterTest {
 
@@ -535,6 +541,80 @@ class ExperimentResultExporterTest {
         String csv = ExperimentResultExporter.toCsv(result);
         assertThat(csv).contains("The actual response text");
         assertThat(csv).doesNotContain("retrievedContext");
+    }
+
+    record Invoice(String number, List<String> items) {}
+
+    record DatedInvoice(String number, LocalDate date) {}
+
+    enum Status {
+        OPEN
+    }
+
+    static Stream<Arguments> structuredValues() {
+        return Stream.of(
+                arguments(Map.of("number", "INV-1"), "{\"number\":\"INV-1\"}"),
+                arguments(List.of("a", "b"), "[\"a\",\"b\"]"),
+                arguments(new Invoice("INV-1", List.of("a", "b")), "{\"number\":\"INV-1\",\"items\":[\"a\",\"b\"]}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("structuredValues")
+    void shouldWriteStructuredValuesAsJsonText(Object value, String expected) throws IOException {
+        assertThat(exportedActualOutput(Map.of("output", value))).isEqualTo(expected);
+        assertThat(exportedActualOutput(Map.of("invoice", value))).isEqualTo(expected);
+        assertThat(exportedActualOutput(Map.of("output", value, "other", 1))).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> simpleValues() {
+        return Stream.of(
+                arguments("Paris", "Paris"),
+                arguments("{\"a\": 1}", "{\"a\": 1}"),
+                arguments(new StringBuilder("Paris"), "Paris"),
+                arguments(42.0, "42.0"),
+                arguments(true, "true"),
+                arguments(Status.OPEN, "OPEN"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("simpleValues")
+    void shouldWriteSimpleValuesWithoutQuotes(Object value, String expected) throws IOException {
+        assertThat(exportedActualOutput(Map.of("output", value))).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldFallBackToToStringIfJacksonCannotWriteTheValue() throws IOException {
+        var invoice = new DatedInvoice("INV-1", LocalDate.of(2026, 1, 2));
+
+        assertThat(exportedActualOutput(Map.of("output", invoice))).isEqualTo(invoice.toString());
+    }
+
+    @Test
+    void shouldWriteStructuredValuesAsJsonTextInTheOtherFormats() {
+        ExperimentResult result = resultWithOutputs(Map.of("output", Map.of("number", "INV-1")));
+
+        assertThat(ExperimentResultExporter.toMarkdown(result)).contains("{\"number\":\"INV-1\"}");
+        assertThat(ExperimentResultExporter.toCsv(result)).contains("\"{\"\"number\"\":\"\"INV-1\"\"}\"");
+        assertThat(ExperimentResultExporter.toHtml(result)).contains("{&quot;number&quot;:&quot;INV-1&quot;}");
+    }
+
+    private static String exportedActualOutput(Map<String, Object> outputs) throws IOException {
+        JsonNode root = MAPPER.readTree(ExperimentResultExporter.toJson(resultWithOutputs(outputs)));
+        return root.get("items").get(0).get("actualOutput").asText();
+    }
+
+    private static ExperimentResult resultWithOutputs(Map<String, Object> outputs) {
+        // Failed, because the Markdown export writes the outputs of failed items only
+        return new ExperimentResult(
+                "structured-output",
+                "",
+                Map.of(),
+                List.of(new RunResult(
+                        0,
+                        List.of(new ItemResult(
+                                Example.of("question", "answer"),
+                                outputs,
+                                List.of(EvalResult.failure("accuracy", 0.1, "Wrong")))))));
     }
 
     // ========== Tests with ExperimentResult ==========

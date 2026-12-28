@@ -167,19 +167,23 @@ public class ContextualRelevanceEvaluator extends BaseEvaluator {
     }
 
     private double parseScore(Object scoreObj) {
+        double score;
         if (scoreObj instanceof Number num) {
-            double score = num.doubleValue();
-            return Math.max(0.0, Math.min(1.0, score));
-        }
-        if (scoreObj instanceof String str) {
+            score = num.doubleValue();
+        } else if (scoreObj instanceof String str) {
             try {
-                double score = Double.parseDouble(str);
-                return Math.max(0.0, Math.min(1.0, score));
+                score = Double.parseDouble(str);
             } catch (NumberFormatException e) {
                 throw new EvaluationException("Invalid score format: " + str);
             }
+        } else {
+            throw new EvaluationException("Score must be a number, got: " + scoreObj);
         }
-        throw new EvaluationException("Score must be a number, got: " + scoreObj);
+        // Written so that NaN is rejected too
+        if (!(score >= 0.0 && score <= 1.0)) {
+            throw new EvaluationException("Score must be between 0 and 1, got: " + scoreObj);
+        }
+        return score;
     }
 
     private double calculateMeanScore(List<ContextScore> scores) {

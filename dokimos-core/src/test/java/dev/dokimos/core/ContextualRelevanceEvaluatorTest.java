@@ -11,6 +11,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ContextualRelevanceEvaluatorTest {
 
@@ -314,29 +316,42 @@ class ContextualRelevanceEvaluatorTest {
         assertThat(result.score()).isEqualTo(0.85);
     }
 
-    @Test
-    void shouldClampScoresToValidRange() {
-        // Test that scores outside 0-1 are clamped
+    @ParameterizedTest
+    @ValueSource(strings = {"2", "80", "1.5", "-0.5", "\"2\"", "\"-0.5\"", "\"NaN\""})
+    void shouldRejectScoresOutsideZeroToOne(String score) {
         JudgeLM mockJudge = new MockJudge()
-                .withScoreResponse(0, """
-                        {"score": 1.5, "reason": "Over 1.0 should be clamped"}
-                        """)
-                .withScoreResponse(1, """
-                        {"score": -0.5, "reason": "Negative should be clamped to 0"}
-                        """)
-                .withSummary("Scores clamped.");
+                .withScoreResponse(0, "{\"score\": %s, \"reason\": \"Wrong scale\"}".formatted(score))
+                .withSummary("Not used.");
 
         var evaluator = ContextualRelevanceEvaluator.builder().judge(mockJudge).build();
 
         var testCase = EvalTestCase.builder()
                 .input("test query")
-                .actualOutput("retrievalContext", List.of("context1", "context2"))
+                .actualOutput("retrievalContext", List.of("context"))
+                .build();
+
+        assertThatThrownBy(() -> evaluator.evaluate(testCase))
+                .isInstanceOf(EvaluationException.class)
+                .hasRootCauseMessage("Score must be between 0 and 1, got: " + score.replace("\"", ""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "0.0", "1", "1.0", "\"0\"", "\"1.0\""})
+    void shouldAcceptScoresAtTheEndsOfTheRange(String score) {
+        JudgeLM mockJudge = new MockJudge()
+                .withScoreResponse(0, "{\"score\": %s, \"reason\": \"Edge\"}".formatted(score))
+                .withSummary("Edge.");
+
+        var evaluator = ContextualRelevanceEvaluator.builder().judge(mockJudge).build();
+
+        var testCase = EvalTestCase.builder()
+                .input("test query")
+                .actualOutput("retrievalContext", List.of("context"))
                 .build();
 
         var result = evaluator.evaluate(testCase);
 
-        // (1.0 + 0.0) / 2 = 0.5 after clamping
-        assertThat(result.score()).isCloseTo(0.5, within(0.001));
+        assertThat(result.score()).isEqualTo(Double.parseDouble(score.replace("\"", "")));
     }
 
     @Test

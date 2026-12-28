@@ -5,14 +5,15 @@
 <h1 align="center">Dokimos</h1>
 
 <p align="center">
-  <strong>The LLM evaluation framework for Java and Kotlin</strong>
+  <strong>LLM and agent evaluation for Java and Kotlin</strong>
 </p>
 
 <p align="center">
-  <a href="https://dokimos.dev/overview">Documentation</a> •
   <a href="https://dokimos.dev/getting-started/quickstart">Quickstart</a> •
+  <a href="https://dokimos.dev/overview">Documentation</a> •
   <a href="./dokimos-examples">Examples</a> •
-  <a href="https://github.com/dokimos-dev/dokimos/issues">Issues</a>
+  <a href="https://dokimos.dev/comparison">Comparison</a> •
+  <a href="https://github.com/dokimos-dev/dokimos/discussions">Discussions</a>
 </p>
 
 <p align="center">
@@ -24,569 +25,251 @@
 
 ---
 
-Dokimos is an evaluation framework for LLM applications in Java and Kotlin. It helps you evaluate responses, track quality over time, and catch regressions before they reach production.
+Dokimos is an open-source library for Java and Kotlin teams that build chatbots, RAG systems and agents. You give it example inputs and describe a good result. Dokimos runs your app on them, scores the answers and the tool calls, and fails the test if they are not good enough.
 
-It integrates with **JUnit**, **LangChain4j**, **Spring AI**, **Spring AI Alibaba**, **Google ADK (Java & Kotlin)**, **Koog**, and **Embabel** so you can run evaluations as part of your existing test suite and CI/CD pipeline. It evaluates both LLM responses and agent behavior, including tool calls and execution traces.
+Use it to find out:
 
-## Why Dokimos?
+- **Is the answer right?** Compare it with an expected answer, or let a second model judge it by your criteria.
+- **Does it stick to the sources?** Check that a RAG answer is supported by the documents you retrieved.
+- **Did the agent do the right thing?** Check which tools it called, with which arguments, and whether it finished the task.
+- **Did my change make it worse?** Compare a new prompt, model or version with a saved baseline, on your machine and in CI.
 
-- **JUnit integration**: Run evaluations as parameterized tests in your existing test suite.
-- **Framework agnostic**: Works with LangChain4j, Spring AI, Spring AI Alibaba, Google ADK (Java & Kotlin), Koog, and Embabel, or any LLM client. Powered by any LLM.
-- **Built in evaluators**: Hallucination detection, faithfulness, contextual relevance, LLM as a judge, and more.
-- **Agent evaluation**: Evaluate AI agents with tool call validation, task completion, argument hallucination detection, and tool reliability checks.
-- **Cost & latency tracking**: Capture per-call tokens, cost, and latency across all adapters, with a pluggable `PriceTable` seam (you supply the prices) and per-run roll-ups.
-- **Custom evaluators**: Build your own metrics by extending `BaseEvaluator` or using `LLMJudgeEvaluator`.
-- **Dataset support**: Load test cases from JSON, CSV, or define them programmatically.
-- **Regression gate**: Commit a baseline and fail the build when quality drops. The gate runs suspicious examples again, so that a noisy judge rarely breaks your build. See the [docs](https://dokimos.dev/evaluation/regression-gate).
-- **Test conversations**: Simulate users who talk to your app over several turns, and generate datasets from those conversations.
-- **CI/CD ready**: Runs locally or in any CI/CD environment.
-- **Kotlin as first-class citizen**: Compose all tests with a convenient Kotlin DSL.
+Your evals are ordinary JUnit tests, or a plain `main` method. You need no account, no server and no Python. Dokimos works with Spring AI, LangChain4j, Koog, Google ADK, Embabel and the OpenAI SDK, or with any other client you can call from Java or Kotlin.
 
-## Quick Start
+## A first eval
 
-Add the dependency to your `pom.xml` (check [Maven Central](https://central.sonatype.com/artifact/dev.dokimos/dokimos-core) for the latest version):
-
-```xml
-<dependency>
-    <groupId>dev.dokimos</groupId>
-    <artifactId>dokimos-core</artifactId>
-    <version>1.5.0</version>
-</dependency>
-```
-
-### Run a standalone evaluator
-
-Evaluate a single response directly:
-
-#### Java
+This test asks a shop's support assistant two questions. A second model checks whether each answer has the right facts, because the wording can differ every time.
 
 ```java
-Evaluator evaluator = ExactMatchEvaluator.builder()
-    .name("Exact Match")
-    .threshold(1.0)
-    .build();
+class SupportAssistantTest {
 
-EvalTestCase testCase = EvalTestCase.of("What is 2+2?", "4", "4");
-EvalResult result = evaluator.evaluate(testCase);
+    private final Evaluator sameFacts = LLMJudgeEvaluator.builder()
+            .name("Same facts")
+            .criteria("Does the actual output give the customer the same facts as the expected output? "
+                    + "Other wording is fine. A wrong or missing fact is not.")
+            .evaluationParams(List.of(INPUT, EXPECTED_OUTPUT, ACTUAL_OUTPUT))
+            .judge(prompt -> judgeModel.chat(prompt)) // any model client: prompt in, text out
+            .threshold(0.7)
+            .build();
 
-System.out.println("Passed: " + result.success());  // true
-System.out.println("Score: " + result.score());     // 1.0
-```
-
-#### Kotlin
-
-```kotlin
-val evaluator = exactMatch {
-    name = "Exact Match"
-    threshold = 1.0
-}
-
-val testCase = EvalTestCase.of("What is 2+2?", "4", "4")
-val result = evaluator.evaluate(testCase)
-
-println("Passed: ${result.success()}")  // true
-println("Score: ${result.score()}")     // 1.0
-```
-
-### Write a JUnit test
-
-Use `@DatasetSource` to run evaluations as parameterized tests:
-
-#### Java
-
-```java
-JudgeLM judgeLM = prompt -> openAiClient.generate(prompt);
-
-Evaluator correctnessEvaluator = LLMJudgeEvaluator.builder()
-    .name("Correctness")
-    .criteria("Is the answer correct and complete?")
-    .evaluationParams(List.of(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT))
-    .judge(judgeLM)
-    .build();
-
-@ParameterizedTest
-@DatasetSource("classpath:datasets/qa.json")
-void testQAResponses(Example example) {
-    String response = assistant.chat(example.input());
-    EvalTestCase testCase = example.toTestCase(response);
-
-    Assertions.assertEval(testCase, correctnessEvaluator);
-}
-```
-
-#### Kotlin
-
-```kotlin
-val judgeLM = JudgeLM { prompt -> openAiClient.generate(prompt) }
-
-val correctnessEvaluator = llmJudge(judgeLM) {
-    name = "Correctness"
-    criteria = "Is the answer correct and complete?"
-    params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
-}
-
-class QaTests {
     @ParameterizedTest
-    @DatasetSource("classpath:datasets/qa.json")
-    fun testQAResponses(example: Example) {
-        val response = assistant.chat(example.input())
-        val testCase = example.toTestCase(response)
+    @DatasetSource(json = """
+            {"examples": [
+              {"input": "Can I return a lamp after six weeks?",
+               "expectedOutput": "No, returns are only possible within 30 days."},
+              {"input": "How long does a refund take?",
+               "expectedOutput": "Five business days after we receive the item."}
+            ]}
+            """)
+    void givesTheRightFacts(Example example) {
+        String answer = assistant.answer(example.input()); // your app
 
-        Assertions.assertEval(testCase, correctnessEvaluator)
+        assertEval(example.toTestCase(answer), sameFacts);
     }
 }
 ```
 
-### Evaluate a dataset in bulk
+If an answer is wrong, the test fails and shows why:
 
-Run experiments across entire datasets with aggregated metrics:
-
-#### Java
-
-```java
-JudgeLM judgeLM = prompt -> openAiClient.generate(prompt);
-
-Evaluator correctnessEvaluator = LLMJudgeEvaluator.builder()
-    .name("Correctness")
-    .criteria("Is the answer correct?")
-    .evaluationParams(List.of(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT))
-    .judge(judgeLM)
-    .build();
-
-Dataset dataset = Dataset.builder()
-    .name("QA Dataset")
-    .addExample(Example.of("What is 2+2?", "4"))
-    .addExample(Example.of("Capital of France?", "Paris"))
-    .build();
-
-ExperimentResult result = Experiment.builder()
-    .name("QA Evaluation")
-    .dataset(dataset)
-    .task(example -> Map.of("output", yourLLM.generate(example.input())))
-    .evaluators(List.of(correctnessEvaluator))
-    .build()
-    .run();
-
-// Check results
-System.out.println("Pass rate: " + result.passRate());
-System.out.println("Correctness avg: " + result.averageScore("Correctness"));
-
-// Export to multiple formats
-result.exportHtml(Path.of("report.html"));
-result.exportJson(Path.of("results.json"));
-```
-
-#### Kotlin
-
-```kotlin
-val judgeLM = JudgeLM { prompt -> openAiClient.generate(prompt) }
-
-val result = experiment {
-    name = "QA Evaluation"
-    dataset {
-        name = "QA Dataset"
-        example {
-            input = "What is 2+2?"
-            expected = "4"
-        }
-        example {
-            input = "Capital of France?"
-            expected = "Paris"
-        }
-    }
-
-    task { example ->
-        mapOf("output" to yourLLM.generate(example.input()))
-    }
-
-    evaluators {
-        llmJudge(judgeLM) {
-            name = "Correctness"
-            criteria = "Is the answer correct?"
-            params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
-        }
-    }
-}.run()
-
-println("Pass rate: ${result.passRate()}")
-println("Correctness avg: ${result.averageScore("Correctness")}")
-
-result.exportHtml(Path.of("report.html"))
-result.exportJson(Path.of("results.json"))
-```
-
-See more patterns in the [dokimos-examples](./dokimos-examples) module.
-
-## Features
-
-**Dataset driven evaluation**
-Load test cases from JSON, CSV, or build them programmatically. Version your datasets alongside your code.
-
-**Built in evaluators**
-Ready to use evaluators for hallucination detection, faithfulness, contextual relevance, and LLM as a judge patterns.
-
-**Agent evaluation**
-Evaluate AI agents that use tools: validate tool call correctness, check task completion, detect argument hallucinations, and assess tool definition quality.
-
-**Experiment tracking**
-Aggregate results across runs, calculate pass rates, and export to JSON, HTML, Markdown, or CSV.
-
-**Extensible**
-Build custom evaluators by extending `BaseEvaluator`, or use `LLMJudgeEvaluator` with your own criteria for quick semantic checks.
-
-## Modules
-
-| Module                  | Description                                                          |
-|-------------------------|----------------------------------------------------------------------|
-| `dokimos-core`          | Core framework with datasets, evaluators, and experiments (required) |
-| `dokimos-kotlin`        | Convenient Kotlin DSL for all core building blocks.                  |
-| `dokimos-junit`         | JUnit integration with `@DatasetSource` for parameterized tests      |
-| `dokimos-langchain4j`   | LangChain4j support for evaluating RAG systems and agents            |
-| `dokimos-spring-ai`     | Spring AI integration using `ChatClient` and `ChatModel` as judges   |
-| `dokimos-spring-ai-agent` | Spring AI Agent integration: evaluate its agents (experimental)     |
-| `dokimos-spring-ai-alibaba` | Spring AI Alibaba graph-agent integration: capture a run as a trace |
-| `dokimos-adk-java`      | Google ADK for Java integration (API may still change)               |
-| `dokimos-adk-kotlin`    | Google ADK for Kotlin integration (API may still change)             |
-| `dokimos-koog`          | Koog integration using `AIAgent` as judge.                           |
-| `dokimos-embabel`       | Embabel agent integration (Java 21+)                                 |
-| `dokimos-openai`        | OpenAI Java SDK integration                                          |
-| `dokimos-mcp-client`    | Evaluate MCP servers and their tools (experimental)                  |
-| `dokimos-server`        | Optional API and web UI for tracking experiments over time           |
-| `dokimos-server-client` | Client library for reporting to the Dokimos server                   |
-| `dokimos-langfuse`      | Reporter that sends experiments to Langfuse (experimental)           |
-| `dokimos-mcp-server`    | MCP server exposing evaluation tools to any MCP client               |
-
-See [API stability](https://dokimos.dev/api-stability) for what may still change.
-
-## Installation
-
-### Maven
-
-Add the modules you need (check [Maven Central](https://central.sonatype.com/artifact/dev.dokimos/dokimos-core) for the latest version):
-
-```xml
-<properties>
-    <dokimos.version>1.5.0</dokimos.version>
-</properties>
-
-<dependencies>
-    <!-- Core framework (required) -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-core</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- JUnit integration -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-junit</artifactId>
-        <version>${dokimos.version}</version>
-        <scope>test</scope>
-    </dependency>
-
-    <!-- LangChain4j integration -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-langchain4j</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- Spring AI integration -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-spring-ai</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- Spring AI Agent integration -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-spring-ai-agent</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- Spring AI Alibaba integration -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-spring-ai-alibaba</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- Koog integration -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-koog</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- Embabel integration (requires Java 21) -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-embabel</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-    <!-- Evaluate MCP servers -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-mcp-client</artifactId>
-        <version>${dokimos.version}</version>
-        <scope>test</scope>
-    </dependency>
-
-    <!-- Kotlin integration, applicable to all modules -->
-    <dependency>
-        <groupId>dev.dokimos</groupId>
-        <artifactId>dokimos-kotlin</artifactId>
-        <version>${dokimos.version}</version>
-    </dependency>
-
-</dependencies>
+```text
+Evaluation 'Same facts' failed: score=0.00 (threshold=0.70), reason=The answer allows a return after 30 days.
+  Input:    Can I return a lamp after six weeks?
+  Expected: No, returns are only possible within 30 days.
+  Actual:   Yes, you can return it within 60 days.
 ```
 
 <details>
-<summary>Gradle</summary>
+<summary>Imports</summary>
 
-```groovy
-def dokimosVersion = '1.5.0' // check Maven Central for the latest version
+```java
+import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.EvalTestCaseParam.*;
 
-dependencies {
-    implementation "dev.dokimos:dokimos-core:$dokimosVersion"
-    testImplementation "dev.dokimos:dokimos-junit:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-langchain4j:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-spring-ai:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-spring-ai-agent:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-spring-ai-alibaba:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-koog:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-embabel:$dokimosVersion" // requires Java 21
-    testImplementation "dev.dokimos:dokimos-mcp-client:$dokimosVersion"
-    implementation "dev.dokimos:dokimos-kotlin:$dokimosVersion"
-}
+import dev.dokimos.core.Evaluator;
+import dev.dokimos.core.Example;
+import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
+import dev.dokimos.junit.DatasetSource;
+import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
 ```
 
 </details>
 
-No additional repository configuration needed.
+To try it without an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart). It takes you from an empty folder to a test that fails when you break the app.
+
+### In Kotlin
+
+Kotlin has its own DSL in `dokimos-kotlin`. This version runs both questions as one experiment and compares the result with a baseline:
+
+```kotlin
+class SupportAssistantTest {
+
+    @Test
+    fun `answers did not get worse`() {
+        experiment {
+            name = "support-assistant"
+            dataset {
+                example {
+                    input = "Can I return a lamp after six weeks?"
+                    expected = "No, returns are only possible within 30 days."
+                }
+                example {
+                    input = "How long does a refund take?"
+                    expected = "Five business days after we receive the item."
+                }
+            }
+            task { example -> mapOf("output" to assistant.answer(example.input())) }
+            evaluators {
+                llmJudge({ prompt -> judgeModel.chat(prompt) }) {
+                    name = "Same facts"
+                    criteria = "Does the actual output give the customer the same facts as the expected output?"
+                    params(INPUT, EXPECTED_OUTPUT, ACTUAL_OUTPUT)
+                    threshold = 0.7
+                }
+            }
+        }.assertNoRegression()
+    }
+}
+```
+
+<details>
+<summary>Imports</summary>
+
+```kotlin
+import dev.dokimos.core.EvalTestCaseParam.ACTUAL_OUTPUT
+import dev.dokimos.core.EvalTestCaseParam.EXPECTED_OUTPUT
+import dev.dokimos.core.EvalTestCaseParam.INPUT
+import dev.dokimos.kotlin.core.assertNoRegression
+import dev.dokimos.kotlin.dsl.experiment
+import org.junit.jupiter.api.Test
+```
+
+</details>
+
+## Evaluate an agent
+
+An agent can give a good answer and still call the wrong tool. This test runs a Spring AI agent, records its tool calls, and checks them together with the answer:
+
+```java
+@Test
+void agentDidNotGetWorse() {
+    Example orderStatus = Example.builder()
+            .input("input", "Where is order 1001?")
+            .expectedOutput("toolCalls", List.of(ToolCall.of("orderStatus", Map.of("orderNumber", "1001"))))
+            .build();
+
+    Experiment experiment = Experiment.builder()
+            .name("support-agent")
+            .dataset(Dataset.builder().addExample(orderStatus).build())
+            .task(SpringAiSupport.agentTask(chatClient))
+            .evaluators(List.of(
+                    ToolCorrectnessEvaluator.builder().build(),
+                    LLMJudgeEvaluator.builder()
+                            .name("Helpful")
+                            .criteria("Does the answer tell the customer where the order is?")
+                            .evaluationParams(List.of(INPUT, ACTUAL_OUTPUT))
+                            .judge(SpringAiSupport.asJudge(chatModel))
+                            .build()))
+            .build();
+
+    assertNoRegression(experiment);
+}
+```
+
+The other integrations record tool calls too. See [agent evaluation](https://dokimos.dev/evaluation/agent-evaluation) for all checks and frameworks, with samples in Java and Kotlin.
+
+## Catch regressions in CI
+
+`assertNoRegression` is the regression gate. The first run on your machine saves the scores to a file, the baseline, which you commit. Later runs fail if the app got worse, and name the examples that did:
+
+```text
+Eval gate FAILED: pass rate 75% -> 50% (-25 pts).
+Regressed cases: item-1 Exact Match 1->0 (Where is my package?)
+```
+
+Models do not answer the same way twice. So the gate saves ten runs of each example in the baseline, and runs an example again before it fails the build for a single drop.
+
+We tested this with a small demo agent and 24 messages, in simulated builds that draw from recorded answers of real models. With the default settings, fewer than 2% of the builds failed although nothing had changed. The gate also has a weak spot: it misses many mistakes that happen only some of the time. The [benchmark](./benchmarks/regression-gate) has all results, and your app will give other numbers. Read [how the gate decides](https://dokimos.dev/evaluation/regression-gate#how-the-gate-decides) before you rely on it.
+
+## What is included
+
+- **Evaluators for answers**: exact match, regex, length, structured output, and an LLM judge with your own criteria
+- **Evaluators for RAG**: faithfulness, hallucination, contextual relevance, precision and recall
+- **Evaluators for agents**: tool choice, arguments, order, errors and efficiency, task completion, and the quality of tool names and descriptions
+- **Your own evaluators**: extend `BaseEvaluator`
+- **Datasets**: JSON, CSV, JSONL or code
+- **Conversations**: [simulate users](https://dokimos.dev/evaluation/multi-turn-conversations) who talk to your app over several turns, and save the conversations as test data (experimental)
+- **Reports**: HTML, JSON, Markdown and CSV, with [tokens, cost and latency](https://dokimos.dev/evaluation/cost-and-pricing) if your integration records them
+- **Server**: an optional [web UI](https://dokimos.dev/server/overview) that you host yourself, to compare runs over time and score production traces
+
+Dokimos has no ready-made checks for toxicity or bias, and no attack library for security tests. The [comparison](https://dokimos.dev/comparison) shows when another tool fits better.
+
+## Installation
+
+Dokimos needs Java 17 or later. For evals in JUnit, add one test dependency:
+
+```xml
+<dependency>
+    <groupId>dev.dokimos</groupId>
+    <artifactId>dokimos-junit</artifactId>
+    <version>1.4.2</version>
+    <scope>test</scope>
+</dependency>
+```
+
+With Gradle (`build.gradle.kts`), and with the Kotlin DSL:
+
+```kotlin
+dependencies {
+    testImplementation("dev.dokimos:dokimos-junit:1.4.2")
+    testImplementation("dev.dokimos:dokimos-kotlin:1.4.2") // only for Kotlin
+}
+```
+
+If you use several modules, the [installation guide](https://dokimos.dev/getting-started/installation) shows how to set the version once with the BOM.
 
 ## Integrations
 
-### JUnit
+Add the module for your framework. You bring your own version of the framework. See the [tested versions](https://dokimos.dev/api-stability#supported-versions).
 
-Use `@DatasetSource` to load test cases and `LLMJudgeEvaluator` with custom criteria:
+| Your app uses | Module | Guide |
+|---|---|---|
+| Spring AI | `dokimos-spring-ai` | [Spring AI](https://dokimos.dev/integrations/spring-ai) |
+| Spring AI Agent | `dokimos-spring-ai-agent` (experimental) | [Spring AI Agent](https://dokimos.dev/integrations/spring-ai-agent) |
+| Spring AI Alibaba | `dokimos-spring-ai-alibaba` | [Spring AI Alibaba](https://dokimos.dev/integrations/spring-ai-alibaba) |
+| LangChain4j | `dokimos-langchain4j` | [LangChain4j](https://dokimos.dev/integrations/langchain4j) |
+| Koog | `dokimos-koog` | [Koog](https://dokimos.dev/integrations/koog) |
+| Google ADK for Java | `dokimos-adk-java` (experimental) | [Google ADK](https://dokimos.dev/integrations/adk) |
+| Google ADK for Kotlin | `dokimos-adk-kotlin` (experimental) | [Google ADK](https://dokimos.dev/integrations/adk) |
+| Embabel (Java 21+) | `dokimos-embabel` | [Embabel](https://dokimos.dev/integrations/embabel) |
+| OpenAI Java SDK | `dokimos-openai` | [OpenAI](https://dokimos.dev/integrations/openai) |
+| Anything else | `dokimos-core` | [Write a task](https://dokimos.dev/evaluation/experiments) |
 
-#### Java
+| To do this | Module | Guide |
+|---|---|---|
+| Write evals in JUnit 5 or 6 | `dokimos-junit` | [JUnit](https://dokimos.dev/integrations/junit) |
+| Use the Kotlin DSL | `dokimos-kotlin` | [Installation](https://dokimos.dev/getting-started/installation) |
+| Test an MCP server that you built, in any language | `dokimos-mcp-client` (experimental) | [Evaluate MCP servers](https://dokimos.dev/integrations/evaluate-mcp-servers) |
+| Send results to Langfuse | `dokimos-langfuse` (experimental) | [Langfuse](https://dokimos.dev/integrations/langfuse) |
+| Send results to the Dokimos server | `dokimos-server-client` | [Client](https://dokimos.dev/server/client) |
+| Run evals from a chat with an AI assistant | `dokimos-mcp-server` | [MCP server](https://dokimos.dev/mcp-server) |
 
-```java
-// Create a judge from any LLM client
-JudgeLM judgeLM = prompt -> openAiClient.generate(prompt);
+"Experimental" means that the API can change in a minor release. The rest follows the rules on [API stability](https://dokimos.dev/api-stability).
 
-@ParameterizedTest
-@DatasetSource("classpath:support-tickets.json")
-void testSupportResponses(Example example) {
-    String response = supportBot.answer(example.input());
-    EvalTestCase testCase = example.toTestCase(response);
+## Use a coding agent
 
-    Evaluator evaluator = LLMJudgeEvaluator.builder()
-        .name("Helpfulness")
-        .criteria("Is the response helpful and addresses the customer's issue?")
-        .evaluationParams(List.of(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT))
-        .judge(judgeLM)
-        .threshold(0.7)
-        .build();
-
-    Assertions.assertEval(testCase, evaluator);
-}
-```
-
-#### Kotlin
-
-```kotlin
-val judgeLM = JudgeLM { prompt -> openAiClient.generate(prompt) }
-
-class SupportTests {
-    @ParameterizedTest
-    @DatasetSource("classpath:support-tickets.json")
-    fun testSupportResponses(example: Example) {
-        val response = supportBot.answer(example.input())
-        val testCase = example.toTestCase(response)
-
-        val evaluator = llmJudge(judgeLM) {
-            name = "Helpfulness"
-            criteria = "Is the response helpful and addresses the customer's issue?"
-            params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
-            threshold = 0.7
-        }
-
-        Assertions.assertEval(testCase, evaluator)
-    }
-}
-```
-
-### LangChain4j
-
-Evaluate RAG pipelines and AI assistants built with LangChain4j:
-
-#### Java
-
-```java
-// Create a judge from any LLM client
-JudgeLM judgeLM = prompt -> chatLanguageModel.generate(prompt);
-
-Evaluator faithfulness = FaithfulnessEvaluator.builder()
-    .judge(judgeLM)
-    .contextKey("retrievedContext")
-    .threshold(0.8)
-    .build();
-
-Experiment.builder()
-    .dataset(dataset)
-    .task(example -> {
-        Result<String> result = assistant.chat(example.input());
-        return Map.of(
-            "output", result.content(),
-            "retrievedContext", result.sources()
-        );
-    })
-    .evaluators(List.of(faithfulness))
-    .build()
-    .run();
-```
-
-#### Kotlin
-
-```kotlin
-val judgeLM = JudgeLM { prompt -> chatLanguageModel.generate(prompt) }
-
-val result = experiment {
-    dataset(dataset)
-    task { example ->
-        val result = assistant.chat(example.input())
-        mapOf(
-            "output" to result.content(),
-            "retrievedContext" to result.sources()
-        )
-    }
-    evaluators {
-        faithfulness(judgeLM) {
-            contextKey = "retrievedContext"
-            threshold = 0.8
-        }
-    }
-}.run()
-```
-
-### Spring AI
-
-Use Spring AI's `ChatModel` as an evaluation judge:
-
-#### Java
-
-```java
-JudgeLM judge = SpringAiSupport.asJudge(chatModel);
- 
-Evaluator evaluator = LLMJudgeEvaluator.builder()
-    .name("Accuracy")
-    .criteria("Is the response factually accurate?")
-    .evaluationParams(List.of(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT))
-    .judge(judge)
-    .threshold(0.8)
-    .build();
-```
-
-#### Kotlin
-
-```kotlin
-val judge = SpringAiSupport.asJudge(chatModel)
-
-val evaluator = llmJudge(judge) {
-    name = "Accuracy"
-    criteria = "Is the response factually accurate?"
-    params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
-    threshold = 0.8
-}
-```
-
-### Koog (Kotlin only)
-
-```kotlin
-// Koog agent as judge
-val judge = asJudge(aiAgent::run)
-
-val correctness = llmJudge(judge) {
-    name = "Correctness"
-    criteria = "Is the response correct and concise?"
-    params(EvalTestCaseParam.INPUT, EvalTestCaseParam.ACTUAL_OUTPUT)
-    threshold = 0.8
-}
-
-val result = experiment {
-    name = "Koog QA Evaluation"
-    dataset {
-        name = "Koog QA"
-        example {
-            input = "What is 2+2?"
-            expected = "4"
-        }
-    }
-    task { example -> mapOf("output" to aiAgent.runBlocking(example.input())) }
-    evaluators { evaluator(correctness) }
-}.run()
-
-println("Pass rate: ${result.passRate()}")
-```
-
-### Spring AI Agent
-
-Run an agent built with [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent) over a dataset and score its tool calls, including those of its subagents. Requires Spring AI 2.1. See the [Spring AI Agent integration guide](https://dokimos.dev/integrations/spring-ai-agent).
-
-### Spring AI Alibaba
-
-Capture a Spring AI Alibaba graph-agent run as an `AgentTrace` and score its tool calls. Works with `spring-ai-alibaba-agent-framework` 1.1.2 to 2.1. See the [Spring AI Alibaba integration guide](https://dokimos.dev/integrations/spring-ai-alibaba).
-
-### Embabel (Java 21+)
-
-Capture an Embabel agent run as an `AgentTrace` through an `AgenticEventListener`. Requires Java 21, since Embabel ships Java 21 bytecode. See the [Embabel integration guide](https://dokimos.dev/integrations/embabel).
-
-### MCP servers
-
-Load the tools of an MCP server, check how well they are named and described, and record calls to them. The server can be written in any language. See the [MCP server evaluation guide](https://dokimos.dev/integrations/evaluate-mcp-servers).
-
-## Experiment Server
-
-The Dokimos server is an optional component for tracking experiment results over time. It provides a web UI for viewing runs, comparing results, and debugging failures.
+The docs have an [llms.txt](https://dokimos.dev/llms.txt), and every page has a Markdown version. There are also skills that teach a coding agent the Dokimos API:
 
 ```bash
-curl -O https://raw.githubusercontent.com/dokimos-dev/dokimos/master/docker-compose.yml
-docker compose up -d
+npx skills add dokimos-dev/dokimos
 ```
 
-Open [http://localhost:8080](http://localhost:8080) to view the dashboard.
+## Get help and contribute
 
-See the [server documentation](https://dokimos.dev/server/overview) for deployment options.
-
-## Roadmap
-
-- More built-in evaluators: misuse detection and more
-- Test data generation: LLM-generated synthetic datasets for evaluation
-- SPI (Service Provider Interface): plug in custom storage, metrics, and reporting
-- CLI for running experiments, managing datasets, and generating reports
-
-See the [full roadmap](https://dokimos.dev/overview/#whats-next) on the docs site.
-
-## Get Help
-
-- **Questions**: [GitHub Discussions](https://github.com/dokimos-dev/dokimos/discussions)
-- **Bugs**: [GitHub Issues](https://github.com/dokimos-dev/dokimos/issues)
-- **Contributing**: See [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Ask questions in [GitHub Discussions](https://github.com/dokimos-dev/dokimos/discussions).
+- Report bugs in [GitHub Issues](https://github.com/dokimos-dev/dokimos/issues).
+- To contribute, read [CONTRIBUTING.md](./CONTRIBUTING.md) and look for issues marked [contributions-welcome](https://github.com/dokimos-dev/dokimos/labels/contributions-welcome).
 
 ## License
 
-MIT License. See [LICENSE](./LICENSE) for details.
-
----
-
-<p align="center">
-  <a href="https://dokimos.dev/overview">Documentation</a> •
-  <a href="https://github.com/dokimos-dev/dokimos">GitHub</a>
-</p>
+MIT. See [LICENSE](./LICENSE).

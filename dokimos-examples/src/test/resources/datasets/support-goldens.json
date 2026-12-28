@@ -9,7 +9,7 @@
       "output" : "Thank you for providing your order number, KW-4471. Since it was delivered last Tuesday, you are within our 30-day return policy, and I will process your refund for the returned blender. Please make sure to initiate the return as we cannot change an order that has already shipped."
     },
     "metadata" : {
-      "expectedOutcome" : "The agent asks for the order number and then confirms the refund is being processed",
+      "expectedOutcome" : "The agent asks for the order number and then says that the order is within the 30-day return window",
       "scenario" : "Refund for a blender that arrived cracked",
       "suite" : "support",
       "turnCount" : 2

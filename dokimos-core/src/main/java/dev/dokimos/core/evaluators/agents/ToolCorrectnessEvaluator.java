@@ -183,7 +183,7 @@ public class ToolCorrectnessEvaluator extends BaseEvaluator {
                 "%d of %d actual and %d of %d expected tool calls matched (with arguments).",
                 matched, actual.size(), matched, expected.size());
         if (!unexpected.isEmpty() || !missing.isEmpty()) {
-            reason += " Unexpected: " + ToolCallTexts.of(unexpected) + ", Missing: " + ToolCallTexts.of(missing);
+            reason += " " + ToolCallTexts.of("Unexpected", unexpected, "Missing", missing);
         }
 
         return EvalResult.builder()

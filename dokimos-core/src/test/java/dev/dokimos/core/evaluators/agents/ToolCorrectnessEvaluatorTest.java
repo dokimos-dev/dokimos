@@ -6,6 +6,7 @@ import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -341,9 +342,9 @@ class ToolCorrectnessEvaluatorTest {
                 .build());
 
         assertThat(wrongTool.reason())
-                .endsWith("Unexpected: [sendVoucher(orderId=1001)], Missing: [refundOrder(orderId=1001)]");
+                .endsWith("Unexpected: [sendVoucher(orderId=\"1001\")], Missing: [refundOrder(orderId=\"1001\")]");
         assertThat(wrongArgument.reason())
-                .endsWith("Unexpected: [refundOrder(orderId=10 02)], Missing: [refundOrder(orderId=1001)]");
+                .endsWith("Unexpected: [refundOrder(orderId=\"10\\n02\")], Missing: [refundOrder(orderId=\"1001\")]");
     }
 
     @Test
@@ -359,5 +360,38 @@ class ToolCorrectnessEvaluatorTest {
                 .build());
 
         assertThat(result.reason()).hasSizeLessThan(700).contains("xxx...", "and 95 more");
+    }
+
+    @Test
+    void namesAndArgsShowsWhyCallsThatLookAlikeDoNotMatch() {
+        String start = "x".repeat(100);
+
+        assertThat(reason(Map.of("orderId", 1001), Map.of("orderId", "1001")))
+                .endsWith("Unexpected: [pay(orderId=1001)], Missing: [pay(orderId=\"1001\")]");
+        assertThat(reason(Map.of("text", start + "a"), Map.of("text", start + "b")))
+                .endsWith("(they differ in the part that is not shown)");
+    }
+
+    @Test
+    void namesAndArgsLimitsTheArgumentsAndLeavesOutCiCommands() {
+        Map<String, Object> many = new HashMap<>();
+        for (int i = 0; i < 10_000; i++) {
+            many.put("a" + i, i);
+        }
+
+        assertThat(reason(many, Map.of())).hasSizeLessThan(400).contains("and 9990 more");
+        assertThat(reason(Map.of("a", "##[add-mask]x", "\u001b[31mb\n::error::", 1), Map.of()))
+                .doesNotContain("##[", "\u001b", "\n");
+    }
+
+    private static String reason(Map<String, Object> actual, Map<String, Object> expected) {
+        return ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .build()
+                .evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", List.of(ToolCall.of("pay", actual)))
+                        .expectedOutput("toolCalls", List.of(ToolCall.of("pay", expected)))
+                        .build())
+                .reason();
     }
 }

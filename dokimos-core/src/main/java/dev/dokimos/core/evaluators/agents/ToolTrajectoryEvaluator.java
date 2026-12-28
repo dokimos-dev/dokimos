@@ -266,7 +266,7 @@ public class ToolTrajectoryEvaluator extends BaseEvaluator {
     private EvalResult result(
             double score, String reason, List<ToolCall> actual, List<ToolCall> expected, int matched) {
         if (score < 1.0) {
-            reason += " Called: " + ToolCallTexts.of(actual) + ", expected: " + ToolCallTexts.of(expected);
+            reason += " " + ToolCallTexts.of("Called", actual, "expected", expected);
         }
         return EvalResult.builder()
                 .name(name)

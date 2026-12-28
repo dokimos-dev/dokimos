@@ -413,7 +413,7 @@ class ToolTrajectoryEvaluatorTest {
                 .build());
 
         assertThat(wrong.reason())
-                .endsWith("Called: [sendVoucher(orderId=1001)], expected: [refundOrder(orderId=1001)]");
+                .endsWith("Called: [sendVoucher(orderId=\"1001\")], expected: [refundOrder(orderId=\"1001\")]");
         assertThat(right.reason()).isEqualTo("Trajectory matches exactly (1 calls).");
     }
 }

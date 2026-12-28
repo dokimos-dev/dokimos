@@ -17,7 +17,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 class OpenAiCompatibleJudgeIT {
 
     private static final String BASE_URL = "https://api.openai.com/v1";
-    private static final String MODEL = "gpt-4o-mini";
+    private static final String MODEL = "gpt-6-luna";
 
     @Test
     void generate_shouldReturnModelResponse() {

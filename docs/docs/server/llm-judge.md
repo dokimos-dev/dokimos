@@ -22,7 +22,7 @@ curl -X POST http://localhost:8080/api/v1/llm-connections \
   -d '{
     "name": "openai-judge",
     "baseUrl": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
+    "model": "gpt-6-luna",
     "protocol": "RESPONSES",
     "apiKey": "sk-..."
   }'

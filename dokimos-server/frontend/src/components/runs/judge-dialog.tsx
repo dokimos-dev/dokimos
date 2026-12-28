@@ -52,7 +52,7 @@ function CreateConnectionForm({
 }: CreateConnectionFormProps) {
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
-  const [model, setModel] = useState("gpt-4o-mini");
+  const [model, setModel] = useState("gpt-6-luna");
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState<string | null>(null);
 

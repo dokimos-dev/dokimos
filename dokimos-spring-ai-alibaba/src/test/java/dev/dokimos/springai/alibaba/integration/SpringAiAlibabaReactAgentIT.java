@@ -57,7 +57,8 @@ class SpringAiAlibabaReactAgentIT {
                 OpenAiApi.builder().apiKey(System.getenv("OPENAI_API_KEY")).build();
         ChatModel chatModel = OpenAiChatModel.builder()
                 .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder().model("gpt-4o-mini").build())
+                .defaultOptions(
+                        OpenAiChatOptions.builder().model("gpt-5.4-mini").build())
                 .build();
         ChatClient chatClient = ChatClient.builder(chatModel).build();
 

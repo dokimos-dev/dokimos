@@ -118,7 +118,7 @@ import java.util.List;
 
 public class SupportDesk implements ConversationalApplication {
 
-    public static final String MODEL_ID = "gpt-4o-mini";
+    public static final String MODEL_ID = "gpt-6-luna";
 
     private static final String SYSTEM_PROMPT = """
             You are the support agent for Kettleworks, an online kitchen appliance store.
@@ -350,7 +350,7 @@ mvn exec:java -pl dokimos-examples \
 The example prints one block per conversation:
 
 ```text
-Generating goldens against gpt-4o-mini...
+Generating goldens against gpt-6-luna...
 
 golden-0: Refund for a blender that arrived cracked
   turns:   2

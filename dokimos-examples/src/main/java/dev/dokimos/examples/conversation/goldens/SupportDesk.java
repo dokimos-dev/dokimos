@@ -23,7 +23,7 @@ import java.util.List;
 public class SupportDesk implements ConversationalApplication {
 
     /** The model that answers, and the judge model used by the generator and the replay test. */
-    public static final String MODEL_ID = "gpt-4o-mini";
+    public static final String MODEL_ID = "gpt-6-luna";
 
     private static final String SYSTEM_PROMPT = """
             You are the support agent for Kettleworks, an online kitchen appliance store.

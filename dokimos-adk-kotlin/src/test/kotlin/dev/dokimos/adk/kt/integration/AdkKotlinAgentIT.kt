@@ -31,7 +31,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
  * Supports two model backends so tests run in CI with `OPENAI_API_KEY` and locally (or in CI) when
  * `GEMINI_API_KEY` is provided:
  * - **Gemini** (`GEMINI_API_KEY`): native ADK Kotlin [Gemini] model (`gemini-3.8-flash`).
- * - **OpenAI** (`OPENAI_API_KEY`): `gpt-4o-mini` wired through ADK Kotlin's first-party
+ * - **OpenAI** (`OPENAI_API_KEY`): `gpt-5.4-mini` wired through ADK Kotlin's first-party
  *   `com.google.adk:google-adk-kotlin-integrations-openai-jvm` integration ([ChatCompletions]).
  */
 @Tag("integration")
@@ -50,7 +50,7 @@ class AdkKotlinAgentIT {
     @EnabledIfEnvironmentVariable(named = "OPENAI_API_KEY", matches = ".+")
     fun `captures tool calls and metrics from live OpenAI agent via ChatCompletions integration`() {
         assertAgentTraceAndEvaluators(
-            model = ChatCompletions(name = "gpt-4o-mini", apiKey = System.getenv("OPENAI_API_KEY")),
+            model = ChatCompletions(name = "gpt-5.4-mini", apiKey = System.getenv("OPENAI_API_KEY")),
             description = "Live OpenAI agent (via google-adk-kotlin-integrations-openai-jvm) should invoke get_weather",
         )
     }

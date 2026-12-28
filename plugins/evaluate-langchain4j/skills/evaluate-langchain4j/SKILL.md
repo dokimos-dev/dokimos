@@ -33,7 +33,7 @@ Before writing code, read `LangChain4jSupport.java` to understand the available 
 ```java
 ChatModel model = OpenAiChatModel.builder()
         .apiKey(System.getenv("OPENAI_API_KEY"))
-        .modelName("gpt-4o-mini")
+        .modelName("gpt-6-luna")
         .build();
 
 Task task = LangChain4jSupport.simpleTask(model);

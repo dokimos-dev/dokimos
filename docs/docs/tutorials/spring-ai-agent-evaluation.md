@@ -157,7 +157,7 @@ spring.ai.openai.chat.options.temperature=1.0
 spring.ai.openai.embedding.options.model=text-embedding-3-small
 ```
 
-Note: Reasoning models such as `gpt-5.4-mini` may only support `temperature=1.0`. If you use a different model like `gpt-4o-mini`, you can drop the temperature setting.
+Note: Some models reject the `temperature` setting or only accept `1.0`. If a request fails because of it, remove that line.
 
 The `SimpleVectorStore` needs an embedding model to turn text into vectors. We use OpenAI's `text-embedding-3-small`, which is fast and cheap.
 

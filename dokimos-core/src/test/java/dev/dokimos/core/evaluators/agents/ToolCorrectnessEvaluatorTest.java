@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -320,5 +321,43 @@ class ToolCorrectnessEvaluatorTest {
                 .build();
 
         assertThat(evaluator.evaluate(testCase).score()).isEqualTo(1.0);
+    }
+
+    @Test
+    void namesAndArgsNamesTheWrongAndTheMissingCall() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .build();
+        var refund = ToolCall.of("refundOrder", Map.of("orderId", "1001"));
+        var lookup = ToolCall.of("findOrder", Map.of("orderId", "1001"));
+
+        var wrongTool = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(lookup, ToolCall.of("sendVoucher", Map.of("orderId", "1001"))))
+                .expectedOutput("toolCalls", List.of(lookup, refund))
+                .build());
+        var wrongArgument = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of("refundOrder", Map.of("orderId", "10\n02"))))
+                .expectedOutput("toolCalls", List.of(refund))
+                .build());
+
+        assertThat(wrongTool.reason())
+                .endsWith("Unexpected: [sendVoucher(orderId=1001)], Missing: [refundOrder(orderId=1001)]");
+        assertThat(wrongArgument.reason())
+                .endsWith("Unexpected: [refundOrder(orderId=10 02)], Missing: [refundOrder(orderId=1001)]");
+    }
+
+    @Test
+    void namesAndArgsShortensLongCalls() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .build();
+        var call = ToolCall.of("write", Map.of("text", "x".repeat(100_000)));
+
+        var result = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", Collections.nCopies(100, call))
+                .expectedOutput("toolCalls", List.of())
+                .build());
+
+        assertThat(result.reason()).hasSizeLessThan(700).contains("xxx...", "and 95 more");
     }
 }

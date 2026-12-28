@@ -64,6 +64,29 @@ class JudgeWorkerTest {
     }
 
     @Test
+    void scoresOutsideTheRangeOfTheJobFail() {
+        job.setMinScore(1);
+        job.setMaxScore(5);
+        var responses = List.of("{\"score\": 4}", "{\"score\": 8}").iterator();
+        when(transactions.claimNextJob(anyInt())).thenReturn(Optional.of(job));
+        when(credentialService.resolveKey(connection)).thenReturn("sk-test");
+        when(transactions.loadUnevaluatedPage(eq(runId), eq("judge"), any(UUID.class), anyInt()))
+                .thenReturn(List.of(snapshot(), snapshot()))
+                .thenReturn(List.of());
+
+        worker(prompt -> responses.next()).poll();
+
+        ArgumentCaptor<List<ScoredResult>> captor = ArgumentCaptor.forClass(List.class);
+        verify(transactions).persistPage(eq(jobId), captor.capture(), any(UUID.class));
+        var accepted = captor.getValue().get(0).evalResult();
+        var rejected = captor.getValue().get(1).evalResult();
+        assertThat(accepted.getScore()).isEqualTo(4.0);
+        assertThat(accepted.isSuccess()).isTrue();
+        assertThat(rejected.isSuccess()).isFalse();
+        assertThat(rejected.getReason()).contains("must be between 1.0 and 5.0, got 8");
+    }
+
+    @Test
     void fullCyclePersistsResultsAndFinalizesRun() {
         JudgeLM judge = prompt -> "{\"score\": 0.9, \"reason\": \"good\"}";
         when(transactions.claimNextJob(anyInt())).thenReturn(Optional.of(job));

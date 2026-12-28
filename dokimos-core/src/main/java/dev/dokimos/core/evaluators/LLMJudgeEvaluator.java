@@ -105,7 +105,7 @@ public class LLMJudgeEvaluator extends BaseEvaluator {
             return EvalResult.builder()
                     .name(name)
                     .score(score)
-                    .threshold(normalizeScore(threshold))
+                    .threshold(threshold)
                     .reason(reason)
                     .build();
         } catch (Exception e) {
@@ -189,9 +189,10 @@ public class LLMJudgeEvaluator extends BaseEvaluator {
         }
 
         /**
-         * Sets the minimum score threshold for success.
+         * Sets the minimum score for success. It is always between 0 and 1, also with a custom
+         * {@link #scoreRange}, because the score is mapped to that range before the comparison.
          *
-         * @param threshold the threshold value
+         * @param threshold the threshold, from 0 to 1
          * @return this builder
          */
         public Builder threshold(double threshold) {
@@ -200,7 +201,8 @@ public class LLMJudgeEvaluator extends BaseEvaluator {
         }
 
         /**
-         * Sets the expected score range for the LLM response.
+         * Sets the expected score range for the LLM response. The reported score is mapped from this range
+         * to 0 to 1.
          *
          * @param min the minimum score value
          * @param max the maximum score value (must be greater than {@code min})
@@ -233,12 +235,17 @@ public class LLMJudgeEvaluator extends BaseEvaluator {
          *
          * @return a new LLM judge evaluator
          * @throws IllegalStateException if required fields are not set
+         * @throws IllegalArgumentException if the threshold is not between 0 and 1
          */
         public LLMJudgeEvaluator build() {
             if (evaluationParams.isEmpty()) {
                 throw new IllegalStateException("LLM Judge requires at least one evaluation param");
             }
             if (judge == null) throw new IllegalStateException("JudgeLM is required");
+            if (!(threshold >= 0.0 && threshold <= 1.0)) {
+                throw new IllegalArgumentException("threshold must be between 0 and 1, got " + threshold
+                        + ". Scores are mapped to 0 to 1, also with a custom scoreRange.");
+            }
             return new LLMJudgeEvaluator(this);
         }
     }

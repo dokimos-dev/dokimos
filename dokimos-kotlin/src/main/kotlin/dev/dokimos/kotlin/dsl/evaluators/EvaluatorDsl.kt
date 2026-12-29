@@ -175,6 +175,7 @@ class RegexEvaluatorDsl {
     var name: String = "Regex Match"
     var pattern: String = ""
     var ignoreCase: Boolean = false
+    var mustNotMatch: Boolean = false
     var threshold: Double = 1.0
     var evaluationParams: List<EvalTestCaseParam> = listOf(EvalTestCaseParam.ACTUAL_OUTPUT)
 
@@ -186,6 +187,7 @@ class RegexEvaluatorDsl {
         .name(name)
         .pattern(pattern)
         .ignoreCase(ignoreCase)
+        .mustNotMatch(mustNotMatch)
         .threshold(threshold)
         .evaluationParams(evaluationParams)
         .build()

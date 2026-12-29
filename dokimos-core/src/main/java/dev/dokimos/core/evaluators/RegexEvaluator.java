@@ -10,16 +10,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Evaluator that checks if the actual output matches a regular expression pattern.
+ * Evaluator that checks if the actual output matches a regular expression pattern, or, with
+ * {@link Builder#mustNotMatch(boolean)}, that it does not.
  */
 public class RegexEvaluator extends BaseEvaluator {
     private final String pattern;
     private final boolean ignoreCase;
+    private final boolean mustNotMatch;
 
     private RegexEvaluator(Builder builder) {
         super(builder.name, builder.threshold, builder.evaluationParams);
         this.pattern = builder.pattern;
         this.ignoreCase = builder.ignoreCase;
+        this.mustNotMatch = builder.mustNotMatch;
     }
 
     public static Builder builder() {
@@ -34,15 +37,13 @@ public class RegexEvaluator extends BaseEvaluator {
         Pattern compiledPattern = Pattern.compile(pattern, flags);
         Matcher matcher = compiledPattern.matcher(actualOutput);
 
-        double score;
-        String reason;
-
-        if (matcher.find()) {
-            score = 1.0;
-            reason = "The actual output matches the pattern.";
-        } else {
-            score = 0.0;
-            reason = "The actual output does not match the pattern.";
+        boolean matches = matcher.find();
+        double score = matches != mustNotMatch ? 1.0 : 0.0;
+        String reason = "The actual output does not match the pattern.";
+        if (matches) {
+            reason = mustNotMatch
+                    ? "The actual output matches the pattern, but it must not match."
+                    : "The actual output matches the pattern.";
         }
 
         return EvalResult.builder()
@@ -57,6 +58,7 @@ public class RegexEvaluator extends BaseEvaluator {
         private String name = "Regex Match";
         private String pattern;
         private boolean ignoreCase = false;
+        private boolean mustNotMatch = false;
         private double threshold = 1.0;
         private List<EvalTestCaseParam> evaluationParams = List.of(EvalTestCaseParam.ACTUAL_OUTPUT);
 
@@ -90,6 +92,17 @@ public class RegexEvaluator extends BaseEvaluator {
          */
         public Builder ignoreCase(boolean ignoreCase) {
             this.ignoreCase = ignoreCase;
+            return this;
+        }
+
+        /**
+         * Sets whether the output must not match the pattern, for example to fail on a banned phrase.
+         *
+         * @param mustNotMatch true to score 1.0 when the pattern is not found and 0.0 when it is
+         * @return this builder
+         */
+        public Builder mustNotMatch(boolean mustNotMatch) {
+            this.mustNotMatch = mustNotMatch;
             return this;
         }
 

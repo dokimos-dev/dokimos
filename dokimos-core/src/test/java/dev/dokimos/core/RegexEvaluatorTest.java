@@ -168,6 +168,27 @@ class RegexEvaluatorTest {
     }
 
     @Test
+    void shouldPassOnlyWithoutMatchWhenItMustNotMatch() {
+        var evaluator = RegexEvaluator.builder()
+                .pattern("i can(no|')t help")
+                .ignoreCase(true)
+                .mustNotMatch(true)
+                .build();
+
+        var refusal = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("Sorry, I can't help with that.")
+                .build());
+        var answer = evaluator.evaluate(
+                EvalTestCase.builder().actualOutput("Paris is the capital.").build());
+
+        assertThat(refusal.score()).isEqualTo(0.0);
+        assertThat(refusal.success()).isFalse();
+        assertThat(refusal.reason()).isEqualTo("The actual output matches the pattern, but it must not match.");
+        assertThat(answer.score()).isEqualTo(1.0);
+        assertThat(answer.success()).isTrue();
+    }
+
+    @Test
     void shouldRequirePatternOnBuild() {
         assertThatThrownBy(() -> RegexEvaluator.builder().name("no-pattern").build())
                 .isInstanceOf(IllegalStateException.class)

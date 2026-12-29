@@ -35,6 +35,10 @@ class CoreDslTest {
                 regex {
                     pattern = "world"
                 }
+                regex {
+                    pattern = "sorry"
+                    mustNotMatch = true
+                }
             }
             evaluator(separateRegexEvaluator)
             evaluator(listOf(separateExactMatchEvaluator, separateRegexEvaluator))

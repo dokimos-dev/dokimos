@@ -157,7 +157,8 @@ public class ContextualRelevanceEvaluator extends BaseEvaluator {
                     LlmResponseUtils.parse(judge.generate(prompt), new TypeReference<Map<String, Object>>() {});
 
             double score = parseScore(parsed.get("score"));
-            String reason = parsed.getOrDefault("reason", "No reason provided").toString();
+            Object reasonObj = parsed.get("reason");
+            String reason = reasonObj != null ? reasonObj.toString() : "No reason provided";
 
             return new ContextScore(context, score, reason);
         } catch (Exception e) {

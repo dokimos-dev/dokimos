@@ -258,6 +258,10 @@ The documentation is also available as [llms.txt](https://dokimos.dev/llms.txt).
 
 The [comparison page](https://dokimos.dev/comparison) lists other evaluation tools for the JVM and explains how Dokimos differs from DeepEval and Ragas.
 
+## Roadmap
+
+See the [roadmap](https://dokimos.dev/overview#whats-next) for what comes next.
+
 ## Get Help
 
 - Ask questions in [GitHub Discussions](https://github.com/dokimos-dev/dokimos/discussions).

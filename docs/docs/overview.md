@@ -166,9 +166,9 @@ Paste this prompt to get a first eval written against your own code.
 
 A task can return a real domain object, such as a record, a POJO, or a list. Dokimos compares it structurally, so numbers compare by value and formatting and key order do not count. You read it back type-safely in custom evaluators, LLM judges, tool-call results, and metadata. See the **[Structured and Typed Data](./evaluation/structured-typed-data.md)** guide for the whole pipeline in one place.
 
-## The production eval loop
+## Evaluation with the server
 
-The optional **[server](./server/overview)** closes the loop from a single run to a system that holds quality steady over time. You can:
+With the optional **[server](./server/overview)**, you can track quality over time and evaluate production traces. You can:
 
 - Hold datasets on the server and pin tests to a version with [server datasets](./server/datasets).
 - Fail a build when a run regresses against its baseline with the [CI regression gate](./server/ci-gate).
@@ -183,13 +183,15 @@ See the [server overview](./server/overview) for how the pieces fit together.
 
 Point a coding agent at the machine-readable docs. [llms.txt](https://dokimos.dev/llms.txt) indexes the documentation, and [llms-full.txt](https://dokimos.dev/llms-full.txt) is the whole thing in one file. Every page also has a Markdown version, linked from its footer under "For AI agents".
 
-## What's next
+## Roadmap {#whats-next}
 
-We are expanding Dokimos with features that make evaluation in Java easier:
+These topics come next. The order can change, and there are no fixed dates:
 
-- **More built-in evaluators**: Additional evaluators for common patterns like misuse detection and more.
-- **Test Data Generation**: Use LLMs to generate synthetic test datasets for evaluation.
-- **SPI (Service Provider Interface)**: Plug in custom implementations for storage, metrics, and reporting.
-- **CLI**: Command-line tools for running experiments, managing datasets, and generating reports.
+- **Stable APIs**: Make the modules and features that are still [experimental](./api-stability#experimental-parts) stable, such as Google ADK, MCP servers and simulated users.
+- **New framework versions**: Support new major versions of Spring AI, LangChain4j, Google ADK, Koog and Embabel.
+- **Clearer failure messages**: Show why a check failed, without debugging the test.
+- **Kotlin**: More examples for Kotlin and the Gradle Kotlin DSL in the documentation.
 
-Want to see something else? [Open an issue](https://github.com/dokimos-dev/dokimos/issues) or contribute!
+A command line tool and more extension points, for example for storage, are ideas without a plan. If you need one of them, or something else, [open an issue](https://github.com/dokimos-dev/dokimos/issues).
+
+If you want to contribute, look for issues marked [contributions-welcome](https://github.com/dokimos-dev/dokimos/labels/contributions-welcome). The [changelog](./changelog) lists what was released.

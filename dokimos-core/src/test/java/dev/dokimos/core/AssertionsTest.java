@@ -259,7 +259,8 @@ class AssertionsTest {
 
     @Test
     void reasonOfAJudgeCannotPoseAsACommandToTheCiSystem() {
-        JudgeLM judge = prompt -> "{\"score\": 0.0, \"reason\": \"bad\\n::error::fake\"}";
+        JudgeLM judge =
+                prompt -> "{\"score\": 0.0, \"reason\": \"bad\\n::error::fake ##[error]x ##vso[task]y ## Title\"}";
         var evaluator = LLMJudgeEvaluator.builder()
                 .name("Judge")
                 .criteria("Any")
@@ -268,6 +269,6 @@ class AssertionsTest {
                 .build();
 
         assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("q", "a", "b"), evaluator))
-                .hasMessageContaining("reason=bad\n            | ::error::fake");
+                .hasMessageContaining("reason=bad\n            | ::error::fake # #[error]x # #vso[task]y ## Title");
     }
 }

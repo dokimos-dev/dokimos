@@ -64,7 +64,11 @@ public class Assertions {
     }
 
     private static String withBars(String text) {
-        return text == null ? null : text.replaceAll("\\R", "\n            | ");
+        if (text == null) {
+            return null;
+        }
+        // GitHub Actions and Azure Pipelines read ##[command] and ##vso[command] anywhere in a line
+        return text.replaceAll("\\R", "\n            | ").replaceAll("##(?=\\[|vso\\[)", "# #");
     }
 
     /**

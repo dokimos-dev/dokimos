@@ -215,7 +215,16 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
             return true;
         }
         if (n instanceof BigDecimal decimal) {
-            return decimal.scale() <= 0 || decimal.stripTrailingZeros().scale() <= 0;
+            if (decimal.scale() <= 0 || decimal.signum() == 0) {
+                return true;
+            }
+            // Below 1 there is no whole number. The methods of BigDecimal that remove trailing zeros take seconds
+            // for many digits.
+            return decimal.precision() > decimal.scale()
+                    && decimal.unscaledValue()
+                                    .remainder(BigInteger.TEN.pow(decimal.scale()))
+                                    .signum()
+                            == 0;
         }
         double d = n.doubleValue();
         return !Double.isNaN(d) && !Double.isInfinite(d) && d == Math.rint(d);

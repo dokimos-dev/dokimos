@@ -1,6 +1,7 @@
 package dev.dokimos.core.evaluators.agents;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
@@ -8,6 +9,7 @@ import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.EvaluationException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -546,5 +548,53 @@ class ToolCallValidityEvaluatorTest {
         var result = evaluator.evaluate(testCase);
 
         assertThat(result.score()).isEqualTo(1.0);
+    }
+
+    @Test
+    void limitsTheErrorsOfOneCallInTheReason() {
+        Map<String, Object> arguments = new HashMap<>();
+        for (int i = 0; i < 1_000; i++) {
+            arguments.put("argument" + i, i);
+        }
+        var tool = ToolDefinition.of("search", "Searches", Map.of("properties", Map.of("query", Map.of())));
+
+        var result = ToolCallValidityEvaluator.builder()
+                .strictMode(true)
+                .build()
+                .evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", List.of(ToolCall.of("search", arguments)))
+                        .metadata("tools", List.of(tool))
+                        .build());
+
+        assertThat(result.reason()).hasSizeLessThan(1_000).endsWith("and 990 more");
+    }
+
+    @Test
+    void checksAnIntegerWithManyDigitsQuickly() {
+        var tool = ToolDefinition.of("pay", "Pays", Map.of("properties", Map.of("amount", Map.of("type", "integer"))));
+        var evaluator = ToolCallValidityEvaluator.builder().build();
+        String zeros = "0".repeat(200_000);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(evaluator
+                            .evaluate(payment(tool, new BigDecimal("1." + zeros)))
+                            .score())
+                    .isEqualTo(1.0);
+            assertThat(evaluator
+                            .evaluate(payment(tool, new BigDecimal("1." + zeros + "1")))
+                            .score())
+                    .isEqualTo(0.0);
+            assertThat(evaluator
+                            .evaluate(payment(tool, new BigDecimal("1E-1000000000")))
+                            .score())
+                    .isEqualTo(0.0);
+        });
+    }
+
+    private static EvalTestCase payment(ToolDefinition tool, BigDecimal amount) {
+        return EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of("pay", Map.of("amount", amount))))
+                .metadata("tools", List.of(tool))
+                .build();
     }
 }

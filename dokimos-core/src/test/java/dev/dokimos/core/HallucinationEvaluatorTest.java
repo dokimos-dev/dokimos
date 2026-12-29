@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import dev.dokimos.core.evaluators.EvaluationException;
 import dev.dokimos.core.evaluators.HallucinationEvaluator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class HallucinationEvaluatorTest {
@@ -433,5 +434,22 @@ class HallucinationEvaluatorTest {
             }
             return "{}";
         }
+    }
+
+    @Test
+    void shortensALongErrorOfTheJudge() {
+        JudgeLM judge = prompt -> {
+            throw new IllegalStateException("HTTP 500\n::error::fake " + "x".repeat(100_000));
+        };
+        var evaluator = HallucinationEvaluator.builder().judge(judge).build();
+        var testCase = EvalTestCase.builder()
+                .input("q")
+                .actualOutput("a")
+                .actualOutput("context", List.of("c"))
+                .build();
+
+        assertThatThrownBy(() -> evaluator.evaluate(testCase))
+                .hasMessageContaining("HTTP 500 ::error::fake xxx")
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThan(700).doesNotContain("\n"));
     }
 }

@@ -18,6 +18,8 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
  */
 public final class LlmResponseUtils {
 
+    private static final int MAX_FAILURE_LENGTH = 500;
+
     private static final ObjectMapper LENIENT_MAPPER = JsonMapper.builder()
             .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
             .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
@@ -130,12 +132,13 @@ public final class LlmResponseUtils {
     }
 
     /**
-     * Says why a judge call or the parsing of its response failed.
+     * Says why a judge call or the parsing of its response failed. The message can be a whole response of a server,
+     * so it is shortened and put on one line.
      *
      * @param e the exception that was thrown
      * @return the message of the exception, or its type if it has no message
      */
     public static String failureReason(Exception e) {
-        return e.getMessage() != null ? e.getMessage() : e.toString();
+        return LogTexts.oneLine(e.getMessage() != null ? e.getMessage() : e, MAX_FAILURE_LENGTH);
     }
 }

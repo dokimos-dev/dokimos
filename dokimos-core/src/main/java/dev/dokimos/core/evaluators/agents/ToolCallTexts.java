@@ -3,6 +3,7 @@ package dev.dokimos.core.evaluators.agents;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.internal.Json;
 import dev.dokimos.core.internal.JsonValues;
+import dev.dokimos.core.internal.LogTexts;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -13,6 +14,7 @@ final class ToolCallTexts {
     private static final int MAX_ARGUMENTS = 10;
     private static final int MAX_VALUE_LENGTH = 60;
     private static final int MAX_ERROR_LENGTH = 200;
+    private static final int MAX_ERRORS = 10;
 
     private ToolCallTexts() {}
 
@@ -29,7 +31,11 @@ final class ToolCallTexts {
     /** Writes the name and validation errors of one invalid tool call. */
     static String validationError(String toolName, List<String> errors) {
         return shorten(toolName) + ": "
-                + errors.stream().map(error -> shorten(error, MAX_ERROR_LENGTH)).collect(Collectors.joining(", "));
+                + errors.stream()
+                        .limit(MAX_ERRORS)
+                        .map(error -> LogTexts.oneLine(error, MAX_ERROR_LENGTH))
+                        .collect(Collectors.joining(", "))
+                + more(errors.size() - MAX_ERRORS);
     }
 
     private static String of(List<ToolCall> calls) {
@@ -62,19 +68,8 @@ final class ToolCallTexts {
         }
     }
 
-    /**
-     * The values come from a model. Without line breaks and control characters, and without {@code ##}, they cannot
-     * pose as a command of GitHub Actions or Azure Pipelines.
-     */
+    /** The values come from a model. */
     private static String shorten(Object value) {
-        return shorten(value, MAX_VALUE_LENGTH);
-    }
-
-    private static String shorten(Object value, int maxLength) {
-        String text = String.valueOf(value);
-        if (text.codePointCount(0, text.length()) > maxLength) {
-            text = text.substring(0, text.offsetByCodePoints(0, maxLength)) + "...";
-        }
-        return text.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]+", " ").replaceAll("#(?=#)", "# ");
+        return LogTexts.oneLine(value, MAX_VALUE_LENGTH);
     }
 }

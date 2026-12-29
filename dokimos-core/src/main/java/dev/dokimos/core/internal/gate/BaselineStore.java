@@ -8,6 +8,7 @@ import dev.dokimos.core.ItemResult;
 import dev.dokimos.core.RunResult;
 import dev.dokimos.core.gate.GateConfig;
 import dev.dokimos.core.internal.Json;
+import dev.dokimos.core.internal.LogTexts;
 import dev.dokimos.core.internal.gate.BaselineFile.BaselineItem;
 import dev.dokimos.core.internal.gate.BaselineFile.DatasetInfo;
 import dev.dokimos.core.internal.gate.BaselineFile.EvaluatorEntry;
@@ -410,7 +411,7 @@ public final class BaselineStore {
                 .flatMap(item -> item.errors().stream())
                 .findFirst()
                 .map(e -> "\nFirst error: " + (e.evaluator() != null ? e.evaluator() : "task") + ": " + e.type() + ": "
-                        + (e.message().length() > 500 ? e.message().substring(0, 500) + "..." : e.message())
+                        + LogTexts.oneLine(e.message(), 500)
                         + "\nAdd an SLF4J logger, such as slf4j-simple, to see all exceptions.")
                 .orElse(log);
     }

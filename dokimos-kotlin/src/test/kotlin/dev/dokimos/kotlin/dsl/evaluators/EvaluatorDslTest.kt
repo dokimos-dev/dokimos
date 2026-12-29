@@ -19,6 +19,7 @@ import dev.dokimos.kotlin.dsl.evaluators
 import dev.dokimos.kotlin.dsl.faithfulness
 import dev.dokimos.kotlin.dsl.hallucination
 import dev.dokimos.kotlin.dsl.llmJudge
+import dev.dokimos.kotlin.dsl.numericMatch
 import dev.dokimos.kotlin.dsl.planAdherence
 import dev.dokimos.kotlin.dsl.planQuality
 import dev.dokimos.kotlin.dsl.precision
@@ -56,6 +57,19 @@ class EvaluatorDslTest {
         assertThat(result.score()).isEqualTo(0.8)
         assertThat(result.success()).isTrue()
         assertThat(result.reason()).contains("fine")
+    }
+
+    @Test
+    fun `numeric match DSL passes both tolerances on`() {
+        fun score(actual: String, expected: String, block: NumericMatchEvaluatorDsl.() -> Unit) =
+            numericMatch(block).evaluate(EvalTestCase.of("q", actual, expected)).score()
+
+        assertThat(score("9.99", "10") { }).isEqualTo(0.0)
+        assertThat(score("9.99", "10") { absoluteTolerance = 0.05 }).isEqualTo(1.0)
+        assertThat(score("99.5", "100") { relativeTolerance = 0.01 }).isEqualTo(1.0)
+
+        val evaluators = evaluators { numericMatch { name = "Price" } }
+        assertThat(evaluators.map { it.name() }).containsExactly("Price")
     }
 
     @Test

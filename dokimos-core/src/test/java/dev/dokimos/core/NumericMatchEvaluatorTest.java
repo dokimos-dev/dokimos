@@ -2,6 +2,7 @@ package dev.dokimos.core;
 
 import static org.assertj.core.api.Assertions.*;
 
+import dev.dokimos.core.evaluators.EvaluationException;
 import dev.dokimos.core.evaluators.NumericMatchEvaluator;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -90,16 +91,29 @@ class NumericMatchEvaluatorTest {
     }
 
     @Test
-    void shouldScoreZeroWhenAnOutputIsNotANumber() {
+    void shouldScoreZeroWhenTheActualOutputIsNotANumber() {
         var evaluator = NumericMatchEvaluator.builder().absoluteTolerance(1.0).build();
 
         var actualNotNumeric = evaluator.evaluate(testCase("about ten", "10"));
         assertThat(actualNotNumeric.score()).isEqualTo(0.0);
         assertThat(actualNotNumeric.reason()).contains("actual output is not a number");
 
-        var expectedNotNumeric = evaluator.evaluate(testCase("10", "ten"));
-        assertThat(expectedNotNumeric.score()).isEqualTo(0.0);
-        assertThat(expectedNotNumeric.reason()).contains("expected output is not a number");
+        var longText = evaluator.evaluate(testCase("x".repeat(100_000), "10"));
+        assertThat(longText.reason()).hasSizeLessThan(400);
+
+        var command = evaluator.evaluate(testCase("\n::error::fake\n##[error]10 dollars", "10"));
+        assertThat(command.reason()).doesNotContain("\n", "##");
+    }
+
+    @Test
+    void shouldThrowWhenTheExpectedOutputIsNotANumber() {
+        var evaluator = NumericMatchEvaluator.builder().build();
+
+        for (String wrong : List.of("ten", "$10", "1,000", "", "1e1000000000")) {
+            assertThatThrownBy(() -> evaluator.evaluate(testCase("10", wrong)))
+                    .isInstanceOf(EvaluationException.class)
+                    .hasMessageContaining("expected output is not a number");
+        }
     }
 
     @Test

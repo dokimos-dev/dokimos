@@ -3,6 +3,7 @@ package dev.dokimos.core;
 import static org.assertj.core.api.Assertions.*;
 
 import dev.dokimos.core.evaluators.ExactMatchEvaluator;
+import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
 import dev.dokimos.core.evaluators.RegexEvaluator;
 import dev.dokimos.core.gate.GateConfig;
 import dev.dokimos.core.internal.gate.BaselineStore;
@@ -254,5 +255,20 @@ class AssertionsTest {
         BaselineStore.write(baseline, unnamed, GateConfig.defaults());
 
         assertThatNoException().isThrownBy(() -> Assertions.assertNoRegression(unnamed, baseline));
+    }
+
+    @Test
+    void reasonOfAJudgeCannotPoseAsACommandToTheCiSystem() {
+        JudgeLM judge =
+                prompt -> "{\"score\": 0.0, \"reason\": \"bad\\n::error::fake ##[error]x ##vso[task]y ## Title\"}";
+        var evaluator = LLMJudgeEvaluator.builder()
+                .name("Judge")
+                .criteria("Any")
+                .evaluationParams(List.of(EvalTestCaseParam.INPUT))
+                .judge(judge)
+                .build();
+
+        assertThatThrownBy(() -> Assertions.assertEval(EvalTestCase.of("q", "a", "b"), evaluator))
+                .hasMessageContaining("reason=bad\n            | ::error::fake # #[error]x # #vso[task]y ## Title");
     }
 }

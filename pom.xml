@@ -10,7 +10,7 @@
     <packaging>pom</packaging>
 
     <name>Dokimos :: Parent POM</name>
-    <description>Agent and LLM evaluation for Java and Kotlin. Test tool calls, tasks and answers in JUnit, and catch regressions in CI.</description>
+    <description>LLM and agent evaluation framework for Java and Kotlin</description>
     <url>https://github.com/dokimos-dev/dokimos/tree/master</url>
 
     <licenses>

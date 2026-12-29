@@ -200,7 +200,7 @@ function HumansPanel({ version }: { version: string }) {
     <div className={styles.panelGrid}>
       <div className={styles.infoCard}>
         <h3 className={styles.infoTitle}>Add the dependency</h3>
-        <p className={styles.infoLead}>One line in your test scope. That is the whole install.</p>
+        <p className={styles.infoLead}>Add this dependency in test scope.</p>
         <div className={styles.snippet}>
           <div className={styles.snippetHead}>
             <span className={styles.snippetLabel}>pom.xml</span>
@@ -228,7 +228,7 @@ function HumansPanel({ version }: { version: string }) {
           <CodeBlock code={FIRST_EVAL_CODE} language="java" />
         </div>
         <p className={styles.infoNote}>
-          Runs in <code>mvn test</code> and your existing CI, no new services to stand up.
+          Runs with <code>mvn test</code> and in your existing CI.
         </p>
       </div>
     </div>
@@ -255,7 +255,7 @@ function AgentsPanel() {
       <div className={styles.infoCard}>
         <h3 className={styles.infoTitle}>Or install the skills</h3>
         <p className={styles.infoLead}>
-          Drop the Dokimos skills into your agent so it knows the current API without being told.
+          Install the Dokimos skills so that your agent can look up the API.
         </p>
         <div className={styles.cmdList}>
           {[
@@ -303,7 +303,7 @@ function GetStartedBand() {
       <div className={styles.bandInner}>
         <div className={styles.bandHead}>
           <Heading as="h2" className={styles.bandTitle}>
-            Get started your way
+            Get started
           </Heading>
           <p className={styles.bandSubtitle}>
             Add the dependency yourself, or let your coding agent do it.

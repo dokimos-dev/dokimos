@@ -59,7 +59,7 @@ Dokimos requires Java 17 or later. Add the JUnit module and the module for your 
 </dependency>
 ```
 
-For Gradle, see the [installation guide](https://dokimos.dev/getting-started/installation). To run an evaluation without an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart).
+The Kotlin examples also need `dokimos-kotlin`. For Gradle, see the [installation guide](https://dokimos.dev/getting-started/installation). To run an evaluation without an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart).
 
 ### Evaluate responses
 
@@ -240,13 +240,13 @@ The framework modules use the framework version of your project. See the [suppor
 | Reporter for the Dokimos server | `dokimos-server-client` | [Client](https://dokimos.dev/server/client) |
 | MCP server that exposes the evaluation tools | `dokimos-mcp-server` | [MCP server](https://dokimos.dev/mcp-server) |
 
-"Experimental" means that the API can change in a minor release. The rest follows the rules on [API stability](https://dokimos.dev/api-stability).
+"Experimental" means that the API can change in a minor release. The other libraries follow the rules on [API stability](https://dokimos.dev/api-stability). The MCP server is not covered by these rules and is not on Maven Central. Run it with Docker or build it from source.
 
 Results can be exported to JSON, HTML, Markdown and CSV.
 
 ## Coding Agents
 
-The repository contains skills with the Dokimos API for Claude Code, Codex, Cursor and other coding agents:
+The repository contains skills that explain the Dokimos API to Claude Code, Codex, Cursor and other coding agents:
 
 ```bash
 npx skills add dokimos-dev/dokimos

@@ -6,10 +6,16 @@ import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ToolCallValidityEvaluatorTest {
 
@@ -352,6 +358,26 @@ class ToolCallValidityEvaluatorTest {
         var result = evaluator.evaluate(testCase);
 
         assertThat(result.score()).isEqualTo(0.0);
+    }
+
+    @ParameterizedTest
+    @MethodSource("arbitraryPrecisionCounts")
+    void integerParamChecksTheExactValue(Number count, boolean valid) {
+        var evaluator = ToolCallValidityEvaluator.builder().build();
+        var testCase = EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of("set_count", Map.of("count", count))))
+                .metadata("tools", List.of(INTEGER_TOOL))
+                .build();
+
+        assertThat(evaluator.evaluate(testCase).success()).isEqualTo(valid);
+    }
+
+    static Stream<Arguments> arbitraryPrecisionCounts() {
+        return Stream.of(
+                Arguments.of(new BigDecimal("1.0000000000000001"), false),
+                Arguments.of(new BigDecimal("1E-400"), false),
+                Arguments.of(new BigDecimal("42.00"), true),
+                Arguments.of(BigInteger.TEN.pow(400), true));
     }
 
     @Test

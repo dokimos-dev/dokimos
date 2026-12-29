@@ -7,6 +7,8 @@ import dev.dokimos.core.EvalTestCaseParam;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 
 /**
@@ -191,8 +193,15 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
      * (e.g. {@code 1.5}) are rejected.
      */
     private boolean isWholeNumber(Number n) {
-        if (n instanceof Integer || n instanceof Long || n instanceof Short || n instanceof Byte) {
+        if (n instanceof Integer
+                || n instanceof Long
+                || n instanceof Short
+                || n instanceof Byte
+                || n instanceof BigInteger) {
             return true;
+        }
+        if (n instanceof BigDecimal decimal) {
+            return decimal.scale() <= 0 || decimal.stripTrailingZeros().scale() <= 0;
         }
         double d = n.doubleValue();
         return !Double.isNaN(d) && !Double.isInfinite(d) && d == Math.rint(d);
@@ -222,7 +231,7 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
             // BigDecimal cannot parse "NaN" / "Infinity"; compare these directly.
             return Double.compare(a.doubleValue(), b.doubleValue()) == 0;
         }
-        return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(b.toString())) == 0;
+        return new BigDecimal(a.toString()).compareTo(new BigDecimal(b.toString())) == 0;
     }
 
     private boolean isNonFinite(Number n) {

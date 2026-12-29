@@ -63,7 +63,7 @@ The POST body is JSON:
 | `baselineRunId` | The baseline run it was compared against. |
 | `baselinePassRate` | The baseline run's pass rate. |
 | `candidatePassRate` | The candidate run's pass rate. |
-| `passRateDelta` | Candidate minus baseline pass rate (negative on a regression). |
+| `passRateDelta` | Candidate minus baseline pass rate. Negative on a regression, unless added or removed items outweigh the drop on the shared ones. |
 | `regressedCaseCount` | The number of items that regressed. |
 
 ## Verify the signature

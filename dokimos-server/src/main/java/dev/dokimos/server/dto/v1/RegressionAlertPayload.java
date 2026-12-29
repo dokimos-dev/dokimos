@@ -13,7 +13,8 @@ import java.util.UUID;
  * @param baselineRunId the baseline run it was compared against
  * @param baselinePassRate the baseline run's pass rate
  * @param candidatePassRate the candidate run's pass rate
- * @param passRateDelta candidate minus baseline pass rate (negative on a regression)
+ * @param passRateDelta candidate minus baseline pass rate over all items; negative on a regression,
+ *     unless added or removed items outweigh the drop on the shared ones
  * @param regressedCaseCount the number of items that regressed
  */
 public record RegressionAlertPayload(

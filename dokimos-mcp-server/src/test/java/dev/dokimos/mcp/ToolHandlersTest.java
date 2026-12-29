@@ -227,6 +227,31 @@ class ToolHandlersTest {
     }
 
     @Test
+    void compareRunsReportsARegressionThatAddedItemsHide() throws Exception {
+        // The first 20 items go from 10 to 2 passes. Of 40 new items, 38 pass: 10/20 before, 40/60 after.
+        List<RunRecord.ItemDetail> baselineItems = new ArrayList<>();
+        List<RunRecord.ItemDetail> candidateItems = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            if (i < 20) {
+                baselineItems.add(item("q" + i, "a", "a", i < 10, eval("Exact Match", i < 10 ? 1.0 : 0.0, i < 10)));
+            }
+            boolean passes = i < 2 || (i >= 20 && i < 58);
+            candidateItems.add(item("q" + i, "a", "a", passes, eval("Exact Match", passes ? 1.0 : 0.0, passes)));
+        }
+        store.save(recordWithItems("run-a", 0.5, Map.of("Exact Match", 0.5), baselineItems));
+        store.save(recordWithItems("run-b", 0.67, Map.of("Exact Match", 0.67), candidateItems));
+
+        McpSchema.CallToolResult result = handlers.handleCompareRuns(Map.of("run_id_a", "run-a", "run_id_b", "run-b"));
+        Map<String, Object> comparison = asMap(parseResponse(result).get("comparison"));
+        Map<String, Object> passRate = asMap(comparison.get("pass_rate"));
+
+        assertThat(passRate.get("delta")).isEqualTo(0.166667);
+        assertThat(passRate.get("status")).isEqualTo("REGRESSED");
+        assertThat(comparison.get("pass_rate_regressed")).isEqualTo(true);
+        assertThat(comparison.get("composition_note")).asString().contains("pass_rate status");
+    }
+
+    @Test
     void compareRunsEqualLengthRunsHaveCompositionChangedFalse() throws Exception {
         List<RunRecord.ItemDetail> items = new ArrayList<>();
         for (int i = 0; i < 6; i++) {

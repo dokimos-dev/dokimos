@@ -255,7 +255,9 @@ public class ToolHandlers {
                     "Added or removed cases are not significance-tested; the engine only tests"
                             + " significance on items present in both runs. The top-line pass rates"
                             + " above cover each side's full item set, so a pass-rate difference"
-                            + " driven only by composition changes will not set has_regressions.");
+                            + " driven only by composition changes will not set has_regressions."
+                            + " The pass_rate status also follows the shared items, so it can differ"
+                            + " from the direction of the delta.");
         }
 
         addCases(comparison, result, runA, runB);

@@ -6,17 +6,25 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dev.dokimos.core.EvalResult;
+import dev.dokimos.core.Example;
+import dev.dokimos.core.ItemResult;
+import dev.dokimos.core.RunResult;
+import dev.dokimos.core.internal.comparison.RunComparison;
 import dev.dokimos.core.internal.comparison.RunComparisonResult;
 import dev.dokimos.core.internal.comparison.SignificanceResult;
+import dev.dokimos.server.dto.v1.RegressionAlertPayload;
 import dev.dokimos.server.entity.Experiment;
 import dev.dokimos.server.entity.ExperimentRun;
 import dev.dokimos.server.entity.Project;
 import dev.dokimos.server.entity.RunStatus;
 import dev.dokimos.server.repository.ExperimentRunRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntPredicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,6 +82,52 @@ class RegressionAlertServiceTest {
                 .isEqualTo(0.9);
         org.assertj.core.api.Assertions.assertThat(event.payload().candidatePassRate())
                 .isEqualTo(0.6);
+    }
+
+    @Test
+    void shouldFollowTheSharedItemsWhenItemsWereAdded() {
+        Experiment experiment = experiment(project("acme"), "qa-suite");
+        ExperimentRun baseline = run(experiment, RunStatus.SUCCESS);
+        ExperimentRun worse = run(experiment, RunStatus.SUCCESS);
+        ExperimentRun better = run(experiment, RunStatus.SUCCESS);
+        when(runRepository.findBaselineCandidates(any(), any(), any(), any(), any(Pageable.class), any()))
+                .thenReturn(List.of(baseline));
+
+        // 10 of 20 items pass in the baseline.
+        // Worse: 2 of these 20 pass and 38 of 40 new ones, so the overall rate rises to 40/60.
+        // Better: 18 of these 20 pass and none of 20 new ones, so the overall rate falls to 18/40.
+        RunResult before = passing(20, i -> i < 10);
+        when(comparisonSupport.compare(baseline, worse))
+                .thenReturn(outcome(before, passing(60, i -> i < 2 || (i >= 20 && i < 58))));
+        when(comparisonSupport.compare(baseline, better)).thenReturn(outcome(before, passing(40, i -> i < 18)));
+
+        service.evaluateOnCompletion(worse);
+        service.evaluateOnCompletion(better);
+
+        ArgumentCaptor<RegressionAlertEvent> captor = ArgumentCaptor.forClass(RegressionAlertEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        RegressionAlertPayload payload = captor.getValue().payload();
+        org.assertj.core.api.Assertions.assertThat(payload.runId()).isEqualTo(worse.getId());
+        org.assertj.core.api.Assertions.assertThat(payload.regressedCaseCount()).isEqualTo(8);
+    }
+
+    private static RunResult passing(int items, IntPredicate passes) {
+        List<ItemResult> results = new ArrayList<>();
+        for (int i = 0; i < items; i++) {
+            EvalResult eval = passes.test(i)
+                    ? EvalResult.success("correctness", 1.0, "")
+                    : EvalResult.failure("correctness", 0.0, "");
+            results.add(new ItemResult(Example.of("q" + i, "a"), Map.of(), List.of(eval)));
+        }
+        return new RunResult(0, results);
+    }
+
+    private static ComparisonSupport.ComparisonOutcome outcome(RunResult baseline, RunResult candidate) {
+        return new ComparisonSupport.ComparisonOutcome(
+                RunComparison.create().compare(List.of(baseline), List.of(candidate)),
+                "positional",
+                List.of(),
+                List.of());
     }
 
     @Test

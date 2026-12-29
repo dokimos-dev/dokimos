@@ -185,10 +185,13 @@ public final class RunComparison {
         double passRateDelta = round(candidatePassRate - baselinePassRate);
 
         // Overall pass rate is a first-class regression signal: a significant drop beyond epsilon
-        // counts even when no evaluator score moved (binary flips with unchanged scores).
+        // counts even when no evaluator score moved (binary flips with unchanged scores). The direction
+        // comes from the tested items, because added or removed items can move the top-line rate the
+        // other way.
         boolean passRateSignificant = passRateSignificance != null && passRateSignificance.significant();
-        boolean passRateRegressed = passRateSignificant && passRateDelta < -epsilon;
-        boolean passRateImproved = passRateSignificant && passRateDelta > epsilon;
+        double pairedPassRateDelta = round(mean(candidatePairedProbs) - mean(baselinePairedProbs));
+        boolean passRateRegressed = passRateSignificant && pairedPassRateDelta < -epsilon;
+        boolean passRateImproved = passRateSignificant && pairedPassRateDelta > epsilon;
 
         List<EvaluatorDelta> overallEvaluatorDeltas = new ArrayList<>();
         // Overall verdict per evaluator; gates per-item classification.

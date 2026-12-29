@@ -78,7 +78,8 @@ public class FaithfulnessEvaluator extends BaseEvaluator {
         try {
             return LlmResponseUtils.parse(judge.generate(prompt), new TypeReference<List<ClaimVerdict>>() {});
         } catch (Exception e) {
-            throw new EvaluationException("Failed to parse verdict response from LLM judge", e);
+            throw new EvaluationException(
+                    "Failed to parse verdict response from LLM judge: " + LlmResponseUtils.failureReason(e), e);
         }
     }
 
@@ -115,7 +116,8 @@ public class FaithfulnessEvaluator extends BaseEvaluator {
         try {
             return LlmResponseUtils.parse(judge.generate(prompt), new TypeReference<List<String>>() {});
         } catch (Exception e) {
-            throw new EvaluationException("Could not parse JSON response to extract truths", e);
+            throw new EvaluationException(
+                    "Could not parse JSON response to extract truths: " + LlmResponseUtils.failureReason(e), e);
         }
     }
 
@@ -135,7 +137,8 @@ public class FaithfulnessEvaluator extends BaseEvaluator {
         try {
             return LlmResponseUtils.parse(judge.generate(prompt), new TypeReference<List<String>>() {});
         } catch (Exception e) {
-            throw new EvaluationException("Could not parse JSON response to extract statements", e);
+            throw new EvaluationException(
+                    "Could not parse JSON response to extract statements: " + LlmResponseUtils.failureReason(e), e);
         }
     }
 

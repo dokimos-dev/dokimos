@@ -128,4 +128,14 @@ public final class LlmResponseUtils {
     public static JsonNode parseTree(String response) throws JsonProcessingException {
         return LENIENT_MAPPER.readTree(extractJson(response));
     }
+
+    /**
+     * Says why a judge call or the parsing of its response failed.
+     *
+     * @param e the exception that was thrown
+     * @return the message of the exception, or its type if it has no message
+     */
+    public static String failureReason(Exception e) {
+        return e.getMessage() != null ? e.getMessage() : e.toString();
+    }
 }

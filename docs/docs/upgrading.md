@@ -10,6 +10,22 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.5.0
+
+If you added or removed dataset items since the baseline, the regression gate can now decide differently. Whether the pass rate got better or worse now depends only on the items in both runs. Before, new failing items could turn an improvement into a failed build, and new passing items could hide a drop. The same applies to the server gate, alerts and `compare_runs`. The shown pass rates still cover all items, so an alert can have a positive `passRateDelta`. If the items are the same, nothing changes. Baseline files still work. The server also uses the new rule when you check a stored run again.
+
+Two evaluators and the MCP client can give other results in rare cases:
+
+- `ContextualRelevanceEvaluator` keeps the score if the judge returns `null` as the reason. Before, the item counted as errored.
+- `ToolCallValidityEvaluator` checks `BigInteger` and `BigDecimal` values for integer parameters without rounding. A value such as `9007199254740993.5` is now invalid, and a whole number too large for a `double` is now valid.
+- `dokimos-mcp-client` records a crash if a server sends part of an answer and exits within one second. Before, this limit was 200 ms, and a slower exit threw an exception. Tool evaluators can now score such a call as failed.
+
+If you compare failure texts with a fixed text, check them:
+
+- `ToolCallValidityEvaluator` names the invalid calls and what is wrong with them. `FaithfulnessEvaluator` and `HallucinationEvaluator` say why the judge call failed. These texts can contain values from tool calls and error messages of your model provider, and they can appear in CI logs, reports and exports. Check that they contain no secrets.
+- Error messages in `FaithfulnessEvaluator`, `HallucinationEvaluator` and `ContextualRelevanceEvaluator` are cut to 500 characters and put on one line.
+- In the message of `assertEval`, further lines of a reason start with a bar.
+
 ## From 1.4.2
 
 Two evaluators no longer guess when the judge gives a score outside 0 to 1:

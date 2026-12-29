@@ -7,6 +7,55 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.6.0",
+    date: "December 2026",
+    lead: "The regression gate judges correctly if you add or remove dataset items, and two new checks.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Numbers with a tolerance",
+            body: "NumericMatchEvaluator compares prices, scores and other numbers with an absolute or a relative tolerance.",
+          },
+          {
+            title: "Patterns that must not occur",
+            body: "RegexEvaluator has the option mustNotMatch, for example to find a refusal or a banned phrase.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Regression gate",
+            body: "Whether the pass rate got better or worse depends only on the items in both runs. New or removed items no longer change the direction.",
+          },
+          {
+            title: "Clearer failures",
+            body: "Invalid tool calls are named with the reason, and faithfulness and hallucination checks say why the judge failed.",
+          },
+          {
+            title: "null as the reason of a judge",
+            body: "ContextualRelevanceEvaluator keeps the score.",
+          },
+          {
+            title: "Large whole numbers in tool calls",
+            body: "ToolCallValidityEvaluator checks them without rounding.",
+          },
+          {
+            title: "MCP client",
+            body: "A server that crashes while it answers is recorded as a crash if it ends within one second.",
+          },
+          {
+            title: "HTML report",
+            body: "The columns match their headers, and dark mode is easier to read.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.5.0",
     date: "December 2026",
     lead: "Failures say what went wrong, and exports write structured values as JSON.",

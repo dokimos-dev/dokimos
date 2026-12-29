@@ -269,6 +269,40 @@ class HallucinationEvaluatorTest {
     }
 
     @Test
+    void shouldSayWhyTheJudgeFailed() {
+        JudgeLM failingJudge = prompt -> {
+            throw new IllegalStateException("Request timed out after 60s");
+        };
+        var evaluator = HallucinationEvaluator.builder().judge(failingJudge).build();
+        var testCase = EvalTestCase.builder()
+                .input("some input")
+                .actualOutput("context", "Some context")
+                .actualOutput("Some output")
+                .build();
+
+        assertThatThrownBy(() -> evaluator.evaluate(testCase))
+                .isInstanceOf(EvaluationException.class)
+                .hasMessage("Failed to parse verdict response from LLM judge: Request timed out after 60s");
+    }
+
+    @Test
+    void shouldNameTheExceptionIfItHasNoMessage() {
+        JudgeLM failingJudge = prompt -> {
+            throw new IllegalStateException();
+        };
+        var evaluator = HallucinationEvaluator.builder().judge(failingJudge).build();
+        var testCase = EvalTestCase.builder()
+                .input("some input")
+                .actualOutput("context", "Some context")
+                .actualOutput("Some output")
+                .build();
+
+        assertThatThrownBy(() -> evaluator.evaluate(testCase))
+                .isInstanceOf(EvaluationException.class)
+                .hasMessage("Failed to parse verdict response from LLM judge: java.lang.IllegalStateException");
+    }
+
+    @Test
     void shouldHandleMarkdownWrappedJsonResponses() {
         JudgeLM judgeWithMarkdown = new MockJudge().withVerdicts("""
                         ```json

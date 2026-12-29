@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import dev.dokimos.core.evaluators.EvaluationException;
 import dev.dokimos.core.evaluators.FaithfulnessEvaluator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class FaithfulnessEvaluatorTest {
 
@@ -277,6 +279,31 @@ class FaithfulnessEvaluatorTest {
         assertThatThrownBy(() -> evaluator.evaluate(testCase))
                 .isInstanceOf(EvaluationException.class)
                 .hasMessageContaining("Could not parse JSON response to extract statements");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Extract the factual truths, Could not parse JSON response to extract truths",
+        "break it down into individual claims, Could not parse JSON response to extract statements",
+        "verdict, Failed to parse verdict response from LLM judge"
+    })
+    void shouldSayWhyTheJudgeFailed(String failingPrompt, String message) {
+        JudgeLM failingJudge = prompt -> {
+            if (prompt.contains(failingPrompt)) {
+                throw new IllegalStateException("Request timed out after 60s");
+            }
+            return "[\"Some text\"]";
+        };
+        var evaluator = FaithfulnessEvaluator.builder().judge(failingJudge).build();
+        var testCase = EvalTestCase.builder()
+                .input("some input")
+                .actualOutput("context", "Some context")
+                .actualOutput("Some output")
+                .build();
+
+        assertThatThrownBy(() -> evaluator.evaluate(testCase))
+                .isInstanceOf(EvaluationException.class)
+                .hasMessage(message + ": Request timed out after 60s");
     }
 
     @Test

@@ -20,8 +20,9 @@ We maintain Dokimos, so read this page with that in mind. We checked the documen
 | You use Quarkus | [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html), which has its own evaluation support |
 | You use LangChain4j and want to check single answers and tool calls in tests | [`langchain4j-test`](https://docs.langchain4j.dev/tutorials/testing) |
 | You use Spring AI and only need to check whether an answer is relevant or supported by the context | [Spring AI's evaluators](https://docs.spring.io/spring-ai/reference/evaluation/evaluators.html) |
-| You want to measure how well your judge agrees with people, or record scores on OpenTelemetry traces | [evals4j](https://github.com/dvarahq/evals4j) |
-| You want ready-made checks for toxicity and bias in Java | [AgentEval](https://github.com/ByteVeda/agenteval) or [evals4j](https://github.com/dvarahq/evals4j) |
+| You want to measure how well your judge agrees with people, or record scores on OpenTelemetry traces | [evals4j](https://github.com/dvarahq/evals4j) for both. The [Dokimos server](./server/llm-judge) shows simple agreement with human labels |
+| You want to judge images or audio in Java | [evals4j](https://github.com/dvarahq/evals4j) |
+| You want ready-made checks for toxicity and bias in Java | [AgentEval](https://github.com/ByteVeda/agenteval) or [evals4j](https://github.com/dvarahq/evals4j). [Tiberius](https://github.com/tiberius-security/tiberius) tests for bias |
 | You want to test your app against attacks such as prompt injection | [Tiberius](https://github.com/tiberius-security/tiberius) (Java 21+) or [AgentEval](https://github.com/ByteVeda/agenteval) for Java, or [promptfoo](https://www.promptfoo.dev/docs/red-team/) |
 | Your team already works in Python, or you need the widest choice of metrics | [DeepEval](https://github.com/confident-ai/deepeval) or [Ragas](https://github.com/vibrantlabsai/ragas) |
 | You want a hosted platform where the whole team looks at results | [LangSmith](https://github.com/langchain-ai/langsmith-java) or [Braintrust](https://github.com/braintrustdata/braintrust-sdk-java), which both have a Java SDK with evals. Both SDKs are in beta |
@@ -37,7 +38,7 @@ All of these are open source and can be used from a JUnit test. "Not described" 
 | [AgentEval](https://github.com/ByteVeda/agenteval) | Spring AI, LangChain4j, LangGraph4j, MCP, or your own code | Yes | Yes, with score snapshots | 21+ |
 | [Rage4J](https://github.com/explore-de/rage4j) | LangChain4j | Yes | Not described. It saves results as JSONL and HTML | 21 |
 | [Spring AI RAGAS](https://github.com/ai-qa-solutions/spring-ai-ragas) | Spring AI 1.1 | Yes | Not described | 17+ |
-| [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html) | Quarkus | Not described as a built-in check | Not in a release yet. A [pull request](https://github.com/quarkiverse/quarkus-langchain4j/pull/3227) is open | See Quarkus |
+| [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html) | Quarkus | Not described as a built-in check | Not in a release yet. A [pull request](https://github.com/quarkiverse/quarkus-langchain4j/pull/3227) is open | 21+ (2.1.0.CR1) |
 | [`langchain4j-test`](https://docs.langchain4j.dev/tutorials/testing) | LangChain4j | Yes, as assertions on the tools that an AI Service ran | Not described | 17+ |
 | [Spring AI evaluators](https://docs.spring.io/spring-ai/reference/evaluation/evaluators.html) | Spring AI | Not described | Not described | 17+ |
 
@@ -95,7 +96,7 @@ Dokimos adds datasets, RAG evaluators and a comparison with a baseline. See the 
 
 ## How do I evaluate a Quarkus application?
 
-Start with the evaluation support in Quarkus LangChain4j. It loads samples from YAML, scores them by semantic similarity or with a judge, repeats each sample if you ask for it, and reports a confidence interval.
+Start with the evaluation support in Quarkus LangChain4j. It loads samples from YAML or JSON, scores them by semantic similarity or with a judge, repeats each sample if you ask for it, and reports a confidence interval.
 
 Dokimos has no Quarkus extension. It can still test a Quarkus app from JUnit, because the task is a function that calls your code. This makes sense if you need its checks of tool calls or its baseline today.
 
@@ -117,7 +118,7 @@ A library on the JVM has an advantage when the test needs to see inside the app:
 - It has no attack library for security tests.
 - It has no built-in evaluator for the similarity of embeddings.
 - It does not evaluate images or audio.
-- It does not measure how well a judge agrees with human labels.
+- The library does not measure how well a judge agrees with human labels. The optional [server](./server/llm-judge) shows the share of labelled items where both agree.
 - It does not write scores to OpenTelemetry traces. It can [send experiments to Langfuse](./integrations/langfuse).
 - There is no hosted version. You run the optional server yourself.
 - Its regression gate misses many mistakes that happen only some of the time. The [regression gate page](./evaluation/regression-gate#how-often-it-is-wrong) has the numbers.

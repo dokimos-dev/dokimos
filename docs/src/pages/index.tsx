@@ -85,7 +85,11 @@ const pomCode = (version: string) => `<dependency>
 const AGENT_ONELINER =
   "Fetch https://dokimos.dev/llms.txt and follow its instructions to add Dokimos evals to this project.";
 
-const PROOF_POINTS = ["Runs in JUnit and CI", "Works without a framework too", "MIT · Maven Central"];
+const PROOF_POINTS = [
+  "Runs in JUnit and CI",
+  "Works without a framework too",
+  "MIT · Maven Central",
+];
 
 const ENDPOINTS = [
   { href: "/llms.txt", label: "/llms.txt", note: "start here" },
@@ -211,7 +215,7 @@ function HumansPanel({ version }: { version: string }) {
         </div>
         <p className={styles.infoNote}>
           Pulls in <code>dokimos-core</code>. Gradle and the framework integration modules (Spring
-          AI, Spring AI Alibaba, LangChain4j, Koog, Embabel) are in the{" "}
+          AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, OpenAI SDK) are in the{" "}
           <Link to="/getting-started/installation">install guide</Link>. To start from an empty
           folder, follow the <Link to="/getting-started/quickstart">quickstart</Link>.
         </p>

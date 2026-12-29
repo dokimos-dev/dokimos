@@ -12,7 +12,7 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to add Dokimos to a Java or Kotlin project. To start from an empty folder, follow the [Quickstart](./quickstart) instead.
 
-You only need one dependency to start: `dokimos-core`. Kotlin users add a second one for the DSL. Integrations (JUnit, LangChain4j, Spring AI, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, Embabel) are extra dependencies you add when you want them.
+You only need one dependency to start: `dokimos-core`. Kotlin users add a second one for the DSL. Integrations (JUnit, LangChain4j, Spring AI, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, Embabel, OpenAI Java SDK) are extra dependencies you add when you want them.
 
 ## Step 1: Add the core dependency
 

@@ -23,8 +23,13 @@ MCP_PAGE = (DOCS / "docs/integrations/evaluate-mcp-servers.md").read_text()
 HOMEPAGE = (DOCS / "src/pages/index.tsx").read_text()
 
 # What the homepage samples leave out.
-HOMEPAGE_IMPORTS = """import static org.junit.jupiter.api.Assertions.*;
+HOMEPAGE_IMPORTS = """import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS;
 import dev.dokimos.core.*;
+import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
+import dev.dokimos.springai.SpringAiSupport;
+import org.springframework.ai.chat.client.ChatClient;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 """
@@ -198,12 +203,11 @@ def main(version, tool):
         project.replace(agent, "you talk about them.\")\n", "you talk about them.\")\n.defaultTools(new OrderTools())")
 
         samples = dict(re.findall(r"const (\w+) = `(.*?)`;", HOMEPAGE, re.S))
-        fields = "  Assistant assistant = q -> q;\n  Llm llm = p -> p;\n  Evaluator correctness;\n"
-        hero = samples["HERO_CODE"].replace("{\n", "{\n" + fields, 1)
-        hero = hero.replace("assertThat(result.passRate()).isGreaterThanOrEqualTo(0.9)", "assertTrue(result.passRate() >= 0.9)")
-        first = samples["FIRST_EVAL_CODE"].replace("{\n", "{\n" + fields.replace("  Evaluator correctness;\n", ""), 1)
+        fields = "  Assistant assistant = q -> q;\n  Llm llm = p -> p;\n"
+        hero = samples["HERO_CODE"].replace("{\n", "{\n  ChatClient agent;\n", 1)
+        first = samples["FIRST_EVAL_CODE"].replace("{\n", "{\n" + fields, 1)
         # Compiled only: the names do not match what the build tools run as tests.
-        project.write("src/test/java/Hero.java", HOMEPAGE_IMPORTS + hero.replace("AssistantEvalTest", "Hero").replace("@Test", ""))
+        project.write("src/test/java/Hero.java", HOMEPAGE_IMPORTS + hero.replace("RefundTest", "Hero").replace("@Test", ""))
         project.write("src/test/java/First.java", samples["FIRST_EVAL_IMPORTS"] + HOMEPAGE_STUBS + first.replace("FirstEvalTest", "First").replace("@ParameterizedTest", ""))
         project.test("the homepage samples compile")
 

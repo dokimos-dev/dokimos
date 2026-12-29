@@ -42,14 +42,15 @@ knowledge disagree, the page is correct.
 4. Read the matching page below (full text in llms-full.txt) before writing code: getting
    started and installation; the evaluators reference; agent and tool-call evaluation,
    which also covers the Spring AI, Spring AI Alibaba, LangChain4j, Koog, Embabel, and OpenAI
-   trace extractors;
+   trace extractors (for Google ADK, read the ADK integration page);
    structured and typed data (Task.typed, StructuralMatchEvaluator, actualOutputAs,
    resultJson/resultAs); datasets; experiments; the JUnit integration (@DatasetSource,
    Assertions.assertEval).
 5. Write ONE eval first and make it run in the existing test suite. For CI, assert a
    threshold (for example assertThat(result.passRate()).isGreaterThan(0.9) or
-   Assertions.assertEval(testCase, evaluator)) so the build fails when quality drops. Tell
-   the user how to run it (mvn test or ./gradlew test).
+   Assertions.assertEval(testCase, evaluator)) so the build fails when quality drops.
+   To compare with a saved baseline instead, use Assertions.assertNoRegression(experiment);
+   see the regression gate page. Tell the user how to run it (mvn test or ./gradlew test).
 
 ## Rules
 
@@ -166,7 +167,6 @@ const config: Config = {
         description:
           "The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, run evals in JUnit and CI, and integrate with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, and the OpenAI Java SDK.",
         generateMarkdownFiles: true,
-        excludeImports: true,
         rootContent: LLMS_ROOT_CONTENT,
         fullRootContent: LLMS_ROOT_CONTENT,
         includeOrder: [

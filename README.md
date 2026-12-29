@@ -208,6 +208,8 @@ Add the module for your framework. You bring your own version of the framework. 
 
 "Experimental" means that the API can change in a minor release. The rest follows the rules on [API stability](https://dokimos.dev/api-stability).
 
+Dokimos can also record the [tokens, cost and latency](https://dokimos.dev/evaluation/cost-and-pricing) of each run. You supply the prices.
+
 Results can go to HTML, JSON, Markdown and CSV, or to an optional [server with a web UI](https://dokimos.dev/server/overview) that you host yourself.
 
 Dokimos has no ready-made checks for toxicity or bias, and no attack library for security tests. The [comparison](https://dokimos.dev/comparison) shows when another tool fits better.

@@ -496,6 +496,26 @@ class ContextualRelevanceEvaluatorTest {
         assertThat(result.success()).isTrue();
     }
 
+    @Test
+    void shouldKeepScoreWhenReasonIsNull() {
+        JudgeLM mockJudge = new MockJudge().withScoreResponse(0, """
+                        {"score": 0.9, "reason": null}
+                        """);
+
+        var evaluator = ContextualRelevanceEvaluator.builder().judge(mockJudge).build();
+
+        var testCase = EvalTestCase.builder()
+                .input("What are symptoms of dehydration?")
+                .actualOutput("retrievalContext", List.of("Dehydration symptoms include thirst."))
+                .build();
+
+        var result = evaluator.evaluate(testCase);
+
+        assertThat(result.score()).isCloseTo(0.9, within(1e-9));
+        assertThat(result.success()).isTrue();
+        assertThat(result.metadata().get("contextScores").toString()).contains("No reason provided");
+    }
+
     private static class MockJudge implements JudgeLM {
         private final Map<Integer, String> scoreResponses = new java.util.HashMap<>();
         private String summaryResponse = "Default summary.";

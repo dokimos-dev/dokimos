@@ -22,6 +22,9 @@ fun exactMatch(block: ExactMatchEvaluatorDsl.() -> Unit = {}): ExactMatchEvaluat
 
 fun regex(block: RegexEvaluatorDsl.() -> Unit): RegexEvaluator = RegexEvaluatorDsl().apply(block).build()
 
+fun numericMatch(block: NumericMatchEvaluatorDsl.() -> Unit = {}): NumericMatchEvaluator =
+    NumericMatchEvaluatorDsl().apply(block).build()
+
 fun llmJudge(judge: JudgeLM, block: LlmJudgeEvaluatorDsl.() -> Unit): LLMJudgeEvaluator =
     LlmJudgeEvaluatorDsl(judge).apply(block).build()
 

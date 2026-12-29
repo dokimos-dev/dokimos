@@ -10,6 +10,7 @@ import dev.dokimos.core.evaluators.ExactMatchEvaluator
 import dev.dokimos.core.evaluators.FaithfulnessEvaluator
 import dev.dokimos.core.evaluators.HallucinationEvaluator
 import dev.dokimos.core.evaluators.LLMJudgeEvaluator
+import dev.dokimos.core.evaluators.NumericMatchEvaluator
 import dev.dokimos.core.evaluators.PrecisionEvaluator
 import dev.dokimos.core.evaluators.RecallEvaluator
 import dev.dokimos.core.evaluators.RegexEvaluator
@@ -40,6 +41,10 @@ class EvaluatorsDsl {
 
     fun regex(block: RegexEvaluatorDsl.() -> Unit) {
         evaluators += RegexEvaluatorDsl().apply(block).build()
+    }
+
+    fun numericMatch(block: NumericMatchEvaluatorDsl.() -> Unit = {}) {
+        evaluators += NumericMatchEvaluatorDsl().apply(block).build()
     }
 
     fun llmJudge(judge: JudgeLM, block: LlmJudgeEvaluatorDsl.() -> Unit) {
@@ -188,6 +193,28 @@ class RegexEvaluatorDsl {
         .pattern(pattern)
         .ignoreCase(ignoreCase)
         .mustNotMatch(mustNotMatch)
+        .threshold(threshold)
+        .evaluationParams(evaluationParams)
+        .build()
+}
+
+@DokimosDsl
+class NumericMatchEvaluatorDsl {
+    var name: String = "Numeric Match"
+    var absoluteTolerance: Double = 0.0
+    var relativeTolerance: Double = 0.0
+    var threshold: Double = 1.0
+    var evaluationParams: List<EvalTestCaseParam> =
+        listOf(EvalTestCaseParam.ACTUAL_OUTPUT, EvalTestCaseParam.EXPECTED_OUTPUT)
+
+    fun params(vararg params: EvalTestCaseParam) {
+        evaluationParams = params.toList()
+    }
+
+    fun build(): NumericMatchEvaluator = NumericMatchEvaluator.builder()
+        .name(name)
+        .absoluteTolerance(absoluteTolerance)
+        .relativeTolerance(relativeTolerance)
         .threshold(threshold)
         .evaluationParams(evaluationParams)
         .build()

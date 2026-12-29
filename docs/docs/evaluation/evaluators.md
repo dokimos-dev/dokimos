@@ -179,6 +179,9 @@ val noRefusal = regex {
 
 Checks if the output is the same number as the expected result, allowing a tolerance instead of exact equality. Use it for scores, prices and other numeric outputs.
 
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
 ```java
 Evaluator price = NumericMatchEvaluator.builder()
     .name("Price")
@@ -188,7 +191,22 @@ Evaluator price = NumericMatchEvaluator.builder()
     .build();
 ```
 
-Both outputs are parsed as numbers and compared by value, so `5` matches `5.0`. The allowed difference is the larger of the absolute tolerance and the relative tolerance times the magnitude of the expected value; both default to `0`, which requires the numbers to be exactly equal. An output that is not a plain number, such as `$9.99`, `1,000` or `10%`, scores `0.0`. So does a number of extreme size, such as `1e1000000000`.
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+val price = numericMatch {
+    name = "Price"
+    absoluteTolerance = 0.05   // 9.99 matches 10.0
+    relativeTolerance = 0.01   // ... or within one percent of the expected value
+    threshold = 1.0
+}
+```
+
+  </TabItem>
+</Tabs>
+
+Both outputs are parsed as numbers and compared by value, so `5` matches `5.0`. The allowed difference is the larger of the absolute tolerance and the relative tolerance times the magnitude of the expected value; both default to `0`, which requires the numbers to be exactly equal. An actual output that is not a plain number, such as `$9.99`, `1,000` or `10%`, scores `0.0`. So does a number of extreme size, such as `1e1000000000`. If the expected output is not a plain number, the evaluator throws an `EvaluationException`, because the dataset is wrong.
 
 Returns `1.0` if the actual number is within tolerance of the expected number, `0.0` otherwise.
 

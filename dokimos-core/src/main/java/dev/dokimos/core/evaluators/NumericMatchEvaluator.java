@@ -14,8 +14,10 @@ import java.util.List;
  *
  * <p>Both outputs are parsed as {@link BigDecimal} after trimming surrounding whitespace, so the
  * comparison is by value: {@code 5} equals {@code 5.0}, and scientific notation such as {@code 1e3}
- * is accepted. An output that is not a number scores {@code 0.0} rather than failing the run. So does
- * a number of extreme size, such as {@code 1e1000000000}, because comparing it could use up the memory.
+ * is accepted. An actual output that is not a number scores {@code 0.0} rather than failing the run. So
+ * does a number of extreme size, such as {@code 1e1000000000}, because comparing it could use up the
+ * memory. If the expected output is one of these, the dataset is wrong, and the evaluator throws an
+ * {@link EvaluationException}.
  *
  * <p>The allowed difference is the larger of the absolute tolerance
  * ({@link Builder#absoluteTolerance(double)}) and the relative tolerance
@@ -26,6 +28,8 @@ public class NumericMatchEvaluator extends BaseEvaluator {
 
     /** The most characters, and the largest scale, of a number that is compared. */
     private static final int MAX_SIZE = 1000;
+
+    private static final int MAX_TEXT_IN_REASON = 200;
 
     private final BigDecimal absoluteTolerance;
     private final BigDecimal relativeTolerance;
@@ -48,16 +52,17 @@ public class NumericMatchEvaluator extends BaseEvaluator {
     @Override
     protected EvalResult runEvaluation(EvalTestCase testCase) {
         BigDecimal expected = parse(testCase.expectedOutput());
+        if (expected == null) {
+            // A mistake in the dataset, not a wrong answer
+            throw new EvaluationException(notANumber("expected", testCase.expectedOutput()));
+        }
         BigDecimal actual = parse(testCase.actualOutput());
 
         double score;
         String reason;
-        if (expected == null || actual == null) {
+        if (actual == null) {
             score = 0.0;
-            reason = "The %s output is not a number, or is too large or too precise to compare: %s."
-                    .formatted(
-                            expected == null ? "expected" : "actual",
-                            expected == null ? testCase.expectedOutput() : testCase.actualOutput());
+            reason = notANumber("actual", testCase.actualOutput());
         } else {
             BigDecimal difference = actual.subtract(expected).abs();
             BigDecimal allowed = absoluteTolerance.max(relativeTolerance.multiply(expected.abs()));
@@ -82,6 +87,14 @@ public class NumericMatchEvaluator extends BaseEvaluator {
                 .threshold(threshold)
                 .reason(reason)
                 .build();
+    }
+
+    private static String notANumber(String side, String output) {
+        String text = output;
+        if (text != null && text.codePointCount(0, text.length()) > MAX_TEXT_IN_REASON) {
+            text = text.substring(0, text.offsetByCodePoints(0, MAX_TEXT_IN_REASON)) + "...";
+        }
+        return "The %s output is not a number, or is too large or too precise to compare: %s.".formatted(side, text);
     }
 
     /** Parses an output as a number, or returns {@code null} if it is not one or its size is extreme. */

@@ -13,6 +13,7 @@ final class ToolCallTexts {
     private static final int MAX_ARGUMENTS = 10;
     private static final int MAX_VALUE_LENGTH = 60;
     private static final int MAX_ERROR_LENGTH = 200;
+    private static final int MAX_ERRORS = 10;
 
     private ToolCallTexts() {}
 
@@ -29,7 +30,11 @@ final class ToolCallTexts {
     /** Writes the name and validation errors of one invalid tool call. */
     static String validationError(String toolName, List<String> errors) {
         return shorten(toolName) + ": "
-                + errors.stream().map(error -> shorten(error, MAX_ERROR_LENGTH)).collect(Collectors.joining(", "));
+                + errors.stream()
+                        .limit(MAX_ERRORS)
+                        .map(error -> shorten(error, MAX_ERROR_LENGTH))
+                        .collect(Collectors.joining(", "))
+                + more(errors.size() - MAX_ERRORS);
     }
 
     private static String of(List<ToolCall> calls) {

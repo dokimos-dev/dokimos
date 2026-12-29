@@ -547,4 +547,23 @@ class ToolCallValidityEvaluatorTest {
 
         assertThat(result.score()).isEqualTo(1.0);
     }
+
+    @Test
+    void limitsTheErrorsOfOneCallInTheReason() {
+        Map<String, Object> arguments = new HashMap<>();
+        for (int i = 0; i < 1_000; i++) {
+            arguments.put("argument" + i, i);
+        }
+        var tool = ToolDefinition.of("search", "Searches", Map.of("properties", Map.of("query", Map.of())));
+
+        var result = ToolCallValidityEvaluator.builder()
+                .strictMode(true)
+                .build()
+                .evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", List.of(ToolCall.of("search", arguments)))
+                        .metadata("tools", List.of(tool))
+                        .build());
+
+        assertThat(result.reason()).hasSizeLessThan(1_000).endsWith("and 990 more");
+    }
 }

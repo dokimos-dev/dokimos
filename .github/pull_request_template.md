@@ -8,7 +8,7 @@
 
 -
 
-## Prerequisites
+## Checklist
 
 - [ ] I understand this change and tested it, even if I used AI to write it
 - [ ] I starred the repo (optional, it helps other Java and Kotlin developers find Dokimos)

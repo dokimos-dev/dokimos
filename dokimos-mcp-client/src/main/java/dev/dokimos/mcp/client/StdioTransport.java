@@ -69,8 +69,6 @@ final class StdioTransport implements McpClientTransport {
     /** How long the exit code or the last output may take to arrive after the first sign that a server is gone. */
     private static final long SETTLE_MILLIS = 1_000;
 
-    private static final long CRASH_MILLIS = 200;
-
     private static final long SERVER_EXIT_NANOS = TimeUnit.SECONDS.toNanos(5);
     private static final long CHILD_EXIT_NANOS = TimeUnit.SECONDS.toNanos(2);
 
@@ -210,7 +208,7 @@ final class StdioTransport implements McpClientTransport {
     /** A server that crashes while it answers leaves an incomplete line, so this looks at the process first. */
     private void endWithUnreadable(String line) {
         try {
-            boolean exited = process.waitFor(CRASH_MILLIS, TimeUnit.MILLISECONDS);
+            boolean exited = process.waitFor(SETTLE_MILLIS, TimeUnit.MILLISECONDS);
             String reason = unreadable(line);
             end(new End(exited, exited ? exitReason() + ". Before that, " + reason : reason));
         } catch (InterruptedException e) {

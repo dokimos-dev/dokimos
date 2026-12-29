@@ -190,44 +190,10 @@ public class ToolTrajectoryEvaluator extends BaseEvaluator {
                 matched);
     }
 
-    /**
-     * Returns the maximum number of expected calls that can be paired with distinct
-     * actual calls, where a pair is allowed when their names are equal and their
-     * arguments match. This is a maximum bipartite matching computed with augmenting
-     * paths (Kuhn's algorithm), so repeated tool names with a stricter per-tool matcher
-     * are counted optimally rather than greedily.
-     * <p>
-     * Every call site passes {@code (expected, actual)} in this order, so the argument
-     * matcher always sees the expected call as the expected side and the actual call as
-     * the actual side. The maximum matching size is the same regardless of which side is
-     * iterated, so this single orientation serves precision, recall, subset, superset,
-     * and any-order alike.
-     */
     private int maxMatched(List<ToolCall> expected, List<ToolCall> actual) {
-        int[] matchedActual = new int[actual.size()];
-        Arrays.fill(matchedActual, -1);
-        int matched = 0;
-        for (int i = 0; i < expected.size(); i++) {
-            if (augment(i, expected, actual, matchedActual, new boolean[actual.size()])) {
-                matched++;
-            }
-        }
-        return matched;
-    }
-
-    private boolean augment(
-            int expectedIndex, List<ToolCall> expected, List<ToolCall> actual, int[] matchedActual, boolean[] visited) {
-        for (int j = 0; j < actual.size(); j++) {
-            if (visited[j] || !callsMatch(actual.get(j), expected.get(expectedIndex))) {
-                continue;
-            }
-            visited[j] = true;
-            if (matchedActual[j] == -1 || augment(matchedActual[j], expected, actual, matchedActual, visited)) {
-                matchedActual[j] = expectedIndex;
-                return true;
-            }
-        }
-        return false;
+        return (int) Arrays.stream(ToolCallMatching.match(expected, actual, this::callsMatch))
+                .filter(index -> index >= 0)
+                .count();
     }
 
     private int longestCommonSubsequence(List<ToolCall> actual, List<ToolCall> expected) {

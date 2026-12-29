@@ -326,6 +326,48 @@ class ToolCorrectnessEvaluatorTest {
     }
 
     @Test
+    void namesAndArgsPairsOverlappingCallsInEitherOrder() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .argumentMatcher(ArgumentMatcher.of(ArgMatchMode.SUBSET))
+                .build();
+        var broad = ToolCall.of("search", Map.of("query", "lamp"));
+        var narrow = ToolCall.of("search", Map.of("query", "lamp", "maxPrice", 50));
+        var orders = List.of(List.of(broad, narrow), List.of(narrow, broad));
+
+        for (var actual : orders) {
+            for (var expected : orders) {
+                var result = evaluator.evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", actual)
+                        .expectedOutput("toolCalls", expected)
+                        .build());
+
+                assertThat(result.score()).isEqualTo(1.0);
+                assertThat(result.metadata()).containsEntry("matchedCount", 2);
+                assertThat(result.reason()).doesNotContain("Unexpected", "Missing");
+            }
+        }
+    }
+
+    @Test
+    void namesAndArgsReportsOnlyUnpairedCallsAfterReassignment() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .argumentMatcher(ArgumentMatcher.of(ArgMatchMode.SUBSET))
+                .build();
+        var broad = ToolCall.of("search", Map.of("query", "lamp"));
+        var narrow = ToolCall.of("search", Map.of("query", "lamp", "maxPrice", 50));
+        var result = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(narrow, broad, ToolCall.of("cancel", Map.of("id", 7))))
+                .expectedOutput("toolCalls", List.of(broad, narrow, ToolCall.of("buy", Map.of("id", 7))))
+                .build());
+
+        assertThat(result.score()).isEqualTo(2.0 / 3);
+        assertThat(result.metadata()).containsEntry("matchedCount", 2);
+        assertThat(result.reason()).endsWith("Unexpected: [cancel(id=7)], Missing: [buy(id=7)]");
+    }
+
+    @Test
     void namesAndArgsNamesTheWrongAndTheMissingCall() {
         var evaluator = ToolCorrectnessEvaluator.builder()
                 .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)

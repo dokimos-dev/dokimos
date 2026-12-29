@@ -152,32 +152,25 @@ public class ToolCorrectnessEvaluator extends BaseEvaluator {
                     .build();
         }
 
-        int matched = 0;
-        List<Boolean> expectedMatched = new ArrayList<>(Collections.nCopies(expected.size(), false));
-
+        int[] expectedByActual = ToolCallMatching.match(expected, actual, this::toolCallsMatch);
+        boolean[] expectedMatched = new boolean[expected.size()];
         List<ToolCall> unexpected = new ArrayList<>();
-
-        for (ToolCall actualCall : actual) {
-            boolean found = false;
-            for (int j = 0; j < expected.size(); j++) {
-                if (!expectedMatched.get(j) && toolCallsMatch(actualCall, expected.get(j))) {
-                    expectedMatched.set(j, true);
-                    matched++;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                unexpected.add(actualCall);
+        for (int i = 0; i < expectedByActual.length; i++) {
+            int index = expectedByActual[i];
+            if (index < 0) {
+                unexpected.add(actual.get(i));
+            } else {
+                expectedMatched[index] = true;
             }
         }
         List<ToolCall> missing = new ArrayList<>();
         for (int j = 0; j < expected.size(); j++) {
-            if (!expectedMatched.get(j)) {
+            if (!expectedMatched[j]) {
                 missing.add(expected.get(j));
             }
         }
 
+        int matched = actual.size() - unexpected.size();
         double score = f1Score(matched, actual.size(), expected.size());
         String reason = String.format(
                 "%d of %d actual and %d of %d expected tool calls matched (with arguments).",

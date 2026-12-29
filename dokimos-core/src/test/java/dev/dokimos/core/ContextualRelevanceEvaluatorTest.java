@@ -498,8 +498,7 @@ class ContextualRelevanceEvaluatorTest {
 
     @Test
     void shouldKeepScoreWhenReasonIsNull() {
-        JudgeLM mockJudge = new MockJudge()
-                .withScoreResponse(0, """
+        JudgeLM mockJudge = new MockJudge().withScoreResponse(0, """
                         {"score": 0.9, "reason": null}
                         """);
 
@@ -514,6 +513,7 @@ class ContextualRelevanceEvaluatorTest {
 
         assertThat(result.score()).isCloseTo(0.9, within(1e-9));
         assertThat(result.success()).isTrue();
+        assertThat(result.metadata().get("contextScores").toString()).contains("No reason provided");
     }
 
     private static class MockJudge implements JudgeLM {

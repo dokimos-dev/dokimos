@@ -1,12 +1,14 @@
-## What changed and why
+## Summary
 
-<!-- One or two sentences are enough. Link the issue, for example: Closes #123 -->
+<!-- Why this change is needed and what it does now, in one or two sentences. Link the issue, for example: Closes #123 -->
 
-## How did you test it?
+## Content
 
-<!-- For example a new test, or the command you ran and what it showed -->
+<!-- One bullet per change, and how you tested it -->
 
----
+-
+
+## Prerequisites
 
 - [ ] I understand this change and tested it, even if I used AI to write it
 - [ ] I starred the repo (optional, it helps other Java and Kotlin developers find Dokimos)

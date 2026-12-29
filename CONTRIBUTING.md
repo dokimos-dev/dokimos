@@ -3,6 +3,18 @@
 Thanks for your interest in contributing to Dokimos! This guide will help you get started with development, testing, and
 submitting your contributions.
 
+## Before You Start
+
+- **Pick an issue.** The ones marked [good first issue](https://github.com/dokimos-dev/dokimos/labels/good%20first%20issue) say where to start and how to run the tests. Issues marked [contributions-welcome](https://github.com/dokimos-dev/dokimos/labels/contributions-welcome) can be larger.
+- **Comment on it before you write code.** A maintainer will assign it to you when they can, so that two people do not work on the same thing. If you do not want to continue, say so in the issue. If there is no news for two weeks, someone else can take it.
+- **Ask first for larger ideas.** Open an issue or a discussion before you build a new feature or module.
+- **One topic per pull request.** For code changes, add a test that fails without your change, and run `mvn spotless:apply` before you push, because CI checks the formatting.
+- **AI tools are fine.** You are responsible for the result: read the change, test it, and be ready to explain it in the review.
+
+Until your first pull request is merged, a maintainer must approve each CI run, so it may not start at once.
+
+Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
+
 ## Prerequisites
 
 - **JDK 17 or higher** installed (the project supports Java 17, 21, and 25)

@@ -12,6 +12,7 @@ final class ToolCallTexts {
     private static final int MAX_CALLS = 5;
     private static final int MAX_ARGUMENTS = 10;
     private static final int MAX_VALUE_LENGTH = 60;
+    private static final int MAX_ERROR_LENGTH = 200;
 
     private ToolCallTexts() {}
 
@@ -23,6 +24,12 @@ final class ToolCallTexts {
                 ? " (they look the same here, but differ in a part that is cut or in their Java type)"
                 : "";
         return firstLabel + ": " + firstText + ", " + secondLabel + ": " + secondText + hint;
+    }
+
+    /** Writes the name and validation errors of one invalid tool call. */
+    static String validationError(String toolName, List<String> errors) {
+        return shorten(toolName) + ": "
+                + errors.stream().map(error -> shorten(error, MAX_ERROR_LENGTH)).collect(Collectors.joining(", "));
     }
 
     private static String of(List<ToolCall> calls) {
@@ -60,9 +67,13 @@ final class ToolCallTexts {
      * pose as a command of GitHub Actions or Azure Pipelines.
      */
     private static String shorten(Object value) {
+        return shorten(value, MAX_VALUE_LENGTH);
+    }
+
+    private static String shorten(Object value, int maxLength) {
         String text = String.valueOf(value);
-        if (text.codePointCount(0, text.length()) > MAX_VALUE_LENGTH) {
-            text = text.substring(0, text.offsetByCodePoints(0, MAX_VALUE_LENGTH)) + "...";
+        if (text.codePointCount(0, text.length()) > maxLength) {
+            text = text.substring(0, text.offsetByCodePoints(0, maxLength)) + "...";
         }
         return text.replaceAll("[\\p{Cc}\\p{Cf}\\u2028\\u2029]+", " ").replaceAll("#(?=#)", "# ");
     }

@@ -84,6 +84,7 @@ class ToolCallValidityEvaluatorTest {
 
         assertThat(result.score()).isEqualTo(1.0);
         assertThat(result.success()).isTrue();
+        assertThat(result.reason()).isEqualTo("1/1 tool calls are valid.");
     }
 
     @Test
@@ -99,6 +100,7 @@ class ToolCallValidityEvaluatorTest {
 
         assertThat(result.score()).isEqualTo(0.0);
         assertThat(result.success()).isFalse();
+        assertThat(result.reason()).isEqualTo("0/1 tool calls are valid. unknown_tool: Unknown tool: 'unknown_tool'");
     }
 
     @Test
@@ -113,6 +115,16 @@ class ToolCallValidityEvaluatorTest {
         var result = evaluator.evaluate(testCase);
 
         assertThat(result.score()).isEqualTo(0.0);
+        assertThat(result.reason())
+                .isEqualTo("0/1 tool calls are valid. search_flights: Missing required parameter: 'destination'");
+        assertThat(result.metadata().get("validationResults"))
+                .isEqualTo(List.of(Map.of(
+                        "toolName",
+                        "search_flights",
+                        "valid",
+                        false,
+                        "errors",
+                        List.of("Missing required parameter: 'destination'"))));
     }
 
     @Test
@@ -189,6 +201,7 @@ class ToolCallValidityEvaluatorTest {
         var result = evaluator.evaluate(testCase);
 
         assertThat(result.score()).isEqualTo(1.0);
+        assertThat(result.reason()).isEqualTo("No tool calls to validate.");
     }
 
     @Test
@@ -207,6 +220,100 @@ class ToolCallValidityEvaluatorTest {
         var result = evaluator.evaluate(testCase);
 
         assertThat(result.score()).isEqualTo(0.5);
+        assertThat(result.reason()).isEqualTo("1/2 tool calls are valid. unknown_tool: Unknown tool: 'unknown_tool'");
+    }
+
+    @Test
+    void shouldDescribeMultipleErrorsAcrossInvalidCalls() {
+        var evaluator = ToolCallValidityEvaluator.builder().build();
+        var testCase = EvalTestCase.builder()
+                .actualOutput(
+                        "toolCalls",
+                        List.of(
+                                ToolCall.of("search_flights", Map.of()),
+                                ToolCall.of("book_hotel", Map.of("city", "Paris", "nights", "three")),
+                                ToolCall.of("search_flights", Map.of("origin", "NYC", "destination", "LAX"))))
+                .metadata("tools", List.of(SEARCH_TOOL, BOOK_TOOL))
+                .build();
+
+        var result = evaluator.evaluate(testCase);
+
+        assertThat(result.reason())
+                .isEqualTo(
+                        "1/3 tool calls are valid. search_flights: Missing required parameter: 'origin', "
+                                + "Missing required parameter: 'destination'; book_hotel: Parameter 'nights' expected type 'integer' but got 'String'");
+        assertThat(result.score()).isEqualTo(1.0 / 3);
+    }
+
+    @Test
+    void shouldShowOnlyFirstFiveInvalidCallsInReason() {
+        var evaluator = ToolCallValidityEvaluator.builder().build();
+        var testCase = EvalTestCase.builder()
+                .actualOutput(
+                        "toolCalls",
+                        List.of(
+                                ToolCall.of("bad_1", Map.of()),
+                                ToolCall.of("search_flights", Map.of("origin", "NYC", "destination", "LAX")),
+                                ToolCall.of("bad_2", Map.of()),
+                                ToolCall.of("bad_3", Map.of()),
+                                ToolCall.of("bad_4", Map.of()),
+                                ToolCall.of("bad_5", Map.of()),
+                                ToolCall.of("bad_6", Map.of()),
+                                ToolCall.of("bad_7", Map.of())))
+                .metadata("tools", List.of(SEARCH_TOOL))
+                .build();
+
+        var result = evaluator.evaluate(testCase);
+
+        assertThat(result.reason())
+                .isEqualTo("1/8 tool calls are valid. bad_1: Unknown tool: 'bad_1'; "
+                        + "bad_2: Unknown tool: 'bad_2'; bad_3: Unknown tool: 'bad_3'; bad_4: Unknown tool: 'bad_4'; "
+                        + "bad_5: Unknown tool: 'bad_5'; and 2 more");
+        assertThat((List<?>) result.metadata().get("validationResults")).hasSize(8);
+    }
+
+    @Test
+    void shouldSanitizeReasonButPreserveRawValidationMetadata() {
+        String name = "dangerous\n##vso[task]\u001b\u2028name";
+        String argument = "arg\r##[command]\u2029\u202Ename";
+        var tool = ToolDefinition.of(name, "Synthetic tool", Map.of("required", List.of(argument)));
+        var testCase = EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of(name, Map.of())))
+                .metadata("tools", List.of(tool))
+                .build();
+
+        var result = ToolCallValidityEvaluator.builder().build().evaluate(testCase);
+
+        assertThat(result.reason())
+                .contains("dangerous", "Missing required parameter", "arg")
+                .doesNotContain("\n", "\r", "##", "\u001b", "\u2028", "\u2029", "\u202E");
+        assertThat(result.metadata().get("validationResults"))
+                .isEqualTo(List.of(Map.of(
+                        "toolName",
+                        name,
+                        "valid",
+                        false,
+                        "errors",
+                        List.of("Missing required parameter: '" + argument + "'"))));
+    }
+
+    @Test
+    void shouldTruncateLongUnicodeNamesAndErrorsAtCodePointBoundaries() {
+        String symbol = "\uD83D\uDE42";
+        String name = symbol.repeat(250);
+        var testCase = EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of(name, Map.of())))
+                .metadata("tools", List.of(SEARCH_TOOL))
+                .build();
+
+        var result = ToolCallValidityEvaluator.builder().build().evaluate(testCase);
+
+        String error = "Unknown tool: '" + name + "'";
+        String shortenedError = error.substring(0, error.offsetByCodePoints(0, 200)) + "...";
+        assertThat(result.reason())
+                .isEqualTo("0/1 tool calls are valid. " + symbol.repeat(60) + "...: " + shortenedError);
+        assertThat(result.metadata().get("validationResults"))
+                .isEqualTo(List.of(Map.of("toolName", name, "valid", false, "errors", List.of(error))));
     }
 
     @Test

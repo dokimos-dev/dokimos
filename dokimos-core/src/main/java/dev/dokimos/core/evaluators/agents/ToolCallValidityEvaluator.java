@@ -26,6 +26,8 @@ import java.util.*;
  */
 public class ToolCallValidityEvaluator extends BaseEvaluator {
 
+    private static final int MAX_INVALID_CALLS_IN_REASON = 5;
+
     private final String toolCallsKey;
     private final String toolsKey;
     private final boolean strictMode;
@@ -79,12 +81,17 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
         }
 
         List<Map<String, Object>> validationResults = new ArrayList<>();
+        List<String> invalidCallReasons = new ArrayList<>();
         int validCount = 0;
 
         for (ToolCall call : toolCalls) {
             List<String> errors = validateToolCall(call, toolMap);
             boolean valid = errors.isEmpty();
-            if (valid) validCount++;
+            if (valid) {
+                validCount++;
+            } else if (invalidCallReasons.size() < MAX_INVALID_CALLS_IN_REASON) {
+                invalidCallReasons.add(ToolCallTexts.validationError(call.name(), errors));
+            }
 
             validationResults.add(Map.of(
                     "toolName", call.name(),
@@ -94,6 +101,13 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
 
         double score = (double) validCount / toolCalls.size();
         String reason = String.format("%d/%d tool calls are valid.", validCount, toolCalls.size());
+        if (!invalidCallReasons.isEmpty()) {
+            reason += " " + String.join("; ", invalidCallReasons);
+            int omitted = toolCalls.size() - validCount - invalidCallReasons.size();
+            if (omitted > 0) {
+                reason += "; and " + omitted + " more";
+            }
+        }
 
         return EvalResult.builder()
                 .name(name)

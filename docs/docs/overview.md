@@ -2,7 +2,7 @@
 sidebar_position: 1
 title: "What is Dokimos? LLM evaluation for Java and Kotlin"
 sidebar_label: "Overview"
-description: "Dokimos is an open-source LLM and agent evaluation library for Java and Kotlin. Score answers and tool calls, run evals in JUnit, and catch regressions in CI."
+description: "Dokimos is an open-source LLM and agent evaluation framework for Java and Kotlin. Score answers and tool calls, run evals in JUnit, and catch regressions in CI."
 ---
 
 import AgentPrompt from '@site/src/components/AgentPrompt';
@@ -11,7 +11,7 @@ import TabItem from '@theme/TabItem';
 
 # Dokimos Overview
 
-Dokimos is an open-source library that evaluates LLM applications and AI agents in Java and Kotlin. It runs your app on example inputs and scores the answers and tool calls, so you know when a prompt or model change made things better or worse.
+Dokimos is an open-source evaluation framework for LLM applications and AI agents in Java and Kotlin. It runs your app on example inputs and scores the answers and tool calls, so you know when a prompt or model change made things better or worse.
 
 It works with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, the OpenAI Java SDK, or any other client, and it helps you:
 

@@ -5,7 +5,7 @@
 <h1 align="center">Dokimos</h1>
 
 <p align="center">
-  Test AI agents and LLM applications in Java and Kotlin
+  The LLM and agent evaluation framework for Java and Kotlin
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
   <a href="https://www.oracle.com/java/"><img src="https://img.shields.io/badge/Java-17%2B-orange" alt="Java 17+"></a>
 </p>
 
-Dokimos is an open-source evaluation library for the JVM. It runs your agent or LLM application on example inputs and scores the tool calls and the answers. You write the checks as JUnit tests, and you can compare each run with a saved baseline in CI.
+Dokimos is an open-source framework for testing AI agents and LLM applications in Java and Kotlin. It runs your agent or LLM application on example inputs and scores the tool calls and the answers. You write the checks as JUnit tests, and you can compare each run with a saved baseline in CI.
 
 It has integrations for Spring AI, Google ADK, LangChain4j, Koog, Embabel and the OpenAI SDK. For anything else, you pass in the inputs and outputs yourself. Dokimos runs locally and needs no account or server.
 

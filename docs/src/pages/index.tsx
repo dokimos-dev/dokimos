@@ -147,7 +147,7 @@ function HomepageHeader() {
         <div className={styles.heroCopy}>
           <span className={styles.eyebrow}>LLM evaluation for the JVM</span>
           <Heading as="h1" className={styles.heroTitle}>
-            Test AI agents and LLM applications in Java and Kotlin.
+            The LLM and agent evaluation framework for Java and Kotlin.
           </Heading>
           <p className={styles.heroSubtitle}>
             Dokimos runs your agent or LLM application on example inputs and scores the tool calls

@@ -1,5 +1,8 @@
 ---
 sidebar_position: 7
+title: "Evaluate AI agents and tool calls in Java and Kotlin"
+sidebar_label: "Agent Evaluation"
+description: "Check which tools an AI agent called, with which arguments, in which order, and whether it finished the task. With Java and Kotlin samples."
 ---
 
 # Agent Evaluation
@@ -50,7 +53,8 @@ var testCase = EvalTestCase.builder()
     .metadata("tasks", List.of("Search for flights", "Book a hotel"))
     .build();
 
-// 5. Pick the evaluators you need and run them
+// 5. Pick the evaluators you need and run them.
+//    ToolCorrectnessEvaluator compares only the names here. See its section to compare arguments too.
 var results = List.of(
     ToolCallValidityEvaluator.builder().build().evaluate(testCase),
     ToolCorrectnessEvaluator.builder().build().evaluate(testCase),
@@ -104,7 +108,8 @@ val testCase = agentTestCase {
     tasks("Search for flights", "Book a hotel")
 }
 
-// 5. Pick the evaluators you need and run them
+// 5. Pick the evaluators you need and run them.
+//    toolCorrectness compares only the names here. See its section to compare arguments too.
 val results = listOf(
     toolCallValidity().evaluate(testCase),
     toolCorrectness().evaluate(testCase),
@@ -194,8 +199,8 @@ ToolTrajectoryEvaluator trajectory = ToolTrajectoryEvaluator.builder()
 var testCase = EvalTestCase.builder()
     .actualOutput("toolCalls", trace.toolCalls())
     .expectedOutput("toolCalls", List.of(
-        ToolCall.of("search_flights", Map.of()),
-        ToolCall.of("book_hotel", Map.of())
+        ToolCall.of("search_flights", Map.of("origin", "JFK", "destination", "CDG")),
+        ToolCall.of("book_hotel", Map.of("city", "Paris", "nights", 5))
     ))
     .build();
 ```

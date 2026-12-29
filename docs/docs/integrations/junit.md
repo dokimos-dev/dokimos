@@ -1,5 +1,8 @@
 ---
 sidebar_position: 1
+title: "Test LLM apps in JUnit 5 and 6"
+sidebar_label: "JUnit Integration"
+description: "Run LLM evals as JUnit parameterized tests in Java or Kotlin, with examples from a JSON, JSONL or CSV file."
 ---
 
 # JUnit Integration
@@ -481,7 +484,7 @@ When a `@DatasetReporter` field is present, `@DatasetSource` forwards metadata t
 @DatasetSource(
     value = "classpath:datasets/support-qa.json",
     entries = {
-        @MetadataEntry(key = "model", value = "gpt-4"),
+        @MetadataEntry(key = "model", value = "gpt-5.4-mini"),
         @MetadataEntry(key = "temperature", value = "0")
     })
 void shouldAnswerSupportQuestions(Example example) {
@@ -489,7 +492,7 @@ void shouldAnswerSupportQuestions(Example example) {
 }
 ```
 
-The alternating-string form `metadata = {"model", "gpt-4", "temperature", "0"}` also works. When you set both, `entries` wins.
+The alternating-string form `metadata = {"model", "gpt-5.4-mini", "temperature", "0"}` also works. When you set both, `entries` wins.
 
 ## Run in CI/CD
 

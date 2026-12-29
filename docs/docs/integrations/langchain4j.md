@@ -1,5 +1,8 @@
 ---
 sidebar_position: 2
+title: "Evaluate LangChain4j applications"
+sidebar_label: "LangChain4j Integration"
+description: "Evaluate LangChain4j AI Services, RAG pipelines and tool calls with Dokimos in Java or Kotlin, and use a LangChain4j ChatModel as the judge."
 ---
 
 # LangChain4j Integration

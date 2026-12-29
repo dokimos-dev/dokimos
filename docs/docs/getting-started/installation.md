@@ -1,5 +1,8 @@
 ---
 sidebar_position: 1
+title: "Install Dokimos with Maven or Gradle"
+sidebar_label: "Installation"
+description: "Add Dokimos to a Java or Kotlin project with Maven or Gradle: the core library, the Kotlin DSL, JUnit, the BOM, and the modules for each AI framework."
 ---
 
 # Setup Dokimos in Java / Kotlin
@@ -9,7 +12,7 @@ import TabItem from '@theme/TabItem';
 
 This page shows you how to add Dokimos to a Java or Kotlin project. To start from an empty folder, follow the [Quickstart](./quickstart) instead.
 
-You only need one dependency to start: `dokimos-core`. Kotlin users add a second one for the DSL. Integrations (JUnit, LangChain4j, Spring AI, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, Embabel) are extra dependencies you add when you want them.
+You only need one dependency to start: `dokimos-core`. Kotlin users add a second one for the DSL. Integrations (JUnit, LangChain4j, Spring AI, Spring AI Alibaba, Google ADK for Java, Google ADK for Kotlin, Koog, Embabel, OpenAI Java SDK) are extra dependencies you add when you want them.
 
 ## Step 1: Add the core dependency
 
@@ -56,7 +59,7 @@ implementation "dev.dokimos:dokimos-kotlin:${dokimosVersion}"
 </TabItem>
 </Tabs>
 
-Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on dokimos.dev show the latest release. In the Markdown source, they contain a placeholder that you replace with it.
+Dokimos is published to Maven Central under the `dev.dokimos` group. The snippets on dokimos.dev show the latest release. In the source files on GitHub, they contain a placeholder that you replace with it.
 
 ## Step 2: Add an integration (optional)
 

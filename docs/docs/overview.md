@@ -1,5 +1,8 @@
 ---
 sidebar_position: 1
+title: "What is Dokimos? LLM evaluation for Java and Kotlin"
+sidebar_label: "Overview"
+description: "Dokimos is an open-source LLM and agent evaluation framework for Java and Kotlin. Score answers and tool calls, run evals in JUnit, and catch regressions in CI."
 ---
 
 import AgentPrompt from '@site/src/components/AgentPrompt';
@@ -8,9 +11,9 @@ import TabItem from '@theme/TabItem';
 
 # Dokimos Overview
 
-Dokimos lets you score, track, and regression-test the responses of your LLM application in Java and Kotlin, so you know when a prompt or model change made things better or worse.
+Dokimos is an open-source evaluation framework for LLM applications and AI agents in Java and Kotlin. It runs your app on example inputs and scores the answers and tool calls, so you know when a prompt or model change made things better or worse.
 
-It is an open-source evaluation framework. It works with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Embabel, or plain Java, and it helps you:
+It works with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, the OpenAI Java SDK, or any other client, and it helps you:
 
 1. Build and manage datasets in code, from files, or with custom sources
 2. Run experiments with built-in evaluators, or your own custom evaluators
@@ -20,9 +23,9 @@ It is an open-source evaluation framework. It works with Spring AI, Spring AI Al
 6. Run evals in a test-driven way with JUnit parameterized tests
 7. Track experiment results over time with an optional server and web UI
 
-Dokimos is framework agnostic. The core depends on no AI framework, so it works with any LLM client, or none at all. The Spring AI, Spring AI Alibaba, LangChain4j, Koog, and Embabel modules are thin, optional bridges that capture a run in one line. You never need them to use Dokimos.
+Dokimos is framework agnostic. The core depends on no AI framework, so it works with any LLM client, or none at all. The modules for these frameworks are thin, optional bridges that capture a run in one line. You never need them to use Dokimos.
 
-Dokimos brings the evaluation tooling that Python developers have to the Java ecosystem.
+If you know DeepEval or Ragas from Python, or want to see other tools for the JVM, read the [comparison](./comparison).
 
 ## See it run
 
@@ -163,9 +166,9 @@ Paste this prompt to get a first eval written against your own code.
 
 A task can return a real domain object, such as a record, a POJO, or a list. Dokimos compares it structurally, so numbers compare by value and formatting and key order do not count. You read it back type-safely in custom evaluators, LLM judges, tool-call results, and metadata. See the **[Structured and Typed Data](./evaluation/structured-typed-data.md)** guide for the whole pipeline in one place.
 
-## The production eval loop
+## Evaluation with the server
 
-The optional **[server](./server/overview)** closes the loop from a single run to a system that holds quality steady over time. You can:
+With the optional **[server](./server/overview)**, you can track quality over time and evaluate production traces. You can:
 
 - Hold datasets on the server and pin tests to a version with [server datasets](./server/datasets).
 - Fail a build when a run regresses against its baseline with the [CI regression gate](./server/ci-gate).
@@ -180,13 +183,15 @@ See the [server overview](./server/overview) for how the pieces fit together.
 
 Point a coding agent at the machine-readable docs. [llms.txt](https://dokimos.dev/llms.txt) indexes the documentation, and [llms-full.txt](https://dokimos.dev/llms-full.txt) is the whole thing in one file. Every page also has a Markdown version, linked from its footer under "For AI agents".
 
-## What's next
+## Roadmap {#whats-next}
 
-We are expanding Dokimos with features that make evaluation in Java easier:
+These topics come next. The order can change, and there are no fixed dates:
 
-- **More built-in evaluators**: Additional evaluators for common patterns like misuse detection and more.
-- **Test Data Generation**: Use LLMs to generate synthetic test datasets for evaluation.
-- **SPI (Service Provider Interface)**: Plug in custom implementations for storage, metrics, and reporting.
-- **CLI**: Command-line tools for running experiments, managing datasets, and generating reports.
+- **Stable APIs**: Make the modules and features that are still [experimental](./api-stability#experimental-parts) stable, such as Google ADK, MCP servers and simulated users.
+- **New framework versions**: Support new major versions of Spring AI, LangChain4j, Google ADK, Koog and Embabel.
+- **Clearer failure messages**: Show why a check failed, without debugging the test.
+- **Kotlin**: More examples for Kotlin and the Gradle Kotlin DSL in the documentation.
 
-Want to see something else? [Open an issue](https://github.com/dokimos-dev/dokimos/issues) or contribute!
+A command line tool and more extension points, for example for storage, are ideas without a plan. If you need one of them, or something else, [open an issue](https://github.com/dokimos-dev/dokimos/issues).
+
+If you want to contribute, look for issues marked [contributions-welcome](https://github.com/dokimos-dev/dokimos/labels/contributions-welcome). The [changelog](./changelog) lists what was released.

@@ -10,7 +10,7 @@
     <packaging>pom</packaging>
 
     <name>Dokimos :: Parent POM</name>
-    <description>Evaluation Framework for LLM applications in Java</description>
+    <description>LLM and agent evaluation framework for Java and Kotlin</description>
     <url>https://github.com/dokimos-dev/dokimos/tree/master</url>
 
     <licenses>

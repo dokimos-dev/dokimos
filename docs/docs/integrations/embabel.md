@@ -1,5 +1,8 @@
 ---
 sidebar_position: 6
+title: "Evaluate Embabel agents"
+sidebar_label: "Embabel Integration"
+description: "Record an Embabel agent run and score its tool calls and result with Dokimos. Needs Java 21."
 ---
 
 # Embabel Integration

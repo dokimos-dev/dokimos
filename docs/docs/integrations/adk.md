@@ -1,5 +1,8 @@
 ---
 sidebar_position: 8
+title: "Evaluate Google ADK agents in Java and Kotlin"
+sidebar_label: "Google ADK Integration"
+description: "Evaluate agents built with Google ADK for Java or ADK for Kotlin: record tool calls and workflows, score them, and run the evals in JUnit."
 ---
 
 # Google ADK Integration
@@ -28,7 +31,7 @@ Dokimos ships two dedicated modules:
 Add `dokimos-adk-java` (for ADK Java) or `dokimos-adk-kotlin` (for ADK Kotlin) to your project. The ADK artifacts are `provided` dependencies so you bring the ADK version your application already uses.
 
 :::info ADK 2.0 compatibility
-Starting with this version, `dokimos-adk-java` and `dokimos-adk-kotlin` target **ADK 2.0+** (built on `Node` and `Workflow` APIs). If your application is still on ADK 1.x, use Dokimos `0.31.0`.
+From Dokimos 0.32.0 on, `dokimos-adk-java` and `dokimos-adk-kotlin` need **ADK 2.0 or later** (built on `Node` and `Workflow` APIs). Only if your application is still on ADK 1.x, use the old Dokimos version 0.31.0.
 :::
 
 <Tabs groupId="lang" defaultValue="java">

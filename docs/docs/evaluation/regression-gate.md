@@ -1,6 +1,8 @@
 ---
 sidebar_position: 8
-title: Regression gate (server-free)
+title: "Regression gate: fail the build when LLM quality drops"
+sidebar_label: "Regression gate (server-free)"
+description: "Compare LLM evals with a committed baseline in JUnit, and fail the build when quality drops. How the gate decides, and how often it was wrong in our benchmark."
 ---
 
 # Regression gate (server-free)

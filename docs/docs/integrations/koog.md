@@ -1,10 +1,13 @@
 ---
 sidebar_position: 4
+title: "Evaluate Koog agents in Kotlin"
+sidebar_label: "Koog Integration"
+description: "Evaluate Koog agents and RAG pipelines with a Kotlin DSL: run a dataset, score answers and tool calls, and use a Koog agent as the judge."
 ---
 
 # Koog Integration
 
-Evaluate [Koog](https://github.com/koog-ai/koog) agents and RAG pipelines with the Dokimos Kotlin DSL, all in Kotlin.
+Evaluate [Koog](https://github.com/JetBrains/koog) agents and RAG pipelines with the Dokimos Kotlin DSL, all in Kotlin.
 
 This page shows you how to turn a Koog agent into a judge, run an experiment over a dataset, score answers, run agent calls without blocking a thread, and evaluate a RAG pipeline.
 

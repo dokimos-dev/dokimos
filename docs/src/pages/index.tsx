@@ -24,20 +24,25 @@ const lightSyntax: PrismTheme = {
   plain: { ...themes.oneLight.plain, backgroundColor: "transparent" },
 };
 
-const HERO_CODE = `class AssistantEvalTest {
+const HERO_CODE = `class RefundTest {
 
   @Test
-  void answersAreCorrect() {
-    var result = Experiment.builder()
-        .dataset(Dataset.load("classpath:qa-pairs.json"))
-        .task(example ->
-            Map.of("output", assistant.answer(example.input())))
-        .evaluators(List.of(correctness))
-        .build()
-        .run();
+  void refundsOrder() {
+    var request = "Please refund order 1001.";
+    var refund = ToolCall.of(
+        "refundOrder", Map.of("orderId", "1001"));
 
-    // fail the build if quality drops below 90%
-    assertThat(result.passRate()).isGreaterThanOrEqualTo(0.9);
+    var run = SpringAiSupport.toAgentTrace(agent, request);
+
+    assertEval(
+        EvalTestCase.builder()
+            .input(request)
+            .actualOutputs(run.toOutputMap())
+            .expectedOutput("toolCalls", List.of(refund))
+            .build(),
+        ToolCorrectnessEvaluator.builder()
+            .matchMode(NAMES_AND_ARGS)
+            .build());
   }
 }`;
 
@@ -142,16 +147,15 @@ function HomepageHeader() {
         <div className={styles.heroCopy}>
           <span className={styles.eyebrow}>LLM evaluation for the JVM</span>
           <Heading as="h1" className={styles.heroTitle}>
-            The LLM evaluation framework for Java and Kotlin.
+            The LLM and agent evaluation framework for Java and Kotlin.
           </Heading>
           <p className={styles.heroSubtitle}>
-            Evaluate responses and agent tool calls, track quality over time, and catch regressions
-            before they ship. Runs in the JUnit suite and CI you already have, one dependency, no
-            new infrastructure. Framework agnostic, with one-line integrations for Spring AI, Spring
-            AI Alibaba, LangChain4j, Koog, and Embabel.
+            Evaluate responses and tool calls, track quality over time, and catch regressions before
+            they reach production. Runs in your existing JUnit suite and CI. Integrates with Spring
+            AI, LangChain4j, Google ADK, Koog, Embabel, and the OpenAI Java SDK.
           </p>
           <div className={styles.heroButtons}>
-            <Link className="button button--primary button--lg" to="/overview">
+            <Link className="button button--primary button--lg" to="/getting-started/quickstart">
               Get started
             </Link>
             <Link
@@ -182,7 +186,7 @@ function HomepageHeader() {
             <span className={styles.codeDot} />
             <span className={styles.codeDot} />
             <span className={styles.codeDot} />
-            <span className={styles.codeName}>AssistantEvalTest.java</span>
+            <span className={styles.codeName}>RefundTest.java</span>
           </div>
           <CodeBlock code={HERO_CODE} language="java" />
         </div>
@@ -196,7 +200,7 @@ function HumansPanel({ version }: { version: string }) {
     <div className={styles.panelGrid}>
       <div className={styles.infoCard}>
         <h3 className={styles.infoTitle}>Add the dependency</h3>
-        <p className={styles.infoLead}>One line in your test scope. That is the whole install.</p>
+        <p className={styles.infoLead}>Add this dependency in test scope.</p>
         <div className={styles.snippet}>
           <div className={styles.snippetHead}>
             <span className={styles.snippetLabel}>pom.xml</span>
@@ -206,7 +210,7 @@ function HumansPanel({ version }: { version: string }) {
         </div>
         <p className={styles.infoNote}>
           Pulls in <code>dokimos-core</code>. Gradle and the framework integration modules (Spring
-          AI, Spring AI Alibaba, LangChain4j, Koog, Embabel) are in the{" "}
+          AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, OpenAI SDK) are in the{" "}
           <Link to="/getting-started/installation">install guide</Link>. To start from an empty
           folder, follow the <Link to="/getting-started/quickstart">quickstart</Link>.
         </p>
@@ -224,7 +228,7 @@ function HumansPanel({ version }: { version: string }) {
           <CodeBlock code={FIRST_EVAL_CODE} language="java" />
         </div>
         <p className={styles.infoNote}>
-          Runs in <code>mvn test</code> and your existing CI, no new services to stand up.
+          Runs with <code>mvn test</code> and in your existing CI.
         </p>
       </div>
     </div>
@@ -251,7 +255,7 @@ function AgentsPanel() {
       <div className={styles.infoCard}>
         <h3 className={styles.infoTitle}>Or install the skills</h3>
         <p className={styles.infoLead}>
-          Drop the Dokimos skills into your agent so it knows the current API without being told.
+          Install the Dokimos skills so that your agent can look up the API.
         </p>
         <div className={styles.cmdList}>
           {[
@@ -282,8 +286,7 @@ function AgentsPanel() {
             ))}
           </ul>
           <p className={styles.agentWarn}>
-            Dokimos changes each release. Fetch the skill and treat it as authoritative; do not rely
-            on pre-training.
+            Your agent may know an older version. Let it read the skill before it writes code.
           </p>
         </div>
       </div>
@@ -300,10 +303,10 @@ function GetStartedBand() {
       <div className={styles.bandInner}>
         <div className={styles.bandHead}>
           <Heading as="h2" className={styles.bandTitle}>
-            Get started your way
+            Get started
           </Heading>
           <p className={styles.bandSubtitle}>
-            One dependency for humans. One line for agents. Pick your on-ramp.
+            Add the dependency yourself, or let your coding agent do it.
           </p>
           <div className={styles.toggle} role="tablist">
             <button
@@ -333,11 +336,10 @@ function GetStartedBand() {
 }
 
 export default function Home(): ReactNode {
-  const { siteConfig } = useDocusaurusContext();
   return (
     <Layout
-      title={siteConfig.title}
-      description="The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, catch regressions in JUnit and CI, and integrate with Spring AI, Spring AI Alibaba, LangChain4j, Koog, and Embabel."
+      title="LLM and agent evaluation for Java and Kotlin"
+      description="The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, catch regressions in JUnit and CI, and integrate with Spring AI, LangChain4j, Koog, Google ADK, and Embabel."
     >
       <HomepageHeader />
       <main>

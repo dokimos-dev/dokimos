@@ -1,5 +1,8 @@
 ---
 sidebar_position: 7
+title: "Evaluate apps on the OpenAI Java SDK"
+sidebar_label: "OpenAI Java SDK Integration"
+description: "Evaluate an agent built directly on the OpenAI Java SDK, without another framework, and score its answers and tool calls."
 ---
 
 # OpenAI Java SDK Integration

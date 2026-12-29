@@ -120,7 +120,7 @@ docker run -d \
 
 ### Kubernetes
 
-A Helm chart is planned. For now, use standard Kubernetes manifests with the Docker image and configure via environment variables.
+Use standard Kubernetes manifests with the Docker image, and configure the server with environment variables. See [Run it on Kubernetes](https://dokimos.dev/server/deployment#run-it-on-kubernetes).
 
 ## API Documentation
 

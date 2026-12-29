@@ -29,7 +29,9 @@ knowledge disagree, the page is correct.
 2. Add the dependency in TEST scope: Maven dev.dokimos:dokimos-junit (it pulls in
    dokimos-core), or Gradle testImplementation("dev.dokimos:dokimos-junit:<version>"). Use
    dokimos-core alone only for standalone (non-test) runs. Add a framework module only if
-   the app uses it: dokimos-spring-ai, dokimos-langchain4j, or dokimos-koog.
+   the app uses it: dokimos-spring-ai, dokimos-spring-ai-agent, dokimos-spring-ai-alibaba,
+   dokimos-langchain4j, dokimos-koog, dokimos-adk-java, dokimos-adk-kotlin, dokimos-embabel,
+   or dokimos-openai. Kotlin projects can add dokimos-kotlin for the DSL.
 3. Identify what to evaluate by reading the app. RAG or Q&A over retrieved context: use
    faithfulness, contextual relevance, hallucination, correctness. A tool-using agent:
    capture the run as an AgentTrace and use the agent evaluators (tool-call validity, tool
@@ -40,20 +42,24 @@ knowledge disagree, the page is correct.
 4. Read the matching page below (full text in llms-full.txt) before writing code: getting
    started and installation; the evaluators reference; agent and tool-call evaluation,
    which also covers the Spring AI, Spring AI Alibaba, LangChain4j, Koog, Embabel, and OpenAI
-   trace extractors;
+   trace extractors (for Google ADK, read the ADK integration page);
    structured and typed data (Task.typed, StructuralMatchEvaluator, actualOutputAs,
    resultJson/resultAs); datasets; experiments; the JUnit integration (@DatasetSource,
    Assertions.assertEval).
 5. Write ONE eval first and make it run in the existing test suite. For CI, assert a
    threshold (for example assertThat(result.passRate()).isGreaterThan(0.9) or
-   Assertions.assertEval(testCase, evaluator)) so the build fails when quality drops. Tell
-   the user how to run it (mvn test or ./gradlew test).
+   Assertions.assertEval(testCase, evaluator)) so the build fails when quality drops.
+   To compare with a saved baseline instead, use Assertions.assertNoRegression(experiment);
+   see the regression gate page. Tell the user how to run it (mvn test or ./gradlew test).
 
 ## Rules
 
 - LLM-judge evaluators need a JudgeLM; deterministic ones (validity, correctness,
   trajectory, tool error, tool efficiency, exact match, regex) do not. Prefer deterministic
   evaluators for CI gates.
+- To check argument values, such as the right order ID, use ToolCorrectnessEvaluator with
+  MatchMode.NAMES_AND_ARGS, or ToolTrajectoryEvaluator with MatchMode.STRICT, and give the
+  real expected arguments. The default of ToolCorrectnessEvaluator compares only the names.
 - Agent evaluators read specific EvalTestCase keys (toolCalls, tools, tasks). Use
   AgentTrace.toTestCase(...) or a framework extractor rather than wiring keys by hand.
 - Do not invent evaluator names or builder methods. If unsure, fetch the evaluators or
@@ -89,8 +95,8 @@ async function latestReleaseVersion(fallback: string): Promise<string> {
 }
 
 const config: Config = {
-  title: "Dokimos | LLM Evaluation Framework for Java",
-  tagline: "An Evaluation Framework for LLM applications in Java.",
+  title: "Dokimos",
+  tagline: "LLM and agent evaluation for Java and Kotlin",
   favicon: "img/favicon.ico",
   staticDirectories: ["public", "static"],
 
@@ -145,6 +151,9 @@ const config: Config = {
         theme: {
           customCss: "./src/css/custom.css",
         },
+        sitemap: {
+          ignorePatterns: ["/search"],
+        },
       } satisfies Preset.Options,
     ],
   ],
@@ -152,16 +161,17 @@ const config: Config = {
   plugins: [
     [
       // Generates /llms.txt, /llms-full.txt, and a .md per page.
-      "docusaurus-plugin-llms",
+      "./plugins/llms-pages.js",
       {
         title: "Dokimos",
         description:
-          "The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, run evals in JUnit and CI, and integrate with Spring AI, Spring AI Alibaba, LangChain4j, Koog, and Embabel.",
+          "The LLM evaluation framework for Java and Kotlin. Evaluate responses and agent tool calls, run evals in JUnit and CI, and integrate with Spring AI, Spring AI Alibaba, LangChain4j, Koog, Google ADK, Embabel, and the OpenAI Java SDK.",
         generateMarkdownFiles: true,
         rootContent: LLMS_ROOT_CONTENT,
         fullRootContent: LLMS_ROOT_CONTENT,
         includeOrder: [
           "overview.md",
+          "comparison.md",
           "getting-started/*.md",
           "evaluation/agent-evaluation.md",
           "evaluation/*.md",

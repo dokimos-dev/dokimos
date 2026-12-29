@@ -4,8 +4,10 @@ import java.util.List;
 
 /**
  * Result of comparing a baseline set of runs against a candidate set. Side pass rates cover each
- * side's full item set; significance is computed on the paired (shared) items. Item-level counts
- * are significance-gated; {@link #hasRegressions()} is the canonical gate predicate.
+ * side's full item set; significance and the regressed and improved flags are computed on the paired
+ * (shared) items, so {@code passRateDelta} can have the opposite sign when items were added or
+ * removed. Item-level counts are significance-gated; {@link #hasRegressions()} is the canonical gate
+ * predicate.
  */
 public record RunComparisonResult(
         double baselinePassRate,

@@ -267,6 +267,28 @@ class RegressionGateTest {
     }
 
     @Test
+    void newFailingItemsDoNotTurnAnImprovementIntoARegression() {
+        // The same 20 items go from 10 to 18 passes. The 20 new items all fail, so the rate over all
+        // items falls from 50% to 45%.
+        List<ItemResult> baseItems = new ArrayList<>();
+        List<ItemResult> candItems = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            baseItems.add(item(i, ev("correctness", i < 10 ? 1.0 : 0.0, 0.7)));
+            candItems.add(item(i, ev("correctness", i < 18 ? 1.0 : 0.0, 0.7)));
+        }
+        for (int i = 20; i < 40; i++) {
+            candItems.add(item(i, ev("correctness", 0.0, 0.7)));
+        }
+        BaselineFile baseline = BaselineStore.project(experiment(baseItems), GateConfig.defaults());
+        GateVerdict verdict = RegressionGate.evaluate(experiment(candItems), baseline, GateConfig.defaults());
+
+        assertThat(verdict.status()).isEqualTo("PASS");
+        assertThat(verdict.passRateDelta()).isEqualTo(-0.05);
+        assertThat(verdict.addedCount()).isEqualTo(20);
+        assertThat(verdict.improvedCount()).isEqualTo(8);
+    }
+
+    @Test
     void casesAreDedupedByKeyAcrossBothGuards() {
         // Item 0 breaks on BOTH evaluators; the key must appear once with both drops present.
         List<ItemResult> baseItems = new ArrayList<>();

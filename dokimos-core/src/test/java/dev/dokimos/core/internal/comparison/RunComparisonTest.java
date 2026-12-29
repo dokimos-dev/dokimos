@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class RunComparisonTest {
 
@@ -543,6 +545,108 @@ class RunComparisonTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(added.key()).isEqualTo("item-2");
+    }
+
+    // Both sides share 20 items, of which the given number pass. The extra items exist on one side only.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        // name, baseline: shared passed, extra passed, extra failed, candidate: the same, rates, flags
+        "easier items added,      10,  0,  0,  2, 38,  2, 0.5, 0.666667, true,  false",
+        "failing items added,     10,  0,  0, 18,  0, 20, 0.5, 0.45,     false, true",
+        "failing items removed,   18,  0, 40, 10,  0,  0, 0.3, 0.5,      true,  false",
+        "passing items removed,    2, 40,  0, 10,  0,  0, 0.7, 0.5,      false, true",
+        "worse on the same items, 10,  0,  0,  2,  0,  0, 0.5, 0.1,      true,  false",
+        "better on the same items, 2,  0,  0, 10,  0,  0, 0.1, 0.5,      false, true",
+        "shared items equal,      10,  0,  0, 10,  0, 40, 0.5, 0.166667, false, false",
+        "one shared item worse,   10,  0,  0,  9,  0, 40, 0.5, 0.15,     false, false"
+    })
+    void passRateDirectionComesFromTheSharedItems(
+            String name,
+            int baselineShared,
+            int baselineExtraPassed,
+            int baselineExtraFailed,
+            int candidateShared,
+            int candidateExtraPassed,
+            int candidateExtraFailed,
+            double baselinePassRate,
+            double candidatePassRate,
+            boolean regressed,
+            boolean improved) {
+        RunComparisonResult result = byInput()
+                .compare(
+                        sharedAndExtra("old", baselineShared, baselineExtraPassed, baselineExtraFailed),
+                        sharedAndExtra("new", candidateShared, candidateExtraPassed, candidateExtraFailed));
+
+        // The shown rates still cover all items of each side.
+        assertThat(result.baselinePassRate()).isEqualTo(baselinePassRate);
+        assertThat(result.candidatePassRate()).isEqualTo(candidatePassRate);
+        assertThat(result.passRateDelta()).isCloseTo(candidatePassRate - baselinePassRate, within(1e-6));
+        assertThat(result.removedCount()).isEqualTo(baselineExtraPassed + baselineExtraFailed);
+        assertThat(result.addedCount()).isEqualTo(candidateExtraPassed + candidateExtraFailed);
+        assertThat(result.passRateSignificance().method()).isEqualTo("mcnemar");
+        assertThat(result.passRateSignificance().significant()).isEqualTo(regressed || improved);
+
+        assertThat(result.passRateRegressed()).isEqualTo(regressed);
+        assertThat(result.passRateImproved()).isEqualTo(improved);
+        assertThat(result.hasRegressions()).isEqualTo(regressed);
+    }
+
+    @Test
+    void addedItemsDoNotHideAPassRateDropWhenNoScoreMoved() {
+        // Eight of 20 shared items stop passing with the same score, and 40 passing items are added:
+        // 8/20 = 0.4 before, 40/60 = 0.67 after. Only the pass rate can show the regression.
+        List<ItemResult> baseline = new ArrayList<>();
+        List<ItemResult> candidate = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            baseline.add(thresholdItem("q" + i, 0.7, i < 8 ? 0.6 : 0.8));
+            candidate.add(thresholdItem("q" + i, 0.7, 0.8));
+        }
+        for (int i = 0; i < 40; i++) {
+            candidate.add(thresholdItem("new" + i, 0.7, 0.6));
+        }
+
+        RunComparisonResult result =
+                byInput().compare(List.of(new RunResult(0, baseline)), List.of(new RunResult(0, candidate)));
+
+        assertThat(result.passRateSignificance().method()).isEqualTo("permutation");
+        assertThat(result.passRateDelta()).isCloseTo(0.266667, within(1e-6));
+        assertThat(result.passRateRegressed()).isTrue();
+        assertThat(result.passRateImproved()).isFalse();
+        assertThat(result.hasRegressions()).isTrue();
+        assertThat(result.regressedCount()).isEqualTo(8);
+    }
+
+    @Test
+    void passRateHasNoDirectionWithoutSharedItems() {
+        List<ItemResult> baseline = new ArrayList<>();
+        List<ItemResult> candidate = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            baseline.add(binaryItemKeyed("old" + i, true));
+            candidate.add(binaryItemKeyed("new" + i, false));
+        }
+
+        RunComparisonResult result =
+                byInput().compare(List.of(new RunResult(0, baseline)), List.of(new RunResult(0, candidate)));
+
+        assertThat(result.passRateDelta()).isEqualTo(-1.0);
+        assertThat(result.passRateRegressed()).isFalse();
+        assertThat(result.passRateImproved()).isFalse();
+        assertThat(result.hasRegressions()).isFalse();
+    }
+
+    private static RunComparison byInput() {
+        return RunComparison.builder().itemKey(item -> item.example().input()).build();
+    }
+
+    private static List<RunResult> sharedAndExtra(String side, int sharedPassed, int extraPassed, int extraFailed) {
+        List<ItemResult> items = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            items.add(binaryItemKeyed("shared" + i, i < sharedPassed));
+        }
+        for (int i = 0; i < extraPassed + extraFailed; i++) {
+            items.add(binaryItemKeyed(side + i, i < extraPassed));
+        }
+        return List.of(new RunResult(0, items));
     }
 
     @Test

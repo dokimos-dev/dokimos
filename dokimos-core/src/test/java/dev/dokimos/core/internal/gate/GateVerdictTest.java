@@ -166,6 +166,32 @@ class GateVerdictTest {
     }
 
     @Test
+    void markdownDoesNotGiveTheOverallChangeAsTheDropOnTheSharedItems() {
+        // The rate over all items rose by 17 points because items were added.
+        GateVerdict broad = new GateVerdict(
+                "FAIL",
+                false,
+                "positional",
+                0.5,
+                0.67,
+                0.17,
+                true,
+                0,
+                0,
+                0,
+                20,
+                40,
+                0,
+                List.of(),
+                List.of(),
+                false,
+                true,
+                List.of());
+
+        assertThat(broad.toMarkdown()).contains("pass rate dropped across the shared items");
+    }
+
+    @Test
     void markdownForCoverageLossFailDoesNotFabricateABroadRegressionLine() {
         // A removed-evaluator FAIL has empty regressedEvaluators, empty cases, and no significant
         // pass-rate drop. The cause lives in Warnings; the cases area must stay silent rather than

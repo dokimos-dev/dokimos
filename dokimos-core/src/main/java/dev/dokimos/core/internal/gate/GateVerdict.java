@@ -417,9 +417,12 @@ public record GateVerdict(
             }
             return sb.toString();
         }
-        long drop = passRateDelta != null ? pctRound(-passRateDelta) : 0L;
+        // The pass rates cover all items, so their difference is the drop on the shared items only if no
+        // item was added or removed.
+        String drop =
+                passRateDelta != null && addedCount + removedCount == 0 ? " " + pctRound(-passRateDelta) + " pts" : "";
         String p = significant ? "<alpha" : "n/a";
-        return "Broad pass-rate regression: pass rate dropped " + drop + " pts across the shared items (p=" + p + ").";
+        return "Broad pass-rate regression: pass rate dropped" + drop + " across the shared items (p=" + p + ").";
     }
 
     private static String caseLabel(RegressedCase c) {

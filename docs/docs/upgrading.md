@@ -10,6 +10,14 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.5.0
+
+Most projects only need the new version number.
+
+If you use the regression gate and changed your dataset since the baseline, the gate can now decide differently. Whether the pass rate got better or worse depends only on the items in both runs. Baseline files still work.
+
+The failure texts of some evaluators contain more detail, such as values from tool calls. If your CI logs are public, check that they contain no secrets.
+
 ## From 1.4.2
 
 Two evaluators no longer guess when the judge gives a score outside 0 to 1:

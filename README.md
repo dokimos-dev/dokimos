@@ -48,13 +48,13 @@ Dokimos requires Java 17 or later. Add the JUnit module and the module for your 
 <dependency>
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-junit</artifactId>
-    <version>1.5.0</version>
+    <version>1.6.0</version>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>dev.dokimos</groupId>
     <artifactId>dokimos-spring-ai</artifactId>
-    <version>1.5.0</version>
+    <version>1.6.0</version>
     <scope>test</scope>
 </dependency>
 ```

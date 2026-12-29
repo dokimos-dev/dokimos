@@ -34,7 +34,8 @@ public class Assertions {
             var result = evaluator.evaluate(testCase);
             if (!result.success()) {
                 throw new AssertionError("Evaluation '%s' failed: score=%.2f (threshold=%.2f), reason=%s"
-                                .formatted(result.name(), result.score(), evaluator.threshold(), result.reason())
+                                .formatted(
+                                        result.name(), result.score(), evaluator.threshold(), withBars(result.reason()))
                         + line("Input:   ", testCase.inputs(), "input")
                         + line("Expected:", testCase.expectedOutputs(), "output")
                         + line("Actual:  ", testCase.actualOutputs(), "output"));
@@ -59,7 +60,11 @@ public class Assertions {
                     : MAX_VALUE_LENGTH;
             value = value.substring(0, end) + "...";
         }
-        return "\n  " + label + " " + value.replaceAll("\\R", "\n            | ");
+        return "\n  " + label + " " + withBars(value);
+    }
+
+    private static String withBars(String text) {
+        return text == null ? null : text.replaceAll("\\R", "\n            | ");
     }
 
     /**

@@ -100,6 +100,9 @@ class NumericMatchEvaluatorTest {
 
         var longText = evaluator.evaluate(testCase("x".repeat(100_000), "10"));
         assertThat(longText.reason()).hasSizeLessThan(400);
+
+        var command = evaluator.evaluate(testCase("\n::error::fake\n##[error]10 dollars", "10"));
+        assertThat(command.reason()).doesNotContain("\n", "##");
     }
 
     @Test

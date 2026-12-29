@@ -4,6 +4,7 @@ import dev.dokimos.core.BaseEvaluator;
 import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.EvalTestCaseParam;
+import dev.dokimos.core.internal.LogTexts;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -90,11 +91,8 @@ public class NumericMatchEvaluator extends BaseEvaluator {
     }
 
     private static String notANumber(String side, String output) {
-        String text = output;
-        if (text != null && text.codePointCount(0, text.length()) > MAX_TEXT_IN_REASON) {
-            text = text.substring(0, text.offsetByCodePoints(0, MAX_TEXT_IN_REASON)) + "...";
-        }
-        return "The %s output is not a number, or is too large or too precise to compare: %s.".formatted(side, text);
+        return "The %s output is not a number, or is too large or too precise to compare: %s."
+                .formatted(side, LogTexts.oneLine(output, MAX_TEXT_IN_REASON));
     }
 
     /** Parses an output as a number, or returns {@code null} if it is not one or its size is extreme. */

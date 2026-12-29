@@ -320,7 +320,7 @@ mvn exec:java -pl dokimos-examples \
 mvn test -pl dokimos-examples -Dtest=WhiskyAgentEvaluationTest
 ```
 
-### 15. MCP Server Evaluation
+### 16. MCP Server Evaluation
 
 [dev.dokimos.examples.mcp.McpServerExample](./src/main/java/dev/dokimos/examples/mcp/McpServerExample.java)
 
@@ -332,6 +332,53 @@ same in JUnit. No API key is needed.
 mvn exec:exec -pl dokimos-examples -Dexec.executable=java \
   -Dexec.args="-cp %classpath dev.dokimos.examples.mcp.McpServerExample"
 ```
+
+### 17. Koog Evaluation Example
+
+[dev.dokimos.examples.koog.KoogEvaluationExample](./src/main/kotlin/dev/dokimos/examples/koog/KoogEvaluationExample.kt)
+
+Evaluates a Koog `AIAgent` with the Dokimos Kotlin DSL:
+
+- Creates a generation agent and a separate judge agent, and wraps the judge with `asJudge`
+- Scores answers to customer-support questions with `exactMatch` and two LLM judges (`Answer Quality` and `Conciseness`)
+
+**Setup**:
+
+```bash
+export OPENAI_API_KEY='your-api-key-here'
+```
+
+**Run**:
+
+```bash
+mvn exec:java -pl dokimos-examples \
+  -Dexec.mainClass="dev.dokimos.examples.koog.KoogEvaluationExampleKt"
+```
+
+### 18. Koog RAG Evaluation
+
+[dev.dokimos.examples.koog.KoogRagExample](./src/main/kotlin/dev/dokimos/examples/koog/KoogRagExample.kt)
+
+Evaluates a RAG pipeline that uses Koog's in-memory embedding storage:
+
+- Embeds and stores documents with `InMemoryDocumentEmbeddingStorage` and `LLMEmbedder`
+- Retrieves the two most relevant documents per question and answers with a Koog `AIAgent`
+- Scores the answer with an LLM judge and `faithfulness`, using the retrieved documents as the `context`
+
+**Setup**:
+
+```bash
+export OPENAI_API_KEY='your-api-key-here'
+```
+
+**Run**:
+
+```bash
+mvn exec:java -pl dokimos-examples \
+  -Dexec.mainClass="dev.dokimos.examples.koog.KoogRagExampleKt"
+```
+
+See the [Koog integration guide](https://dokimos.dev/integrations/koog) for the adapter API.
 
 ## Building the Examples
 

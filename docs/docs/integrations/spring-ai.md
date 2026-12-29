@@ -580,7 +580,7 @@ val resultTask: AsyncTask = SpringAiSupport.reactiveTask { example ->
 
 An agent trace is the record of one agent run: every tool call with its arguments and result, and the final answer. The [agent evaluators](../evaluation/agent-evaluation) score that trace. Dokimos records it from your `ChatClient`, so you don't need to change the agent or its tools.
 
-### Check one request in a test
+### Evaluate a single request
 
 This JUnit test sends one request to the agent and compares its tool calls with the expected ones. The test calls your real model and tools, so use test versions of tools that change data.
 
@@ -601,7 +601,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 @Test
-void refundsTheOrder() {
+void refundsOrder() {
     String request = "Please refund order 1001.";
 
     AgentTrace run = SpringAiSupport.toAgentTrace(chatClient, request);
@@ -628,7 +628,7 @@ import dev.dokimos.springai.SpringAiSupport
 import org.junit.jupiter.api.Test
 
 @Test
-fun `refunds the order`() {
+fun `refunds order`() {
     val request = "Please refund order 1001."
 
     val run = SpringAiSupport.toAgentTrace(chatClient, request)
@@ -651,7 +651,7 @@ fun `refunds the order`() {
 
 Compile your tools with the `-parameters` option. Spring Boot's parent POM and Gradle plugin set it. Without it, the model sees the argument as `arg0`.
 
-### Check a whole dataset
+### Evaluate a dataset
 
 `SpringAiSupport.agentTask(chatClient)` sends each example of a dataset to the client and returns the trace:
 

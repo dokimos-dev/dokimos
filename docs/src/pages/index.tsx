@@ -27,7 +27,7 @@ const lightSyntax: PrismTheme = {
 const HERO_CODE = `class RefundTest {
 
   @Test
-  void refundsTheOrder() {
+  void refundsOrder() {
     var request = "Please refund order 1001.";
     var refund = ToolCall.of(
         "refundOrder", Map.of("orderId", "1001"));
@@ -85,11 +85,7 @@ const pomCode = (version: string) => `<dependency>
 const AGENT_ONELINER =
   "Fetch https://dokimos.dev/llms.txt and follow its instructions to add Dokimos evals to this project.";
 
-const PROOF_POINTS = [
-  "Runs in JUnit and CI",
-  "Works without a framework too",
-  "MIT · Maven Central",
-];
+const PROOF_POINTS = ["Runs in JUnit and CI", "Framework agnostic", "MIT · Maven Central"];
 
 const ENDPOINTS = [
   { href: "/llms.txt", label: "/llms.txt", note: "start here" },
@@ -154,10 +150,9 @@ function HomepageHeader() {
             The LLM and agent evaluation framework for Java and Kotlin.
           </Heading>
           <p className={styles.heroSubtitle}>
-            Dokimos runs your agent or LLM application on example inputs and scores the tool calls
-            and the answers. Write the checks as JUnit tests, and compare each run with a saved
-            baseline in CI. Integrations for Spring AI, Google ADK, LangChain4j, Koog, Embabel and
-            the OpenAI SDK.
+            Evaluate responses and tool calls, track quality over time, and catch regressions before
+            they reach production. Runs in your existing JUnit suite and CI. Integrates with Spring
+            AI, LangChain4j, Google ADK, Koog, Embabel, and the OpenAI Java SDK.
           </p>
           <div className={styles.heroButtons}>
             <Link className="button button--primary button--lg" to="/getting-started/quickstart">

@@ -23,11 +23,15 @@
   <a href="https://www.oracle.com/java/"><img src="https://img.shields.io/badge/Java-17%2B-orange" alt="Java 17+"></a>
 </p>
 
-Dokimos is an open-source framework for testing AI agents and LLM applications in Java and Kotlin. It runs your agent or LLM application on example inputs and scores the tool calls and the answers. You write the checks as JUnit tests, and you can compare each run with a saved baseline in CI.
+Dokimos is an open-source evaluation framework for AI agents and LLM applications in Java and Kotlin, including RAG. It runs your application on example inputs and scores the tool calls and the answers. You write the checks as JUnit tests, and you can compare each run with a saved baseline in CI.
 
 It has integrations for Spring AI, Google ADK, LangChain4j, Koog, Embabel and the OpenAI SDK. For anything else, you pass in the inputs and outputs yourself. Dokimos runs locally and needs no account or server.
 
+Dokimos needs Java 17 or later. To try it without an agent or an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart).
+
 ## Example
+
+### Check what an agent did
 
 This test sends one request to a Spring AI agent and checks which tool it calls, and with which arguments. It needs no second model as a judge.
 
@@ -79,7 +83,33 @@ fun `refunds the order`() {
 }
 ```
 
-With [Koog](https://dokimos.dev/integrations/koog), [Google ADK](https://dokimos.dev/integrations/adk) or another framework, only the part that records the run is different.
+With another framework, only the part that records the run is different. For a LangChain4j AI Service that returns `Result<String>`, it is `LangChain4jSupport.toAgentTrace(result)`. See the guides for [LangChain4j](https://dokimos.dev/integrations/langchain4j), [Koog](https://dokimos.dev/integrations/koog) and [Google ADK](https://dokimos.dev/integrations/adk).
+
+### Check an answer
+
+The wording of an answer can differ every time, so a second model compares it with the expected one:
+
+```java
+@ParameterizedTest
+@DatasetSource(json = """
+        {"examples": [
+          {"input": "How long can I return an order?", "expectedOutput": "30 days"},
+          {"input": "Do you ship to Norway?", "expectedOutput": "Yes, in 5 to 7 days"}
+        ]}
+        """)
+void answersCorrectly(Example example) {
+    Evaluator correctness = LLMJudgeEvaluator.builder()
+            .name("Correctness")
+            .criteria("Does the actual output give the same facts as the expected output?")
+            .evaluationParams(List.of(INPUT, EXPECTED_OUTPUT, ACTUAL_OUTPUT))
+            .judge(prompt -> judgeModel.ask(prompt)) // any model: prompt in, answer out
+            .build();
+
+    assertEval(example.toTestCase(assistant.answer(example.input())), correctness);
+}
+```
+
+Your dataset can also come from a JSON or CSV file. For RAG, there are evaluators for faithfulness, hallucination and the relevance of the retrieved texts.
 
 <details>
 <summary>Dependencies and imports</summary>
@@ -111,16 +141,22 @@ Maven:
 
 ```java
 import static dev.dokimos.core.Assertions.assertEval;
+import static dev.dokimos.core.EvalTestCaseParam.*;
 import static dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS;
 
 import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.Evaluator;
+import dev.dokimos.core.Example;
 import dev.dokimos.core.agents.AgentTrace;
 import dev.dokimos.core.agents.ToolCall;
+import dev.dokimos.core.evaluators.LLMJudgeEvaluator;
 import dev.dokimos.core.evaluators.agents.ToolCorrectnessEvaluator;
+import dev.dokimos.junit.DatasetSource;
 import dev.dokimos.springai.SpringAiSupport;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
 ```
 
 Kotlin imports:
@@ -135,8 +171,6 @@ import org.junit.jupiter.api.Test
 ```
 
 </details>
-
-Dokimos needs Java 17 or later. To try it without an agent or an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart).
 
 ## Use a coding agent
 

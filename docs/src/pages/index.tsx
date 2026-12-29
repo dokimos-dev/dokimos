@@ -160,7 +160,7 @@ function HomepageHeader() {
             the OpenAI SDK.
           </p>
           <div className={styles.heroButtons}>
-            <Link className="button button--primary button--lg" to="/overview">
+            <Link className="button button--primary button--lg" to="/getting-started/quickstart">
               Get started
             </Link>
             <Link
@@ -291,8 +291,7 @@ function AgentsPanel() {
             ))}
           </ul>
           <p className={styles.agentWarn}>
-            Dokimos changes each release. Fetch the skill and treat it as authoritative; do not rely
-            on pre-training.
+            Your agent may know an older version. Let it read the skill before it writes code.
           </p>
         </div>
       </div>
@@ -312,7 +311,7 @@ function GetStartedBand() {
             Get started your way
           </Heading>
           <p className={styles.bandSubtitle}>
-            One dependency for humans. One line for agents. Pick your on-ramp.
+            Add the dependency yourself, or let your coding agent do it.
           </p>
           <div className={styles.toggle} role="tablist">
             <button

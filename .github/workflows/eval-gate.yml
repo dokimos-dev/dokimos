@@ -17,6 +17,12 @@ on:
       - '.github/workflows/eval-gate.yml'
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Every other run gets a group of its own, so runs on
+# master are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 # Same as in ci.yml: use the mirror first and retry longer when Maven Central throttles.
 env:
   MAVEN_ARGS: >-

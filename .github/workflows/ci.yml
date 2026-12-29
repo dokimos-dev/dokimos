@@ -19,6 +19,12 @@ on:
       - 'docs/**'
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Every other run gets a group of its own, so runs on
+# master are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   # Maven Central throttles GitHub runners with HTTP 429. The settings try a mirror first. For what
   # still comes from Central, allow 8 retries (3 minutes) instead of 3. Maven 3.9 reads the
@@ -82,7 +88,6 @@ jobs:
   api-check:
     name: API compatibility
     runs-on: ubuntu-latest
-    needs: build
 
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +114,6 @@ jobs:
   junit-compat:
     name: JUnit Compatibility (JUnit ${{ matrix.junit.version }})
     runs-on: ubuntu-latest
-    needs: build
     strategy:
       matrix:
         junit:
@@ -155,7 +159,6 @@ jobs:
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest
-    needs: build
 
     steps:
       - uses: actions/checkout@v4
@@ -200,7 +203,6 @@ jobs:
   adapter-compat:
     name: Adapter Compat (${{ matrix.module }} ${{ matrix.version }})
     runs-on: ubuntu-latest
-    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -344,7 +346,6 @@ jobs:
   docker-images:
     name: Docker Image (${{ matrix.module }})
     runs-on: ubuntu-latest
-    needs: build
     strategy:
       fail-fast: false
       matrix:

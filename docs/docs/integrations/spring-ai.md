@@ -601,8 +601,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 @Test
-void refundsABrokenLamp() {
-    String request = "My lamp arrived broken. I want my money back for order 1001.";
+void refundsTheOrder() {
+    String request = "Please refund order 1001.";
 
     AgentTrace run = SpringAiSupport.toAgentTrace(chatClient, request);
 
@@ -628,8 +628,8 @@ import dev.dokimos.springai.SpringAiSupport
 import org.junit.jupiter.api.Test
 
 @Test
-fun `refunds a broken lamp`() {
-    val request = "My lamp arrived broken. I want my money back for order 1001."
+fun `refunds the order`() {
+    val request = "Please refund order 1001."
 
     val run = SpringAiSupport.toAgentTrace(chatClient, request)
 

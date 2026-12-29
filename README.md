@@ -5,9 +5,7 @@
 <h1 align="center">Dokimos</h1>
 
 <p align="center">
-  <strong>Your agent says it's done. Test what it really did.</strong><br>
-  Open-source evaluation for AI agents and LLM apps in Java and Kotlin, with JUnit.<br>
-  Spring AI · Google ADK · LangChain4j · Koog · Embabel · OpenAI SDK
+  Test AI agents and LLM applications in Java and Kotlin
 </p>
 
 <p align="center">
@@ -25,31 +23,20 @@
   <a href="https://www.oracle.com/java/"><img src="https://img.shields.io/badge/Java-17%2B-orange" alt="Java 17+"></a>
 </p>
 
-<p align="center">
-  <img src="./docs/static/img/agent-test.svg" alt="A customer asks for money back. The agent answers that the money is on its way. The test fails, because the agent sent a voucher and never called refundOrder." width="860">
-</p>
+Dokimos is an open-source evaluation library for the JVM. It runs your agent or LLM application on example inputs and scores the tool calls and the answers. You write the checks as JUnit tests, and you can compare each run with a saved baseline in CI.
 
-<p align="center"><sub>Shortened output of the test below.</sub></p>
+It has integrations for Spring AI, Google ADK, LangChain4j, Koog, Embabel and the OpenAI SDK. For anything else, you pass in the inputs and outputs yourself. Dokimos runs locally and needs no account or server.
 
-Dokimos runs your agent in a test, records its tool calls, and checks the steps as well as the answer. You can also compare each run with a saved baseline, so your build fails when a new prompt, tool or model makes the agent worse.
+## Example
 
-It is a normal test dependency. Dokimos itself needs no account, no server and no Python. If you wrote your own agent loop, you can test that too.
+This test sends one request to a Spring AI agent and checks which tool it calls, and with which arguments. It needs no second model as a judge.
 
-## Test an agent
-
-Add two test dependencies, here for Spring AI:
-
-```kotlin
-testImplementation("dev.dokimos:dokimos-junit:1.5.0")
-testImplementation("dev.dokimos:dokimos-spring-ai:1.5.0")
-```
-
-Then say which tool calls you expect. This check needs no LLM judge:
+The test runs the real agent with its model and tools. If a tool changes data, as a refund does, use a test version of it.
 
 ```java
 @Test
-void refundsABrokenLamp() {
-    String request = "My lamp arrived broken. I want my money back for order 1001.";
+void refundsTheOrder() {
+    String request = "Please refund order 1001.";
 
     AgentTrace run = SpringAiSupport.toAgentTrace(agent, request); // agent is your ChatClient
 
@@ -63,12 +50,21 @@ void refundsABrokenLamp() {
 }
 ```
 
-In Kotlin, with the DSL from `dokimos-kotlin`:
+If the agent refunds another order, the test fails:
+
+```text
+Evaluation 'Tool Correctness' failed: score=0.00 (threshold=1.00), reason=0 of 1 actual and 0 of 1 expected tool calls matched (with arguments). Unexpected: [refundOrder(orderId="1010")], Missing: [refundOrder(orderId="1001")]
+  Input:    Please refund order 1001.
+  Expected: {toolCalls=[ToolCall[name=refundOrder, arguments={orderId=1001}, result=null, metadata={}]]}
+  Actual:   Order 1001 has been refunded.
+```
+
+The same test in Kotlin, with the DSL from `dokimos-kotlin`:
 
 ```kotlin
 @Test
-fun `refunds a broken lamp`() {
-    val request = "My lamp arrived broken. I want my money back for order 1001."
+fun `refunds the order`() {
+    val request = "Please refund order 1001."
 
     val run = SpringAiSupport.toAgentTrace(agent, request)
 
@@ -85,10 +81,18 @@ fun `refunds a broken lamp`() {
 
 With [Koog](https://dokimos.dev/integrations/koog), [Google ADK](https://dokimos.dev/integrations/adk) or another framework, only the part that records the run is different.
 
-The test runs your real agent, so it calls your model and your tools. Use test versions of tools that change data, such as refunds.
-
 <details>
-<summary>Maven, and all imports</summary>
+<summary>Dependencies and imports</summary>
+
+Gradle:
+
+```kotlin
+testImplementation("dev.dokimos:dokimos-junit:1.5.0")
+testImplementation("dev.dokimos:dokimos-spring-ai:1.5.0")
+testImplementation("dev.dokimos:dokimos-kotlin:1.5.0") // only for Kotlin
+```
+
+Maven:
 
 ```xml
 <dependency>
@@ -119,7 +123,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 ```
 
-For Kotlin, also add `dev.dokimos:dokimos-kotlin:1.5.0`:
+Kotlin imports:
 
 ```kotlin
 import dev.dokimos.core.Assertions.assertEval
@@ -134,15 +138,15 @@ import org.junit.jupiter.api.Test
 
 Dokimos needs Java 17 or later. To try it without an agent or an API key, follow the [quickstart](https://dokimos.dev/getting-started/quickstart).
 
-## Let your coding agent write the tests
+## Use a coding agent
 
-Install the skills, which teach Claude Code, Codex, Cursor and other coding agents the Dokimos API:
+The repository has skills that describe the Dokimos API for Claude Code, Codex, Cursor and other coding agents:
 
 ```bash
 npx skills add dokimos-dev/dokimos
 ```
 
-Or point your agent to [llms.txt](https://dokimos.dev/llms.txt), which explains how to add Dokimos to a project.
+There is also an [llms.txt](https://dokimos.dev/llms.txt).
 
 ## What you can check
 
@@ -151,20 +155,20 @@ Or point your agent to [llms.txt](https://dokimos.dev/llms.txt), which explains 
 | Did the agent call the right tools, with the right arguments, in the right order? | [Tool correctness and trajectory](https://dokimos.dev/evaluation/agent-evaluation), no LLM judge needed |
 | Did a tool fail, or did the agent repeat the same call? | [Tool errors and efficiency](https://dokimos.dev/evaluation/agent-evaluation), no LLM judge needed |
 | Did it finish the task, or make up an argument? | [Task completion and argument hallucination](https://dokimos.dev/evaluation/agent-evaluation), scored by an LLM judge |
-| Is the answer right, and supported by the sources? | [An LLM judge with your criteria, faithfulness and more](https://dokimos.dev/evaluation/evaluators) |
-| Does it hold up in a longer conversation? | [Simulated users](https://dokimos.dev/evaluation/multi-turn-conversations) who talk to your agent (experimental) |
+| Is the answer right, and supported by the sources? | [LLM judge with your own criteria, faithfulness, hallucination](https://dokimos.dev/evaluation/evaluators) |
+| Does it still work over several messages? | [Simulated users](https://dokimos.dev/evaluation/multi-turn-conversations) who talk to your agent (experimental) |
 | Do the tools of my MCP server work? | [Tests for MCP servers](https://dokimos.dev/integrations/evaluate-mcp-servers) in any language (experimental) |
-| Did my change make it worse? | [The regression gate](https://dokimos.dev/evaluation/regression-gate), see below |
+| Did the scores drop after a change? | [The regression gate](https://dokimos.dev/evaluation/regression-gate), see below |
 
 If a check is missing, [write your own](https://dokimos.dev/evaluation/evaluators).
 
-## Catch regressions in CI
+## Compare runs in CI
 
-Put your examples into an experiment and call `assertNoRegression`. The first run on your machine saves the scores in a baseline file, which you commit. After that, the build fails when the agent gets worse, and names the examples:
+Put your examples into an experiment and call `assertNoRegression`. The first run on your machine saves the scores in a baseline file, which you commit. After that, the build fails if the scores drop clearly below the baseline, and the message names the examples:
 
 ```java
 @Test
-void agentDidNotGetWorse() {
+void supportAgentHasNoRegression() {
     assertNoRegression(Experiment.builder()
             .name("support-agent")
             .dataset(requests) // your examples with the expected tool calls, from code or JSON

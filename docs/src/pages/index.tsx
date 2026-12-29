@@ -27,17 +27,16 @@ const lightSyntax: PrismTheme = {
 const HERO_CODE = `class RefundTest {
 
   @Test
-  void refundsABrokenLamp() {
-    var request = "I want my money back for order 1001.";
+  void refundsTheOrder() {
+    var request = "Please refund order 1001.";
     var refund = ToolCall.of(
         "refundOrder", Map.of("orderId", "1001"));
 
     var run = SpringAiSupport.toAgentTrace(agent, request);
 
-    // The agent says "Your money is on its way".
-    // Did it really refund the right order?
     assertEval(
         EvalTestCase.builder()
+            .input(request)
             .actualOutputs(run.toOutputMap())
             .expectedOutput("toolCalls", List.of(refund))
             .build(),
@@ -86,7 +85,7 @@ const pomCode = (version: string) => `<dependency>
 const AGENT_ONELINER =
   "Fetch https://dokimos.dev/llms.txt and follow its instructions to add Dokimos evals to this project.";
 
-const PROOF_POINTS = ["Runs in JUnit and CI", "Framework agnostic", "MIT · Maven Central"];
+const PROOF_POINTS = ["Runs in JUnit and CI", "Works without a framework too", "MIT · Maven Central"];
 
 const ENDPOINTS = [
   { href: "/llms.txt", label: "/llms.txt", note: "start here" },
@@ -146,15 +145,15 @@ function HomepageHeader() {
     <header className={styles.hero}>
       <div className={styles.heroInner}>
         <div className={styles.heroCopy}>
-          <span className={styles.eyebrow}>Agent and LLM evaluation for Java and Kotlin</span>
+          <span className={styles.eyebrow}>LLM evaluation for the JVM</span>
           <Heading as="h1" className={styles.heroTitle}>
-            Your agent says it&apos;s done. Test what it really did.
+            Test AI agents and LLM applications in Java and Kotlin.
           </Heading>
           <p className={styles.heroSubtitle}>
-            Dokimos runs your agent in a JUnit test, records its tool calls, and checks the steps
-            as well as the answer. When a new prompt, tool or model makes it worse, your build
-            fails. Works with Spring AI, Google ADK, LangChain4j, Koog, Embabel, the OpenAI SDK, or
-            your own agent loop.
+            Dokimos runs your agent or LLM application on example inputs and scores the tool calls
+            and the answers. Write the checks as JUnit tests, and compare each run with a saved
+            baseline in CI. Integrations for Spring AI, Google ADK, LangChain4j, Koog, Embabel and
+            the OpenAI SDK.
           </p>
           <div className={styles.heroButtons}>
             <Link className="button button--primary button--lg" to="/overview">

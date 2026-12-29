@@ -65,11 +65,11 @@ import java.util.TreeSet;
 public final class RegressionGate {
 
     /** Cap on regressed cases shown inline, to keep the PR comment bounded. */
+    private static final int MAX_CASES = 50;
+
     /** Explains a failed gate although the shown pass rate went up. */
     static final String HIDDEN_DROP_WARNING = "The pass rates cover all items, and items were added or removed."
             + " On the items in both runs, the pass rate dropped.";
-
-    private static final int MAX_CASES = 50;
 
     /** Most recheck runs when the baseline holds one run per item. All of them must be low. */
     private static final int RECHECKS_WITHOUT_BASELINE_RUNS = 3;

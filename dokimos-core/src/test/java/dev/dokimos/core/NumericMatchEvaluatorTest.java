@@ -3,12 +3,16 @@ package dev.dokimos.core;
 import static org.assertj.core.api.Assertions.*;
 
 import dev.dokimos.core.evaluators.NumericMatchEvaluator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class NumericMatchEvaluatorTest {
 
     private static EvalTestCase testCase(String actual, String expected) {
-        return EvalTestCase.builder().actualOutput(actual).expectedOutput(expected).build();
+        return EvalTestCase.builder()
+                .actualOutput(actual)
+                .expectedOutput(expected)
+                .build();
     }
 
     @Test
@@ -99,11 +103,27 @@ class NumericMatchEvaluatorTest {
     }
 
     @Test
+    void shouldScoreZeroForNumbersOfExtremeSize() {
+        var evaluator = NumericMatchEvaluator.builder().relativeTolerance(0.01).build();
+
+        for (String extreme : List.of("1e1000000000", "-1e-1000000000", "9".repeat(1001))) {
+            var result = evaluator.evaluate(testCase(extreme, "0"));
+
+            assertThat(result.score()).isEqualTo(0.0);
+            assertThat(result.reason()).contains("too large or too precise");
+        }
+        assertThat(evaluator.evaluate(testCase("1e300", "1e300")).score()).isEqualTo(1.0);
+    }
+
+    @Test
     void shouldRejectNegativeOrNonFiniteTolerances() {
-        assertThatThrownBy(() -> NumericMatchEvaluator.builder().absoluteTolerance(-0.1).build())
+        assertThatThrownBy(() ->
+                        NumericMatchEvaluator.builder().absoluteTolerance(-0.1).build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("absoluteTolerance");
-        assertThatThrownBy(() -> NumericMatchEvaluator.builder().relativeTolerance(Double.NaN).build())
+        assertThatThrownBy(() -> NumericMatchEvaluator.builder()
+                        .relativeTolerance(Double.NaN)
+                        .build())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("relativeTolerance");
     }

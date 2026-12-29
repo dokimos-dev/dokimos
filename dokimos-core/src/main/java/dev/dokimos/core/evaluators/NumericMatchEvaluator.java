@@ -14,7 +14,8 @@ import java.util.List;
  *
  * <p>Both outputs are parsed as {@link BigDecimal} after trimming surrounding whitespace, so the
  * comparison is by value: {@code 5} equals {@code 5.0}, and scientific notation such as {@code 1e3}
- * is accepted. An output that is not a number scores {@code 0.0} rather than failing the run.
+ * is accepted. An output that is not a number scores {@code 0.0} rather than failing the run. So does
+ * a number of extreme size, such as {@code 1e1000000000}, because comparing it could use up the memory.
  *
  * <p>The allowed difference is the larger of the absolute tolerance
  * ({@link Builder#absoluteTolerance(double)}) and the relative tolerance
@@ -22,6 +23,9 @@ import java.util.List;
  * default to {@code 0}, which requires the numbers to be exactly equal by value.
  */
 public class NumericMatchEvaluator extends BaseEvaluator {
+
+    /** The most characters, and the largest scale, of a number that is compared. */
+    private static final int MAX_SIZE = 1000;
 
     private final BigDecimal absoluteTolerance;
     private final BigDecimal relativeTolerance;
@@ -50,7 +54,7 @@ public class NumericMatchEvaluator extends BaseEvaluator {
         String reason;
         if (expected == null || actual == null) {
             score = 0.0;
-            reason = "The %s output is not a number: %s."
+            reason = "The %s output is not a number, or is too large or too precise to compare: %s."
                     .formatted(
                             expected == null ? "expected" : "actual",
                             expected == null ? testCase.expectedOutput() : testCase.actualOutput());
@@ -80,13 +84,18 @@ public class NumericMatchEvaluator extends BaseEvaluator {
                 .build();
     }
 
-    /** Parses an output as a number, or returns {@code null} if it is not one. */
+    /** Parses an output as a number, or returns {@code null} if it is not one or its size is extreme. */
     private static BigDecimal parse(String output) {
         if (output == null) {
             return null;
         }
+        String text = output.strip();
+        if (text.length() > MAX_SIZE) {
+            return null;
+        }
         try {
-            return new BigDecimal(output.strip());
+            BigDecimal number = new BigDecimal(text);
+            return number.scale() > MAX_SIZE || number.scale() < -MAX_SIZE ? null : number;
         } catch (NumberFormatException e) {
             return null;
         }

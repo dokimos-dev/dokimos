@@ -171,7 +171,7 @@ Evaluator price = NumericMatchEvaluator.builder()
     .build();
 ```
 
-Both outputs are parsed as numbers and compared by value, so `5` matches `5.0`. The allowed difference is the larger of the absolute tolerance and the relative tolerance times the magnitude of the expected value; both default to `0`, which requires the numbers to be exactly equal. An output that is not a number scores `0.0`.
+Both outputs are parsed as numbers and compared by value, so `5` matches `5.0`. The allowed difference is the larger of the absolute tolerance and the relative tolerance times the magnitude of the expected value; both default to `0`, which requires the numbers to be exactly equal. An output that is not a plain number, such as `$9.99`, `1,000` or `10%`, scores `0.0`. So does a number of extreme size, such as `1e1000000000`.
 
 Returns `1.0` if the actual number is within tolerance of the expected number, `0.0` otherwise.
 

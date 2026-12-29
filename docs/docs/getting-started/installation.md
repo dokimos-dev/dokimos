@@ -13,7 +13,7 @@ You only need one dependency to start: `dokimos-core`. Kotlin users add a second
 
 ## Step 1: Add the core dependency
 
-Pick your build tool. If you write Kotlin, use the Kotlin tab to also get the `dokimos-kotlin` DSL.
+Pick your build tool and DSL. Kotlin projects also add the `dokimos-kotlin` DSL.
 
 <Tabs groupId="build-tool">
 <TabItem value="maven" label="Maven" default>
@@ -39,7 +39,7 @@ Kotlin projects also add the DSL:
 ```
 
 </TabItem>
-<TabItem value="gradle" label="Gradle">
+<TabItem value="gradle" label="Gradle (Groovy)">
 
 Add this to your `build.gradle`:
 
@@ -51,6 +51,21 @@ Kotlin projects also add the DSL:
 
 ```groovy
 implementation "dev.dokimos:dokimos-kotlin:${dokimosVersion}"
+```
+
+</TabItem>
+<TabItem value="gradle-kotlin" label="Gradle (Kotlin)">
+
+Add this to your `build.gradle.kts`:
+
+```kotlin
+implementation("dev.dokimos:dokimos-core:${dokimosVersion}")
+```
+
+Kotlin projects also add the DSL:
+
+```kotlin
+implementation("dev.dokimos:dokimos-kotlin:${dokimosVersion}")
 ```
 
 </TabItem>
@@ -91,10 +106,17 @@ Each integration page lists its exact dependency block. For example, to run eval
 ```
 
 </TabItem>
-<TabItem value="gradle" label="Gradle">
+<TabItem value="gradle" label="Gradle (Groovy)">
 
 ```groovy
 testImplementation "dev.dokimos:dokimos-junit:${dokimosVersion}"
+```
+
+</TabItem>
+<TabItem value="gradle-kotlin" label="Gradle (Kotlin)">
+
+```kotlin
+testImplementation("dev.dokimos:dokimos-junit:${dokimosVersion}")
 ```
 
 </TabItem>
@@ -122,12 +144,21 @@ If you use several Dokimos modules, import the BOM. Then you set the version in 
 ```
 
 </TabItem>
-<TabItem value="gradle" label="Gradle">
+<TabItem value="gradle" label="Gradle (Groovy)">
 
 ```groovy
 testImplementation platform("dev.dokimos:dokimos-bom:${dokimosVersion}")
 testImplementation 'dev.dokimos:dokimos-junit'
 testImplementation 'dev.dokimos:dokimos-spring-ai'
+```
+
+</TabItem>
+<TabItem value="gradle-kotlin" label="Gradle (Kotlin)">
+
+```kotlin
+testImplementation(platform("dev.dokimos:dokimos-bom:${dokimosVersion}"))
+testImplementation("dev.dokimos:dokimos-junit")
+testImplementation("dev.dokimos:dokimos-spring-ai")
 ```
 
 </TabItem>

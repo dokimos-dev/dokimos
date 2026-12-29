@@ -22,8 +22,8 @@ th[data-sort]::after { content: ' \2195'; opacity: 0.3; }
 .failure { color: #dc3545; }
 .expandable { cursor: pointer; }
 .expandable:hover { background: #f8f9fa; }
-.expandable::before { content: '\25B6'; margin-right: 0.5rem; font-size: 0.7rem; display: inline-block; transition: transform 0.2s; }
-.expandable.expanded::before { transform: rotate(90deg); }
+.expandable td:first-child::before { content: '\25B6'; margin-right: 0.5rem; font-size: 0.7rem; display: inline-block; transition: transform 0.2s; }
+.expandable.expanded td:first-child::before { transform: rotate(90deg); }
 .details { display: none; background: #f8f9fa; }
 .details.show { display: table-row; }
 .details td { padding: 1rem; }
@@ -36,6 +36,9 @@ em { color: #666; }
 @media (prefers-color-scheme: dark) {
     body { background: #1a1a2e; color: #e8e8e8; }
     h1, h2 { color: #e8e8e8; }
+    .timestamp, .description, .stat-label, em, .scores { color: #b4b4c4; }
+    .success, .stat-value.pass, .stat-value.success { color: #4cc76a; }
+    .failure, .stat-value.failure { color: #ff7b86; }
     .stat-card { background: #2d2d44; }
     th { background: #2d2d44; }
     th:hover { background: #3d3d54; }

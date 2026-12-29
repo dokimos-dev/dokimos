@@ -1,0 +1,183 @@
+package dev.dokimos.core.evaluators;
+
+import dev.dokimos.core.BaseEvaluator;
+import dev.dokimos.core.EvalResult;
+import dev.dokimos.core.EvalTestCase;
+import dev.dokimos.core.EvalTestCaseParam;
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * Evaluator that checks whether the actual and expected outputs are the same number, allowing a
+ * tolerance instead of exact equality. Use it for scores, prices and other numeric outputs where
+ * {@code 9.99} and {@code 10.0} should count as a match.
+ *
+ * <p>Both outputs are parsed as {@link BigDecimal} after trimming surrounding whitespace, so the
+ * comparison is by value: {@code 5} equals {@code 5.0}, and scientific notation such as {@code 1e3}
+ * is accepted. An output that is not a number scores {@code 0.0} rather than failing the run.
+ *
+ * <p>The allowed difference is the larger of the absolute tolerance
+ * ({@link Builder#absoluteTolerance(double)}) and the relative tolerance
+ * ({@link Builder#relativeTolerance(double)}) times the magnitude of the expected value. Both
+ * default to {@code 0}, which requires the numbers to be exactly equal by value.
+ */
+public class NumericMatchEvaluator extends BaseEvaluator {
+
+    private final BigDecimal absoluteTolerance;
+    private final BigDecimal relativeTolerance;
+
+    private NumericMatchEvaluator(Builder builder) {
+        super(builder.name, builder.threshold, builder.evaluationParams);
+        this.absoluteTolerance = BigDecimal.valueOf(builder.absoluteTolerance);
+        this.relativeTolerance = BigDecimal.valueOf(builder.relativeTolerance);
+    }
+
+    /**
+     * Creates a new builder for constructing numeric match evaluators.
+     *
+     * @return a new builder
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    @Override
+    protected EvalResult runEvaluation(EvalTestCase testCase) {
+        BigDecimal expected = parse(testCase.expectedOutput());
+        BigDecimal actual = parse(testCase.actualOutput());
+
+        double score;
+        String reason;
+        if (expected == null || actual == null) {
+            score = 0.0;
+            reason = "The %s output is not a number: %s."
+                    .formatted(
+                            expected == null ? "expected" : "actual",
+                            expected == null ? testCase.expectedOutput() : testCase.actualOutput());
+        } else {
+            BigDecimal difference = actual.subtract(expected).abs();
+            BigDecimal allowed = absoluteTolerance.max(relativeTolerance.multiply(expected.abs()));
+            if (difference.compareTo(allowed) <= 0) {
+                score = 1.0;
+                reason = "The actual output %s is within %s of the expected output %s."
+                        .formatted(actual.toPlainString(), allowed.toPlainString(), expected.toPlainString());
+            } else {
+                score = 0.0;
+                reason = "The actual output %s differs from the expected output %s by %s, more than the allowed %s."
+                        .formatted(
+                                actual.toPlainString(),
+                                expected.toPlainString(),
+                                difference.toPlainString(),
+                                allowed.toPlainString());
+            }
+        }
+
+        return EvalResult.builder()
+                .name(name)
+                .score(score)
+                .threshold(threshold)
+                .reason(reason)
+                .build();
+    }
+
+    /** Parses an output as a number, or returns {@code null} if it is not one. */
+    private static BigDecimal parse(String output) {
+        if (output == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(output.strip());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Builder for {@link NumericMatchEvaluator}.
+     */
+    public static class Builder {
+        private String name = "Numeric Match";
+        private double threshold = 1.0;
+        private List<EvalTestCaseParam> evaluationParams =
+                List.of(EvalTestCaseParam.ACTUAL_OUTPUT, EvalTestCaseParam.EXPECTED_OUTPUT);
+        private double absoluteTolerance = 0.0;
+        private double relativeTolerance = 0.0;
+
+        /**
+         * Sets the evaluator name.
+         *
+         * @param name the evaluator name
+         * @return this builder
+         */
+        public Builder name(String name) {
+            this.name = name;
+            return this;
+        }
+
+        /**
+         * Sets which test case parameters to use for the evaluation.
+         *
+         * @param params the parameters to use for the evaluation
+         * @return this builder
+         */
+        public Builder evaluationParams(List<EvalTestCaseParam> params) {
+            this.evaluationParams = List.copyOf(params);
+            return this;
+        }
+
+        /**
+         * Sets the minimum score threshold for success.
+         *
+         * @param threshold the threshold value
+         * @return this builder
+         */
+        public Builder threshold(double threshold) {
+            this.threshold = threshold;
+            return this;
+        }
+
+        /**
+         * Sets the largest absolute difference between the actual and expected numbers that still
+         * counts as a match. Defaults to {@code 0}.
+         *
+         * @param absoluteTolerance the absolute tolerance, not negative
+         * @return this builder
+         */
+        public Builder absoluteTolerance(double absoluteTolerance) {
+            this.absoluteTolerance = absoluteTolerance;
+            return this;
+        }
+
+        /**
+         * Sets the largest difference, as a fraction of the magnitude of the expected number, that
+         * still counts as a match: {@code 0.01} allows a difference of one percent of the expected
+         * value. Defaults to {@code 0}. When the expected value is {@code 0}, only the absolute
+         * tolerance applies.
+         *
+         * @param relativeTolerance the relative tolerance, not negative
+         * @return this builder
+         */
+        public Builder relativeTolerance(double relativeTolerance) {
+            this.relativeTolerance = relativeTolerance;
+            return this;
+        }
+
+        /**
+         * Builds the evaluator.
+         *
+         * @return a new {@link NumericMatchEvaluator}
+         * @throws IllegalStateException if a tolerance is negative or not finite
+         */
+        public NumericMatchEvaluator build() {
+            if (!Double.isFinite(absoluteTolerance) || absoluteTolerance < 0) {
+                throw new IllegalStateException(
+                        "absoluteTolerance must be a finite number that is not negative, got " + absoluteTolerance);
+            }
+            if (!Double.isFinite(relativeTolerance) || relativeTolerance < 0) {
+                throw new IllegalStateException(
+                        "relativeTolerance must be a finite number that is not negative, got " + relativeTolerance);
+            }
+            return new NumericMatchEvaluator(this);
+        }
+    }
+}

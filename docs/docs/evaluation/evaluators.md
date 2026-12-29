@@ -158,6 +158,25 @@ val emailFormat = regex {
 
 **When to use:** validating dates, emails, phone numbers, IDs, or URLs, where the exact value varies but the pattern stays the same.
 
+### NumericMatchEvaluator
+
+Checks if the output is the same number as the expected result, allowing a tolerance instead of exact equality. Use it for scores, prices and other numeric outputs.
+
+```java
+Evaluator price = NumericMatchEvaluator.builder()
+    .name("Price")
+    .absoluteTolerance(0.05)   // 9.99 matches 10.0
+    .relativeTolerance(0.01)   // ... or within one percent of the expected value
+    .threshold(1.0)
+    .build();
+```
+
+Both outputs are parsed as numbers and compared by value, so `5` matches `5.0`. The allowed difference is the larger of the absolute tolerance and the relative tolerance times the magnitude of the expected value; both default to `0`, which requires the numbers to be exactly equal. An output that is not a number scores `0.0`.
+
+Returns `1.0` if the actual number is within tolerance of the expected number, `0.0` otherwise.
+
+**When to use:** numeric extraction, calculations and prices, where a small difference should not fail the evaluation.
+
 ### LLMJudgeEvaluator
 
 Uses a second LLM to score outputs against criteria you write in plain language. Use it for quality checks that rules cannot capture.

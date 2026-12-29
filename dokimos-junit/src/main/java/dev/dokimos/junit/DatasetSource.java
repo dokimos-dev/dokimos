@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ArgumentsSource;
  * <li>{@code path/to/dataset.json} - file path (default)</li>
  * <li>Inline JSON via {@link #json()}</li>
  * <li>Inline JSONL via {@link #jsonl()}</li>
+ * <li>Inline CSV via {@link #csv()}</li>
  * </ul>
  *
  * <p>
@@ -56,6 +57,12 @@ public @interface DatasetSource {
      * Use this for small/quick tests only.
      */
     String jsonl() default "";
+
+    /**
+     * Inline CSV dataset with an {@code input} column and an optional
+     * {@code expectedOutput} column. Use this for small/quick tests only.
+     */
+    String csv() default "";
 
     /**
      * Name of the run opened when a {@link DatasetReporter} field is present.

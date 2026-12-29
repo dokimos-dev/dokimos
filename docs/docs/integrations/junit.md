@@ -170,6 +170,7 @@ From the classpath (for example `src/test/resources`):
 ```java
 @DatasetSource("classpath:datasets/support-qa.json")
 @DatasetSource("classpath:datasets/support-qa.jsonl")
+@DatasetSource("classpath:datasets/support-qa.csv")
 ```
 
 From the file system:
@@ -177,6 +178,7 @@ From the file system:
 ```java
 @DatasetSource("file:testdata/support-qa.json")
 @DatasetSource("file:testdata/support-qa.jsonl")
+@DatasetSource("file:testdata/support-qa.csv")
 ```
 
 Inline JSON for quick tests:
@@ -198,6 +200,16 @@ Inline JSONL for quick tests:
 @DatasetSource(jsonl = """
     {"input": "Reset password", "expectedOutput": "Click Forgot Password"}
     {"input": "Track order", "expectedOutput": "Check Order History"}
+    """)
+```
+
+Inline CSV for quick tabular tests:
+
+```java
+@DatasetSource(csv = """
+    input,expectedOutput
+    Reset password,Click Forgot Password
+    Track order,Check Order History
     """)
 ```
 

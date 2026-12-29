@@ -411,7 +411,7 @@ public final class BaselineStore {
                 .flatMap(item -> item.errors().stream())
                 .findFirst()
                 .map(e -> "\nFirst error: " + (e.evaluator() != null ? e.evaluator() : "task") + ": " + e.type() + ": "
-                        + (LogTexts.oneLine(e.message(), 500))
+                        + LogTexts.oneLine(e.message(), 500)
                         + "\nAdd an SLF4J logger, such as slf4j-simple, to see all exceptions.")
                 .orElse(log);
     }

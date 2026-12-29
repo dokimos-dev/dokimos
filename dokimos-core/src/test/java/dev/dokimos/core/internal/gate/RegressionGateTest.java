@@ -289,6 +289,31 @@ class RegressionGateTest {
     }
 
     @Test
+    void explainsADropThatNewPassingItemsHide() {
+        // The same 20 items go from 10 to 2 passes, and 38 of the 40 new items pass.
+        List<ItemResult> baseItems = new ArrayList<>();
+        List<ItemResult> candItems = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            baseItems.add(item(i, ev("correctness", i < 10 ? 1.0 : 0.0, 0.7)));
+            candItems.add(item(i, ev("correctness", i < 2 ? 1.0 : 0.0, 0.7)));
+        }
+        for (int i = 20; i < 60; i++) {
+            candItems.add(item(i, ev("correctness", i < 58 ? 1.0 : 0.0, 0.7)));
+        }
+        BaselineFile baseline = BaselineStore.project(experiment(baseItems), GateConfig.defaults());
+
+        GateVerdict hidden = RegressionGate.evaluate(experiment(candItems), baseline, GateConfig.defaults());
+        GateVerdict visible =
+                RegressionGate.evaluate(experiment(candItems.subList(0, 20)), baseline, GateConfig.defaults());
+
+        assertThat(hidden.status()).isEqualTo("FAIL");
+        assertThat(hidden.passRateDelta()).isPositive();
+        assertThat(hidden.warnings()).first().isEqualTo(RegressionGate.HIDDEN_DROP_WARNING);
+        assertThat(visible.status()).isEqualTo("FAIL");
+        assertThat(visible.warnings()).doesNotContain(RegressionGate.HIDDEN_DROP_WARNING);
+    }
+
+    @Test
     void casesAreDedupedByKeyAcrossBothGuards() {
         // Item 0 breaks on BOTH evaluators; the key must appear once with both drops present.
         List<ItemResult> baseItems = new ArrayList<>();

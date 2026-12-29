@@ -65,6 +65,10 @@ import java.util.TreeSet;
 public final class RegressionGate {
 
     /** Cap on regressed cases shown inline, to keep the PR comment bounded. */
+    /** Explains a failed gate although the shown pass rate went up. */
+    static final String HIDDEN_DROP_WARNING = "The pass rates cover all items, and items were added or removed."
+            + " On the items in both runs, the pass rate dropped.";
+
     private static final int MAX_CASES = 50;
 
     /** Most recheck runs when the baseline holds one run per item. All of them must be low. */
@@ -146,6 +150,9 @@ public final class RegressionGate {
         List<String> warnings = new ArrayList<>();
         boolean removedEvaluatorFail = checkRemovedEvaluators(comparedBaseline, candidateRuns, config, warnings);
         checkThresholdDrift(comparedBaseline, candidateRuns, warnings);
+        if (result.passRateRegressed() && result.passRateDelta() >= 0) {
+            warnings.add(0, HIDDEN_DROP_WARNING);
+        }
         if (result.removedCount() > 0) {
             warnings.add(result.removedCount() + " baseline item(s) removed; excluded from the significance test.");
         }

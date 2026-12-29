@@ -357,6 +357,9 @@ public final class RegressionGateRunner {
         List<GateVerdict.RegressedEvaluator> evaluators = verdict.regressedEvaluators();
         if (!evaluators.isEmpty()) {
             sb.append('\n').append(topEvaluators(evaluators));
+            if (verdict.warnings().contains(RegressionGate.HIDDEN_DROP_WARNING)) {
+                sb.append('\n').append(RegressionGate.HIDDEN_DROP_WARNING);
+            }
         } else if (!verdict.cases().isEmpty()) {
             sb.append('\n').append(topCases(verdict, baselineFile));
             verdict.warnings().stream().limit(3).forEach(w -> sb.append('\n').append(w));

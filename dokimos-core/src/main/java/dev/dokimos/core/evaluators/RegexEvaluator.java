@@ -39,8 +39,12 @@ public class RegexEvaluator extends BaseEvaluator {
 
         boolean matches = matcher.find();
         double score = matches != mustNotMatch ? 1.0 : 0.0;
-        String reason =
-                matches ? "The actual output matches the pattern." : "The actual output does not match the pattern.";
+        String reason = "The actual output does not match the pattern.";
+        if (matches) {
+            reason = mustNotMatch
+                    ? "The actual output matches the pattern, but it must not match."
+                    : "The actual output matches the pattern.";
+        }
 
         return EvalResult.builder()
                 .name(name)

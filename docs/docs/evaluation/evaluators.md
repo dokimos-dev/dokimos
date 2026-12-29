@@ -136,7 +136,7 @@ Evaluator emailFormat = RegexEvaluator.builder()
 
 Evaluator noRefusal = RegexEvaluator.builder()
     .name("No Refusal")
-    .pattern("I can(no|')t help")
+    .pattern("I can(no|['’])t help")
     .ignoreCase(true)
     .mustNotMatch(true)  // Fails if the pattern is found
     .build();
@@ -161,7 +161,7 @@ val emailFormat = regex {
 
 val noRefusal = regex {
     name = "No Refusal"
-    pattern = "I can(no|')t help"
+    pattern = "I can(no|['’])t help"
     ignoreCase = true
     mustNotMatch = true  // Fails if the pattern is found
 }

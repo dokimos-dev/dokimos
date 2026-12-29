@@ -183,7 +183,7 @@ class RegexEvaluatorTest {
 
         assertThat(refusal.score()).isEqualTo(0.0);
         assertThat(refusal.success()).isFalse();
-        assertThat(refusal.reason()).isEqualTo("The actual output matches the pattern.");
+        assertThat(refusal.reason()).isEqualTo("The actual output matches the pattern, but it must not match.");
         assertThat(answer.score()).isEqualTo(1.0);
         assertThat(answer.success()).isTrue();
     }

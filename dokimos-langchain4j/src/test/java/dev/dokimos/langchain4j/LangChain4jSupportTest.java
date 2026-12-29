@@ -2,18 +2,24 @@ package dev.dokimos.langchain4j;
 
 import static org.assertj.core.api.Assertions.*;
 
+import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.Example;
+import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.agents.ToolDefinition;
+import dev.dokimos.core.evaluators.agents.ToolCallValidityEvaluator;
+import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.json.JsonArraySchema;
+import dev.langchain4j.model.chat.request.json.JsonEnumSchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.chat.request.json.JsonStringSchema;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.service.Result;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -246,6 +252,91 @@ class LangChain4jSupportTest {
         Map<String, Object> addressProps = (Map<String, Object>) address.get("properties");
         assertThat(addressProps).containsKey("city");
         assertThat(address).containsEntry("required", List.of("city"));
+    }
+
+    @Test
+    void toToolDefinition_shouldPreserveDescriptionsAndEnumsAtEveryLevel() {
+        var unit = JsonEnumSchema.builder()
+                .description("Temperature unit")
+                .enumValues("CELSIUS", "FAHRENHEIT")
+                .build();
+        var parameters = JsonObjectSchema.builder()
+                .description("Weather parameters")
+                .addProperty(
+                        "city",
+                        JsonStringSchema.builder().description("City name").build())
+                .addProperty("unit", unit)
+                .addProperty("optional", JsonStringSchema.builder().build())
+                .addProperty(
+                        "forecasts",
+                        JsonArraySchema.builder()
+                                .description("Forecasts")
+                                .items(JsonObjectSchema.builder()
+                                        .description("Forecast")
+                                        .addProperty("unit", unit)
+                                        .required("unit")
+                                        .build())
+                                .build())
+                .build();
+        var specification = ToolSpecification.builder()
+                .name("weather")
+                .parameters(parameters)
+                .build();
+
+        var definition = LangChain4jSupport.toToolDefinition(specification);
+
+        var unitSchema =
+                Map.of("type", "string", "description", "Temperature unit", "enum", List.of("CELSIUS", "FAHRENHEIT"));
+        assertThat(definition.inputSchema()).containsEntry("description", "Weather parameters");
+        assertThat(definition.parameterSchema("city"))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("type", "string", "description", "City name"));
+        assertThat(definition.parameterSchema("unit")).containsExactlyInAnyOrderEntriesOf(unitSchema);
+        assertThat(definition.parameterSchema("optional")).containsExactlyInAnyOrderEntriesOf(Map.of("type", "string"));
+        assertThat(definition.parameterSchema("forecasts"))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "type",
+                        "array",
+                        "description",
+                        "Forecasts",
+                        "items",
+                        Map.of(
+                                "type",
+                                "object",
+                                "description",
+                                "Forecast",
+                                "properties",
+                                Map.of("unit", unitSchema),
+                                "required",
+                                List.of("unit"))));
+    }
+
+    @Test
+    void toToolDefinitions_shouldAllowEvaluatorToRejectInvalidEnumArguments() {
+        var parameters = JsonObjectSchema.builder()
+                .addProperty(
+                        "unit",
+                        JsonEnumSchema.builder()
+                                .enumValues("CELSIUS", "FAHRENHEIT")
+                                .build())
+                .required("unit")
+                .build();
+        var specification = ToolSpecification.builder()
+                .name("weather")
+                .parameters(parameters)
+                .build();
+        var definitions = LangChain4jSupport.toToolDefinitions(List.of(specification));
+        var evaluator = ToolCallValidityEvaluator.builder().build();
+
+        for (Object value : new Object[] {"CELSIUS", "KELVIN", 7, null}) {
+            var testCase = EvalTestCase.builder()
+                    .actualOutput("toolCalls", List.of(ToolCall.of("weather", Collections.singletonMap("unit", value))))
+                    .metadata("tools", definitions)
+                    .build();
+
+            assertThat(evaluator.evaluate(testCase).score())
+                    .as("enum argument %s", value)
+                    .isEqualTo("CELSIUS".equals(value) ? 1.0 : 0.0);
+        }
     }
 
     @Test

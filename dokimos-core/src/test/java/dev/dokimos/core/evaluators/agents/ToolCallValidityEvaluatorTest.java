@@ -597,4 +597,131 @@ class ToolCallValidityEvaluatorTest {
                 .metadata("tools", List.of(tool))
                 .build();
     }
+
+    /** The shape that the OpenAI SDK generates for a tool defined as a Java class. */
+    private static final ToolDefinition CLASS_TOOL = ToolDefinition.of(
+            "weather",
+            "Returns the weather",
+            Map.of(
+                    "type",
+                    "object",
+                    "$defs",
+                    Map.of(
+                            "Unit",
+                            Map.of("type", "string", "enum", List.of("CELSIUS", "FAHRENHEIT")),
+                            "Place",
+                            Map.of("type", "object")),
+                    "properties",
+                    Map.of(
+                            "country",
+                            Map.of("type", List.of("string", "null")),
+                            "days",
+                            Map.of("type", List.of("integer", "null")),
+                            "unit",
+                            Map.of("$ref", "#/$defs/Unit"),
+                            "from",
+                            Map.of("$ref", "#/$defs/Place"))));
+
+    private static String reasonFor(ToolDefinition tool, Map<String, Object> arguments) {
+        var testCase = EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(ToolCall.of(tool.name(), arguments)))
+                .metadata("tools", List.of(tool))
+                .build();
+        return ToolCallValidityEvaluator.builder().build().evaluate(testCase).reason();
+    }
+
+    @Test
+    void acceptsNullAndTheOtherTypeOfATypeList() {
+        Map<String, Object> nulls = new HashMap<>();
+        nulls.put("country", null);
+        nulls.put("days", null);
+
+        assertThat(reasonFor(CLASS_TOOL, nulls)).startsWith("1/1");
+        assertThat(reasonFor(CLASS_TOOL, Map.of("country", "UK", "days", 3))).startsWith("1/1");
+    }
+
+    @Test
+    void rejectsAValueOfNoTypeInTheList() {
+        assertThat(reasonFor(CLASS_TOOL, Map.of("days", 1.5)))
+                .contains("Parameter 'days' expected type 'integer or null' but got 'Double'");
+    }
+
+    @Test
+    void checksTheSchemaThatARefPointsTo() {
+        assertThat(reasonFor(CLASS_TOOL, Map.of("unit", "CELSIUS", "from", Map.of("city", "Paris"))))
+                .startsWith("1/1");
+        assertThat(reasonFor(CLASS_TOOL, Map.of("unit", "KELVIN")))
+                .contains("Parameter 'unit' value 'KELVIN' is not in allowed values");
+        assertThat(reasonFor(CLASS_TOOL, Map.of("from", "Paris")))
+                .contains("Parameter 'from' expected type 'object' but got 'String'");
+    }
+
+    @Test
+    void leavesARefThatCannotBeResolvedUnchecked() {
+        var tool = ToolDefinition.of(
+                "loop",
+                "Refers to itself",
+                Map.of(
+                        "$defs",
+                        Map.of("A", Map.of("$ref", "#/$defs/B"), "B", Map.of("$ref", "#/$defs/A")),
+                        "properties",
+                        Map.of(
+                                "cycle", Map.of("$ref", "#/$defs/A"),
+                                "missing", Map.of("$ref", "#/$defs/None"),
+                                "remote", Map.of("$ref", "https://example.com/schema"))));
+
+        assertThat(reasonFor(tool, Map.of("cycle", 1, "missing", 2, "remote", 3)))
+                .startsWith("1/1");
+    }
+
+    @Test
+    void reportsNullThatIsNotAnAllowedValue() {
+        var tool =
+                ToolDefinition.of("t", "d", Map.of("properties", Map.of("unit", Map.of("enum", List.of("CELSIUS")))));
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("unit", null);
+
+        assertThat(reasonFor(tool, arguments)).contains("Parameter 'unit' value 'null' is not in allowed values");
+    }
+
+    /** How the OpenAI SDK writes an optional enum, and Pydantic writes an optional value. */
+    @Test
+    void checksTheOtherSchemaOfAnOptionalAnyOf() {
+        var unit = Map.of("type", "string", "enum", List.of("CELSIUS"));
+        var optionalRef = Map.of("anyOf", List.of(Map.of("type", "null"), Map.of("$ref", "#/$defs/Unit")));
+        var tool = ToolDefinition.of(
+                "t",
+                "d",
+                Map.of(
+                        "$defs", Map.of("Unit", unit),
+                        "properties",
+                                Map.of(
+                                        "a", optionalRef,
+                                        "b", Map.of("anyOf", List.of(unit, Map.of("type", "null"))),
+                                        "either",
+                                                Map.of(
+                                                        "anyOf",
+                                                        List.of(
+                                                                Map.of("type", "string"),
+                                                                Map.of("type", "integer"))))));
+        Map<String, Object> nulls = new HashMap<>();
+        nulls.put("a", null);
+        nulls.put("b", null);
+
+        assertThat(reasonFor(tool, nulls)).startsWith("1/1");
+        assertThat(reasonFor(tool, Map.of("a", "CELSIUS", "b", "CELSIUS", "either", true)))
+                .startsWith("1/1");
+        assertThat(reasonFor(tool, Map.of("a", "KELVIN"))).contains("Parameter 'a' value 'KELVIN'");
+        assertThat(reasonFor(tool, Map.of("b", 5))).contains("Parameter 'b' expected type 'string'");
+    }
+
+    @Test
+    void acceptsNullForANullableSchema() {
+        var tool = ToolDefinition.of(
+                "t", "d", Map.of("properties", Map.of("city", Map.of("type", "string", "nullable", true))));
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("city", null);
+
+        assertThat(reasonFor(tool, arguments)).startsWith("1/1");
+    }
 }

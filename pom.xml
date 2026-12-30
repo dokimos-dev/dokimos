@@ -440,6 +440,7 @@
                                     <exclude>dev.dokimos.core.internal.*</exclude>
                                     <exclude>dev.dokimos.kotlin.core.internal</exclude>
                                     <exclude>@dev.dokimos.core.Experimental</exclude>
+                                    <exclude>dev.dokimos.junit.DatasetSource#csv()</exclude>
                                 </excludes>
                             </parameter>
                         </configuration>

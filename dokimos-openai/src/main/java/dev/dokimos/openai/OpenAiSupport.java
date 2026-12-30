@@ -193,43 +193,36 @@ public final class OpenAiSupport {
         }
     }
 
-   @SuppressWarnings("unchecked")
-private static Map<String, Object> toSchemaMap(FunctionParameters params) {
-    return JsonValue.from(params).convert(Map.class);
-}
-
-@SuppressWarnings("unchecked")
-private static Map<String, Object> toSchemaMap(
-        JsonField<FunctionParameters> parameters) {
-
-    if (parameters.isMissing() || parameters.isNull()) {
-        return Map.of();
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> toSchemaMap(FunctionParameters params) {
+        return JsonValue.from(params).convert(Map.class);
     }
 
-    return parameters.asKnown()
-            .map(OpenAiSupport::toSchemaMap)
-            .orElseGet(() -> {
-                JsonValue raw = parameters.asUnknown().orElseThrow();
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> toSchemaMap(JsonField<FunctionParameters> parameters) {
 
-                if (raw.asObject().isEmpty()) {
-                    throw new OpenAIInvalidDataException(
-                            "`parameters` is invalid, received " + raw);
-                }
+        if (parameters.isMissing() || parameters.isNull()) {
+            return Map.of();
+        }
 
-                return raw.convert(Map.class);
-            });
-}
+        return parameters.asKnown().map(OpenAiSupport::toSchemaMap).orElseGet(() -> {
+            JsonValue raw = parameters.asUnknown().orElseThrow();
 
-private static <T> T required(JsonField<T> field, String name) {
-    // Same exception and messages as the getters of version 4
-    return field.asKnown().orElseThrow(() -> {
-        String problem =
-                field.isMissing() ? "is not set"
-                        : field.isNull() ? "is null"
-                        : "is invalid, received " + field;
+            if (raw.asObject().isEmpty()) {
+                throw new OpenAIInvalidDataException("`parameters` is invalid, received " + raw);
+            }
 
-        return new OpenAIInvalidDataException(
-                "`" + name + "` " + problem);
-    });
-}
+            return raw.convert(Map.class);
+        });
+    }
+
+    private static <T> T required(JsonField<T> field, String name) {
+        // Same exception and messages as the getters of version 4
+        return field.asKnown().orElseThrow(() -> {
+            String problem =
+                    field.isMissing() ? "is not set" : field.isNull() ? "is null" : "is invalid, received " + field;
+
+            return new OpenAIInvalidDataException("`" + name + "` " + problem);
+        });
+    }
 }

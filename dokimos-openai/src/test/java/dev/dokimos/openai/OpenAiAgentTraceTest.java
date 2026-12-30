@@ -1,10 +1,8 @@
-
 package dev.dokimos.openai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -259,8 +257,7 @@ class OpenAiAgentTraceTest {
         ToolDefinition definition = OpenAiSupport.toToolDefinition(tool);
 
         assertThat(definition.name()).isEqualTo("get_weather");
-        assertThat(definition.description())
-                .isEqualTo("Returns the current weather for a city");
+        assertThat(definition.description()).isEqualTo("Returns the current weather for a city");
 
         assertThat(definition.inputSchema())
                 .containsEntry("$schema", "https://json-schema.org/draft/2020-12/schema")
@@ -271,62 +268,51 @@ class OpenAiAgentTraceTest {
         assertThat(definition.inputSchema())
                 .containsEntry(
                         "properties",
-                        Map.of("city", Map.of(
-                                "type", "string",
-                                "description", "Name of the city")));
+                        Map.of(
+                                "city",
+                                Map.of(
+                                        "type", "string",
+                                        "description", "Name of the city")));
     }
 
-   @Test
-@DisplayName("Java class tools convert to tool definitions")
-void javaClassToolDefinitions() {
-    ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
-            .model(ChatModel.GPT_4O)
-            .addMessage(
-                    com.openai.models.chat.completions.ChatCompletionUserMessageParam.builder()
-                            .content("What is the weather in London?")
-                            .build())
-            .addTool(GetWeather.class)
-            .build();
+    @Test
+    @DisplayName("Java class tools convert to tool definitions")
+    void javaClassToolDefinitions() {
+        ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
+                .model(ChatModel.GPT_4O)
+                .addMessage(com.openai.models.chat.completions.ChatCompletionUserMessageParam.builder()
+                        .content("What is the weather in London?")
+                        .build())
+                .addTool(GetWeather.class)
+                .build();
 
-    List<ToolDefinition> definitions =
-            OpenAiSupport.toToolDefinitions(params.tools().get());
+        List<ToolDefinition> definitions =
+                OpenAiSupport.toToolDefinitions(params.tools().get());
 
-    assertThat(definitions).hasSize(1);
+        assertThat(definitions).hasSize(1);
 
-    ToolDefinition definition = definitions.get(0);
+        ToolDefinition definition = definitions.get(0);
 
-    assertThat(definition.name()).isNotBlank();
-    assertThat(definition.description())
-            .isEqualTo("Returns the current weather for a city");
+        assertThat(definition.name()).isNotBlank();
+        assertThat(definition.description()).isEqualTo("Returns the current weather for a city");
 
-    assertThat(definition.inputSchema())
-            .containsEntry("type", "object")
-            .containsKey("properties");
+        assertThat(definition.inputSchema()).containsEntry("type", "object").containsKey("properties");
 
-    Map<String, Object> properties =
-            (Map<String, Object>) definition.inputSchema().get("properties");
+        Map<String, Object> properties =
+                (Map<String, Object>) definition.inputSchema().get("properties");
 
-    assertThat(properties).containsKey("city");
+        assertThat(properties).containsKey("city");
 
-    Map<String, Object> city =
-            (Map<String, Object>) properties.get("city");
+        Map<String, Object> city = (Map<String, Object>) properties.get("city");
 
-    assertThat(city)
-            .containsEntry("type", "string")
-            .containsEntry("description", "Name of the city");
-}
-    
+        assertThat(city).containsEntry("type", "string").containsEntry("description", "Name of the city");
+    }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "\"invalid\"",
-        "42",
-        "[]"
-    })
+    @ValueSource(strings = {"\"invalid\"", "42", "[]"})
     @DisplayName("non-object tool parameters are rejected")
     void rejectsNonObjectToolParameters(String parameters) {
-        ChatCompletionTool tool = parse(
-                """
+        ChatCompletionTool tool = parse("""
                 {
                   "type": "function",
                   "function": {
@@ -334,8 +320,7 @@ void javaClassToolDefinitions() {
                     "parameters": %s
                   }
                 }
-                """.formatted(parameters),
-                ChatCompletionTool.class);
+                """.formatted(parameters), ChatCompletionTool.class);
 
         assertThatThrownBy(() -> OpenAiSupport.toToolDefinition(tool))
                 .isInstanceOf(OpenAIInvalidDataException.class)

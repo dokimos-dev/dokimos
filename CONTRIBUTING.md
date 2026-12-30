@@ -16,7 +16,7 @@ Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Prerequisites
 
-- **JDK 17 or higher** installed (the project supports Java 17, 21, and 25)
+- **JDK 17 or higher** installed (the project supports Java 17, 21, 25, and 27)
 - **Maven 3.6+** (the project uses it for builds)
 
 Recommended:

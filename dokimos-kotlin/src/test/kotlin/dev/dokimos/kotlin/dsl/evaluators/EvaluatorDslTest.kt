@@ -424,6 +424,9 @@ class EvaluatorDslTest {
 
         assertThat(result.score()).isEqualTo(1.0)
         assertThat(result.success()).isTrue()
+
+        val strict = toolCorrectness { matchMode = ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS }
+        assertThat(strict.evaluate(testCase).success()).isFalse()
     }
 
     @Test

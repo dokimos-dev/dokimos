@@ -26,9 +26,11 @@ import java.util.Locale;
  * @param passed true when the gate allows the build to proceed ({@code PASS}, {@code NO_BASELINE}, and
  *     {@code INCONCLUSIVE} unless the configuration makes it fail)
  * @param pairing {@code positional}, {@code dataset_item_id}, or {@code none} (NO_BASELINE)
- * @param baselinePassRate baseline overall pass rate, or null when NO_BASELINE
+ * @param baselinePassRate baseline overall pass rate, or null when NO_BASELINE or when no item of the
+ *     baseline is in the candidate
  * @param candidatePassRate candidate overall pass rate (always a number)
- * @param passRateDelta candidate minus baseline pass rate, or null when NO_BASELINE
+ * @param passRateDelta candidate minus baseline pass rate, or null when NO_BASELINE or when no item of
+ *     the baseline is in the candidate
  * @param significant whether the pass-rate change is statistically significant
  * @param improvedCount items significantly improved
  * @param regressedCount the regressed-case count shown in the comment: the larger of the engine's
@@ -42,8 +44,8 @@ import java.util.Locale;
  * @param regressedEvaluators evaluators flagged as significant regressions
  * @param cases regressed items shown in the comment (capped at 50)
  * @param casesTruncated true when the deduped case total exceeded the cap
- * @param comparedPass true when a real comparison ran (false for NO_BASELINE, and for ERROR when no
- *     item could be compared)
+ * @param comparedPass true when a real comparison ran (false for NO_BASELINE, for ERROR when no item
+ *     could be compared, and when no item of the baseline is in the candidate)
  * @param warnings coverage-loss and threshold-drift notices
  * @param erroredCount items left out of the comparison because the task or an evaluator threw
  * @param erroredItems the errored items (capped at 50)

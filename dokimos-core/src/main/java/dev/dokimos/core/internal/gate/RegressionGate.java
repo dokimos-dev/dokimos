@@ -51,7 +51,8 @@ import java.util.TreeSet;
  * {@code failOnRemovedItems}), and — under {@code dataset_item_id} pairing — a candidate item with no
  * id, which pairs against nothing and would hide a regression on it (always a FAIL). A baseline id
  * absent from the candidate warns; whether it also fails is governed by {@code failOnRemovedItems}. A
- * threshold change between sides only warns.
+ * threshold change between sides only warns. A candidate that has no item of the baseline always fails,
+ * because nothing was compared.
  *
  * <p>Items where the task or an evaluator threw are left out of the comparison on both sides, because
  * a crash is not a quality drop. A regression on the other items still gives {@code FAIL}. Otherwise
@@ -70,6 +71,10 @@ public final class RegressionGate {
     /** Explains a failed gate although the shown pass rate went up. */
     static final String HIDDEN_DROP_WARNING = "The pass rates cover all items, and items were added or removed."
             + " On the items in both runs, the pass rate dropped.";
+
+    /** Explains a failed gate when there was nothing to compare. */
+    static final String NOTHING_IN_COMMON_WARNING = "No item of the baseline is in this run, so the gate compared"
+            + " nothing. Check the item ids and the dataset, or write the baseline again.";
 
     /** Most recheck runs when the baseline holds one run per item. All of them must be low. */
     private static final int RECHECKS_WITHOUT_BASELINE_RUNS = 3;
@@ -126,8 +131,11 @@ public final class RegressionGate {
         BaselineFile comparedBaseline = withoutErrored(baseline, errored.keySet());
 
         Map<String, Map<String, Double>> candidateMeans = candidateMeans(candidateRuns, keys);
-        if (!errored.isEmpty()
-                && comparedBaseline.items().stream().noneMatch(item -> candidateMeans.containsKey(item.key()))) {
+        boolean noItemInCommon =
+                comparedBaseline.items().stream().noneMatch(item -> candidateMeans.containsKey(item.key()));
+        // Crashes explain an empty comparison only if an item of the baseline crashed. If none did, the ids
+        // do not match, and the gate fails for that below.
+        if (noItemInCommon && baseline.items().stream().anyMatch(item -> errored.containsKey(item.key()))) {
             return nothingCompared(baseline.pairing(), errored);
         }
 
@@ -170,6 +178,13 @@ public final class RegressionGate {
                         + " they cannot be paired by id, so a regression on them would slip both guards."
                         + " Give every candidate item a stable id, or re-baseline with positional pairing.");
             }
+        }
+
+        // With no item on both sides, neither guard can see anything, so a pass would say nothing about
+        // quality. One warning says this, instead of one for each missing id.
+        if (noItemInCommon) {
+            warnings.add(0, NOTHING_IN_COMMON_WARNING);
+        } else if (byId) {
             for (String missing : missingBaselineIds(comparedBaseline, candidateMeans)) {
                 warnings.add("Baseline item id '" + missing + "' is not in the candidate (likely a rename or"
                         + " loss); it is excluded from the comparison. Re-baseline to accept, or restore the id.");
@@ -195,7 +210,8 @@ public final class RegressionGate {
         }
 
         boolean regressionFail = config.failOnRegression() && (guard1 || !guard2Cases.isEmpty());
-        boolean fail = regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail;
+        boolean fail =
+                regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail || noItemInCommon;
         boolean error = !fail && !errored.isEmpty() && config.onErroredItems() == GateConfig.ErroredItemPolicy.FAIL;
         List<GateVerdict.InconclusiveDrop> inconclusive = fail || error || guard1 || !guard2Cases.isEmpty()
                 ? List.of()
@@ -247,9 +263,10 @@ public final class RegressionGate {
                 status,
                 !fail && !error && !inconclusiveFail,
                 comparedBaseline.pairing(),
-                result.baselinePassRate(),
+                // Without a common item, a change of the pass rate would compare two unrelated sets.
+                noItemInCommon ? null : result.baselinePassRate(),
                 result.candidatePassRate(),
-                result.passRateDelta(),
+                noItemInCommon ? null : result.passRateDelta(),
                 significant,
                 result.improvedCount(),
                 displayedRegressedCount,
@@ -260,7 +277,7 @@ public final class RegressionGate {
                 regressedEvaluators,
                 shown,
                 casesTruncated,
-                true,
+                !noItemInCommon,
                 List.copyOf(warnings),
                 errored.size(),
                 errored.values().stream().limit(MAX_CASES).toList(),

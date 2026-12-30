@@ -178,7 +178,7 @@ The gate reports one of five results:
 | Status | Meaning | The test |
 | --- | --- | --- |
 | `PASS` | No regression found. | passes |
-| `FAIL` | Something got worse, or an evaluator from the baseline is missing. | fails |
+| `FAIL` | Something got worse, an evaluator from the baseline is missing, or the run has no item of the baseline. | fails |
 | `ERROR` | [Items crashed](#when-items-crash), so the gate cannot tell. | fails |
 | `INCONCLUSIVE` | A score got worse, but there are [too few items](#when-there-are-too-few-items) to tell whether the change is real. | passes |
 | `NO_BASELINE` | There is no baseline to compare with yet. | passes |
@@ -258,7 +258,7 @@ A crash says nothing about quality. If the task or an evaluator throws for an it
 
 Fix the cause and run the test again. When the gate writes a baseline, it runs single crashed items again. If they keep crashing, it writes nothing, because that would record the outage.
 
-To let the other items decide, set `onErroredItems(WARN)`. The gate then passes with a warning. If no item is left to compare, it still reports `ERROR`.
+To let the other items decide, set `onErroredItems(WARN)`. The gate then passes with a warning. If crashes leave no item to compare, it still reports `ERROR`.
 
 The verdict file and the pull request comment name the exception type but not its message, which can contain request details. The full exception is in the test log. If your project has no SLF4J logger, the failure message shows the first exception instead, so it can end up in published test reports. Add a logger to avoid that.
 
@@ -319,7 +319,7 @@ The block overload builds a `GateConfig` inline via the `dev.dokimos.kotlin.dsl.
 | `bootstrapPasses` | `true` | First local run with no baseline writes the file and passes. Set `false` to write it but fail once until you review and commit it (the strict approval-test stance). |
 | `severityMargin` | `0.15` | Guard 2. Any single item whose worst per-evaluator score drops by more than this fails the gate, even on a dataset too small for the significance test to react. See [Rechecking a single drop](#rechecking-a-single-drop). |
 | `pairing` | `AUTO` | How baseline and candidate items are matched. `AUTO` pairs by `id` when every item carries one, else by position; `POSITIONAL` always pairs by position; `DATASET_ITEM_ID` always pairs by id and fails if any item lacks one. |
-| `failOnRegression` | `true` | Whether a significant regression fails the gate. Set `false` to record a regression without failing the build. Removed evaluators, crashed items and inconclusive drops have their own options below. |
+| `failOnRegression` | `true` | Whether a significant regression fails the gate. Set `false` to record a regression without failing the build. Removed evaluators, crashed items and inconclusive drops have their own options below. A run with no item of the baseline always fails. |
 | `failOnRemovedItems` | `false` | Whether an item present in the baseline but absent from the candidate fails the gate. |
 | `onRemovedEvaluator` | `FAIL` | What happens when an evaluator in the baseline is missing from the candidate. `FAIL`, because a dropped evaluator is indistinguishable from hiding a regression; `WARN` to allow it. |
 | `onErroredItems` | `FAIL` | What happens when the task or an evaluator throws for an item. `FAIL` reports `ERROR` and fails the test; `WARN` decides on the other items. See [When items crash](#when-items-crash). |
@@ -346,6 +346,8 @@ Give each example a stable `id` and the gate pairs by id instead. Inserting, reo
 id,input,expectedOutput
 qa-001,What is 2+2?,4
 ```
+
+If every id changes, the gate has nothing to compare and fails. If the change is intended, [write the baseline again](#re-baseline-an-intended-change). This also applies to a new version of a server dataset, which gives every item a new id.
 
 ## In CI
 

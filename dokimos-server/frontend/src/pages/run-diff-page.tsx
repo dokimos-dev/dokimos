@@ -342,16 +342,24 @@ export default function RunDiffPage() {
                   <span
                     className={cn("inline-block h-2.5 w-2.5 rounded-full", {
                       "bg-success":
-                        summary?.significant && passRateDirection === "up",
+                        summary?.significant && !summary.passRateRegressed,
                       "bg-destructive":
-                        summary?.significant && passRateDirection !== "up",
+                        summary?.significant && summary.passRateRegressed,
                       "bg-muted-foreground": !summary?.significant,
                     })}
                   />
-                  {summary?.significant ? "significant" : "ns"}
+                  {!summary?.significant
+                    ? "ns"
+                    : summary.passRateRegressed
+                      ? "worse"
+                      : "better"}
                 </span>
               }
-              sub={summary?.significant ? "p < 0.05" : "not significant"}
+              sub={
+                summary?.significant
+                  ? "p < 0.05 on shared cases"
+                  : "not significant"
+              }
             />
           </MetricGrid>
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.dokimos.server.dto.v1.DiffCase;
+import dev.dokimos.server.dto.v1.DiffSummary;
 import dev.dokimos.server.dto.v1.DiffView;
 import dev.dokimos.server.entity.Dataset;
 import dev.dokimos.server.entity.DatasetItem;
@@ -23,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -105,6 +108,42 @@ class DiffServiceTest {
         assertThat(drop.status()).isEqualTo("REGRESSED");
         assertThat(drop.significant()).isTrue();
         assertThat(first.input()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, 38, true", "18, 0, false"})
+    void directionOfThePassRate_comesFromTheSharedItems(int sharedPasses, int addedPasses, boolean regressed) {
+        Fixture fixture = new Fixture();
+        DatasetVersion version = fixture.datasetVersion(60);
+
+        ExperimentRun baseline = fixture.run(version, RunStatus.SUCCESS, "main");
+        ExperimentRun candidate = fixture.run(version, RunStatus.SUCCESS, "main");
+        for (int i = 0; i < 60; i++) {
+            DatasetItem item = fixture.item(version, i);
+            boolean shared = i < 20;
+            if (shared) {
+                fixture.itemResult(baseline, item, i < 10 ? 1.0 : 0.0, i < 10);
+            }
+            boolean pass = shared ? i < sharedPasses : i - 20 < addedPasses;
+            fixture.itemResult(candidate, item, pass ? 1.0 : 0.0, pass);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        DiffSummary summary = diffService
+                .listDiff(
+                        fixture.experimentId(),
+                        candidate.getId(),
+                        baseline.getId(),
+                        "ALL",
+                        PageRequest.of(0, 50),
+                        dev.dokimos.server.tenant.TenantScope.unrestricted())
+                .summary();
+
+        assertThat(summary.addedCount()).isEqualTo(40);
+        assertThat(summary.significant()).isTrue();
+        assertThat(summary.passRateDelta() > 0).isEqualTo(regressed);
+        assertThat(summary.passRateRegressed()).isEqualTo(regressed);
     }
 
     @Test

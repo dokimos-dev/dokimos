@@ -37,7 +37,7 @@ dokimos/
 
 ## Tech Stack
 
-- **Java 17+** (minimum, tested on 17, 21, and 25)
+- **Java 17+** (minimum, tested on 17, 21, 25, and 27)
 - **Kotlin 2.3.10** (for `dokimos-kotlin`, `dokimos-koog`, and `dokimos-adk-kotlin`)
 - **Maven 3.6+** (build tool)
 - **Spring Boot 4.2.1** (server module)
@@ -100,7 +100,7 @@ mvn verify -Dgroups=integration
 
 CI runs on GitHub Actions (`.github/workflows/ci.yml`):
 
-- **Build matrix**: JDK 17, 21, 25 on Ubuntu
+- **Build matrix**: JDK 17, 21, 25, 27 on Ubuntu
 - **JUnit compatibility matrix**: Tests `dokimos-junit` against JUnit 5.10.3, 5.11.4, 5.14.1 (default build uses JUnit 6.0.1)
 - **Integration tests**: Run in parallel with the build, require `OPENAI_API_KEY` secret
 - CI is triggered on pushes to `master` and pull requests targeting `master`

@@ -7,7 +7,7 @@ submitting your contributions.
 
 - **Pick an issue.** The ones marked [good first issue](https://github.com/dokimos-dev/dokimos/labels/good%20first%20issue) say where to start and how to run the tests. Issues marked [contributions-welcome](https://github.com/dokimos-dev/dokimos/labels/contributions-welcome) can be larger.
 - **Ask first for larger ideas.** Open an issue or a discussion before you start building a completely new feature or module.
-- **One topic per pull request.** For code changes, add a test that fails without your change, and run `mvn spotless:apply` before you push, because CI will check the formatting.
+- **One topic per pull request.** For code changes, add a test that fails without your change, and run `mvn spotless:apply` before you push, because CI will check the formatting. Use JDK 17, 21 or 25 for this step, because the formatter does not work on JDK 27 yet.
 - **AI tools are fine.** You are responsible for the result: read the change, test it, and be ready to explain it in the review.
 
 **Note**: Until your first pull request is merged, a maintainer must approve the CI to run.
@@ -16,7 +16,7 @@ Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Prerequisites
 
-- **JDK 17 or higher** installed (the project supports Java 17, 21, and 25)
+- **JDK 17 or higher** installed (the project supports Java 17, 21, 25, and 27)
 - **Maven 3.6+** (the project uses it for builds)
 
 Recommended:

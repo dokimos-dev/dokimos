@@ -26,9 +26,11 @@ import java.util.Locale;
  * @param passed true when the gate allows the build to proceed ({@code PASS}, {@code NO_BASELINE}, and
  *     {@code INCONCLUSIVE} unless the configuration makes it fail)
  * @param pairing {@code positional}, {@code dataset_item_id}, or {@code none} (NO_BASELINE)
- * @param baselinePassRate baseline overall pass rate, or null when NO_BASELINE
+ * @param baselinePassRate baseline overall pass rate, or null when NO_BASELINE or when no item of the
+ *     baseline is in the candidate
  * @param candidatePassRate candidate overall pass rate (always a number)
- * @param passRateDelta candidate minus baseline pass rate, or null when NO_BASELINE
+ * @param passRateDelta candidate minus baseline pass rate, or null when NO_BASELINE or when no item of
+ *     the baseline is in the candidate
  * @param significant whether the pass-rate change is statistically significant
  * @param improvedCount items significantly improved
  * @param regressedCount the regressed-case count shown in the comment: the larger of the engine's

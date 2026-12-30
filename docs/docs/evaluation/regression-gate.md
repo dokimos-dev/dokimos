@@ -258,7 +258,7 @@ A crash says nothing about quality. If the task or an evaluator throws for an it
 
 Fix the cause and run the test again. When the gate writes a baseline, it runs single crashed items again. If they keep crashing, it writes nothing, because that would record the outage.
 
-To let the other items decide, set `onErroredItems(WARN)`. The gate then passes with a warning. If no item is left to compare, it still reports `ERROR`.
+To let the other items decide, set `onErroredItems(WARN)`. The gate then passes with a warning. If crashes leave no item to compare, it still reports `ERROR`.
 
 The verdict file and the pull request comment name the exception type but not its message, which can contain request details. The full exception is in the test log. If your project has no SLF4J logger, the failure message shows the first exception instead, so it can end up in published test reports. Add a logger to avoid that.
 

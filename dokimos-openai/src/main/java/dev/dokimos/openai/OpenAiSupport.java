@@ -179,8 +179,7 @@ public final class OpenAiSupport {
         return ToolDefinition.builder()
                 .name(required(function._name(), "name"))
                 .description(function.description().orElse(""))
-                .inputSchema(
-                        function.parameters().map(OpenAiSupport::toSchemaMap).orElse(Map.of()))
+                .inputSchema(toSchemaMap(function._parameters()))
                 .build();
     }
 
@@ -199,11 +198,30 @@ public final class OpenAiSupport {
         return JsonValue.from(params).convert(Map.class);
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> toSchemaMap(JsonField<FunctionParameters> parameters) {
+
+        if (parameters.isMissing() || parameters.isNull()) {
+            return Map.of();
+        }
+
+        return parameters.asKnown().map(OpenAiSupport::toSchemaMap).orElseGet(() -> {
+            JsonValue raw = parameters.asUnknown().orElseThrow();
+
+            if (raw.asObject().isEmpty()) {
+                throw new OpenAIInvalidDataException("`parameters` is invalid, received " + raw);
+            }
+
+            return raw.convert(Map.class);
+        });
+    }
+
     private static <T> T required(JsonField<T> field, String name) {
         // Same exception and messages as the getters of version 4
         return field.asKnown().orElseThrow(() -> {
             String problem =
                     field.isMissing() ? "is not set" : field.isNull() ? "is null" : "is invalid, received " + field;
+
             return new OpenAIInvalidDataException("`" + name + "` " + problem);
         });
     }

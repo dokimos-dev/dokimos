@@ -21,6 +21,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.json.JsonArraySchema;
 import dev.langchain4j.model.chat.request.json.JsonBooleanSchema;
+import dev.langchain4j.model.chat.request.json.JsonEnumSchema;
 import dev.langchain4j.model.chat.request.json.JsonIntegerSchema;
 import dev.langchain4j.model.chat.request.json.JsonNumberSchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
@@ -31,6 +32,8 @@ import dev.langchain4j.model.output.TokenUsage;
 import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.service.Result;
 import dev.langchain4j.service.tool.ToolExecution;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -826,20 +829,7 @@ public final class LangChain4jSupport {
     }
 
     private static Map<String, Object> toSchemaMap(JsonObjectSchema schema) {
-        if (schema == null) {
-            return Map.of();
-        }
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("type", "object");
-        Map<String, Object> properties = new LinkedHashMap<>();
-        if (schema.properties() != null) {
-            schema.properties().forEach((name, element) -> properties.put(name, elementToMap(element)));
-        }
-        map.put("properties", properties);
-        if (schema.required() != null && !schema.required().isEmpty()) {
-            map.put("required", List.copyOf(schema.required()));
-        }
-        return map;
+        return schema == null ? Map.of() : elementToMap(schema);
     }
 
     private static Map<String, Object> elementToMap(JsonSchemaElement element) {
@@ -848,7 +838,14 @@ public final class LangChain4jSupport {
         if (type != null) {
             map.put("type", type);
         }
-        if (element instanceof JsonArraySchema array && array.items() != null) {
+        if (element != null && element.description() != null) {
+            map.put("description", element.description());
+        }
+        if (element instanceof JsonEnumSchema enumSchema) {
+            // The evaluator checks membership even for null arguments. Unlike List.copyOf,
+            // this defensive copy supports contains(null) without throwing.
+            map.put("enum", Collections.unmodifiableList(new ArrayList<>(enumSchema.enumValues())));
+        } else if (element instanceof JsonArraySchema array && array.items() != null) {
             map.put("items", elementToMap(array.items()));
         } else if (element instanceof JsonObjectSchema object) {
             Map<String, Object> properties = new LinkedHashMap<>();
@@ -864,7 +861,7 @@ public final class LangChain4jSupport {
     }
 
     private static String jsonType(JsonSchemaElement element) {
-        if (element instanceof JsonStringSchema) return "string";
+        if (element instanceof JsonStringSchema || element instanceof JsonEnumSchema) return "string";
         if (element instanceof JsonIntegerSchema) return "integer";
         if (element instanceof JsonNumberSchema) return "number";
         if (element instanceof JsonBooleanSchema) return "boolean";

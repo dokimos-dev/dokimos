@@ -144,6 +144,39 @@ class DiffServiceTest {
         assertThat(summary.significant()).isTrue();
         assertThat(summary.passRateDelta() > 0).isEqualTo(regressed);
         assertThat(summary.passRateRegressed()).isEqualTo(regressed);
+        assertThat(summary.passRateImproved()).isEqualTo(!regressed);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"6, false", "7, true"})
+    void significantDropOfAtMostOneInAThousand_hasNoDirection(int drops, boolean regressed) {
+        int shared = 6000;
+        Fixture fixture = new Fixture();
+        DatasetVersion version = fixture.datasetVersion(shared);
+
+        ExperimentRun baseline = fixture.run(version, RunStatus.SUCCESS, "main");
+        ExperimentRun candidate = fixture.run(version, RunStatus.SUCCESS, "main");
+        for (int i = 0; i < shared; i++) {
+            DatasetItem item = fixture.item(version, i);
+            fixture.itemResult(baseline, item, 1.0, true);
+            fixture.itemResult(candidate, item, i < drops ? 0.0 : 1.0, i >= drops);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        DiffSummary summary = diffService
+                .listDiff(
+                        fixture.experimentId(),
+                        candidate.getId(),
+                        baseline.getId(),
+                        "ALL",
+                        PageRequest.of(0, 1),
+                        dev.dokimos.server.tenant.TenantScope.unrestricted())
+                .summary();
+
+        assertThat(summary.significant()).isTrue();
+        assertThat(summary.passRateRegressed()).isEqualTo(regressed);
+        assertThat(summary.passRateImproved()).isFalse();
     }
 
     @Test

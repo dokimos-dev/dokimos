@@ -341,18 +341,20 @@ export default function RunDiffPage() {
                 <span className="inline-flex items-center gap-2">
                   <span
                     className={cn("inline-block h-2.5 w-2.5 rounded-full", {
-                      "bg-success":
-                        summary?.significant && !summary.passRateRegressed,
-                      "bg-destructive":
-                        summary?.significant && summary.passRateRegressed,
-                      "bg-muted-foreground": !summary?.significant,
+                      "bg-success": summary?.passRateImproved,
+                      "bg-destructive": summary?.passRateRegressed,
+                      "bg-muted-foreground":
+                        !summary?.passRateImproved &&
+                        !summary?.passRateRegressed,
                     })}
                   />
-                  {!summary?.significant
-                    ? "ns"
-                    : summary.passRateRegressed
-                      ? "worse"
-                      : "better"}
+                  {summary?.passRateRegressed
+                    ? "worse"
+                    : summary?.passRateImproved
+                      ? "better"
+                      : summary?.significant
+                        ? "negligible"
+                        : "ns"}
                 </span>
               }
               sub={

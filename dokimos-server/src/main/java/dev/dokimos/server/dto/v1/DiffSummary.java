@@ -15,7 +15,8 @@ import java.util.UUID;
  * @param passRateDelta     candidate minus baseline pass rate over all items; added or removed items can
  *     give it the opposite sign of the change on the shared ones
  * @param significant       whether the pass-rate change on the shared items is statistically significant
- * @param passRateRegressed whether the pass rate of the shared items got significantly worse
+ * @param passRateRegressed whether the pass rate of the shared items dropped significantly, by more than 0.001
+ * @param passRateImproved  whether the pass rate of the shared items rose significantly, by more than 0.001
  * @param improvedCount     count of items significantly improved
  * @param regressedCount    count of items significantly regressed
  * @param unchangedCount    count of items with no significant change
@@ -31,6 +32,7 @@ public record DiffSummary(
         Double passRateDelta,
         boolean significant,
         boolean passRateRegressed,
+        boolean passRateImproved,
         int improvedCount,
         int regressedCount,
         int unchangedCount,

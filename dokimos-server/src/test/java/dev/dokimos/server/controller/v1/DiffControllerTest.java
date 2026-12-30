@@ -52,8 +52,8 @@ class DiffControllerTest extends AbstractControllerTest {
                 "what is 2+2?",
                 List.of(new DiffCase.EvaluatorDiff("accuracy", 1.0, 0.0, -1.0, "REGRESSED", true)));
         PageResponse<DiffCase> page = PageResponse.of(new PageImpl<>(List.of(regressed), PageRequest.of(0, 20), 1));
-        DiffSummary summary =
-                new DiffSummary("dataset_item_id", baselineId, candidateId, 0.9, 0.5, -0.4, true, true, 0, 1, 2, 0, 0);
+        DiffSummary summary = new DiffSummary(
+                "dataset_item_id", baselineId, candidateId, 0.9, 0.5, -0.4, true, true, false, 0, 1, 2, 0, 0);
         return new DiffView(summary, page);
     }
 
@@ -76,6 +76,7 @@ class DiffControllerTest extends AbstractControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.pairing").value("dataset_item_id"))
                 .andExpect(jsonPath("$.summary.passRateRegressed").value(true))
+                .andExpect(jsonPath("$.summary.passRateImproved").value(false))
                 .andExpect(jsonPath("$.summary.regressedCount").value(1))
                 .andExpect(jsonPath("$.cases.content[0].status").value("REGRESSED"))
                 .andExpect(jsonPath("$.cases.content[0].input").value("what is 2+2?"))

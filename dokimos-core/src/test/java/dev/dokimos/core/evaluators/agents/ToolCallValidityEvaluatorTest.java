@@ -683,4 +683,45 @@ class ToolCallValidityEvaluatorTest {
 
         assertThat(reasonFor(tool, arguments)).contains("Parameter 'unit' value 'null' is not in allowed values");
     }
+
+    /** How the OpenAI SDK writes an optional enum, and Pydantic writes an optional value. */
+    @Test
+    void checksTheOtherSchemaOfAnOptionalAnyOf() {
+        var unit = Map.of("type", "string", "enum", List.of("CELSIUS"));
+        var optionalRef = Map.of("anyOf", List.of(Map.of("type", "null"), Map.of("$ref", "#/$defs/Unit")));
+        var tool = ToolDefinition.of(
+                "t",
+                "d",
+                Map.of(
+                        "$defs", Map.of("Unit", unit),
+                        "properties",
+                                Map.of(
+                                        "a", optionalRef,
+                                        "b", Map.of("anyOf", List.of(unit, Map.of("type", "null"))),
+                                        "either",
+                                                Map.of(
+                                                        "anyOf",
+                                                        List.of(
+                                                                Map.of("type", "string"),
+                                                                Map.of("type", "integer"))))));
+        Map<String, Object> nulls = new HashMap<>();
+        nulls.put("a", null);
+        nulls.put("b", null);
+
+        assertThat(reasonFor(tool, nulls)).startsWith("1/1");
+        assertThat(reasonFor(tool, Map.of("a", "CELSIUS", "b", "CELSIUS", "either", true)))
+                .startsWith("1/1");
+        assertThat(reasonFor(tool, Map.of("a", "KELVIN"))).contains("Parameter 'a' value 'KELVIN'");
+        assertThat(reasonFor(tool, Map.of("b", 5))).contains("Parameter 'b' expected type 'string'");
+    }
+
+    @Test
+    void acceptsNullForANullableSchema() {
+        var tool = ToolDefinition.of(
+                "t", "d", Map.of("properties", Map.of("city", Map.of("type", "string", "nullable", true))));
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("city", null);
+
+        assertThat(reasonFor(tool, arguments)).startsWith("1/1");
+    }
 }

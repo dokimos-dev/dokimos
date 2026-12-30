@@ -23,7 +23,8 @@ import java.util.*;
  *   <li>Enum values match if specified</li>
  * </ul>
  * A parameter schema can point to another part of the tool's schema with {@code $ref}, such as
- * {@code #/$defs/Unit}.
+ * {@code #/$defs/Unit}. An optional value can be written as {@code anyOf} with one other schema and
+ * the type {@code null}.
  * No LLM is required for this evaluator.
  */
 public class ToolCallValidityEvaluator extends BaseEvaluator {
@@ -152,6 +153,11 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
         // Check parameter types
         for (Map.Entry<String, Object> arg : call.arguments().entrySet()) {
             Map<String, Object> paramSchema = resolveRef(def.parameterSchema(arg.getKey()), def.inputSchema());
+            Map<String, Object> optional = nonNullSchema(paramSchema);
+            if (optional != null) {
+                if (arg.getValue() == null) continue;
+                paramSchema = resolveRef(optional, def.inputSchema());
+            }
             if (!paramSchema.isEmpty()) {
                 validateType(arg.getKey(), arg.getValue(), paramSchema, errors);
                 validateEnum(arg.getKey(), arg.getValue(), paramSchema, errors);
@@ -169,6 +175,8 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
     private void validateType(String paramName, Object value, Map<String, Object> schema, List<String> errors) {
         Object schemaType = schema.get("type");
         if (schemaType == null) return;
+        // OpenAPI writes an optional value as "nullable": true.
+        if (value == null && Boolean.TRUE.equals(schema.get("nullable"))) return;
         // JSON Schema also allows a list of types, such as ["string", "null"] for an optional parameter.
         List<String> types = schemaType instanceof Collection<?> list
                 ? list.stream().map(String::valueOf).toList()
@@ -198,8 +206,32 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
     }
 
     /**
-     * Follows {@code $ref} pointers within the tool's own schema. A pointer that leads nowhere, to
-     * another document or back to itself stays unresolved. Keys next to {@code $ref} are kept.
+     * Returns X for a schema such as {@code {"anyOf": [X, {"type": "null"}]}}, or null for any other
+     * schema.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> nonNullSchema(Map<String, Object> schema) {
+        if (schema.containsKey("type")
+                || schema.containsKey("enum")
+                || !(schema.get("anyOf") instanceof List<?> branches)
+                || branches.size() != 2) {
+            return null;
+        }
+        for (int i = 0; i < 2; i++) {
+            if (isNullType(branches.get(i)) && branches.get(1 - i) instanceof Map<?, ?> other && !isNullType(other)) {
+                return (Map<String, Object>) other;
+            }
+        }
+        return null;
+    }
+
+    private boolean isNullType(Object schema) {
+        return schema instanceof Map<?, ?> map && "null".equals(map.get("type"));
+    }
+
+    /**
+     * Follows {@code $ref} pointers that start with {@code #/}. A pointer that cannot be followed is
+     * ignored. Keys next to {@code $ref} are kept.
      */
     @SuppressWarnings("unchecked")
     private Map<String, Object> resolveRef(Map<String, Object> schema, Map<String, Object> root) {
@@ -207,7 +239,7 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
         Set<String> seen = new HashSet<>();
         while (resolved.get("$ref") instanceof String ref && ref.startsWith("#/") && seen.add(ref)) {
             Object target = root;
-            for (String token : ref.substring(2).split("/")) {
+            for (String token : ref.substring(2).split("/", -1)) {
                 String key = token.replace("~1", "/").replace("~0", "~");
                 target = target instanceof Map<?, ?> map ? map.get(key) : null;
             }

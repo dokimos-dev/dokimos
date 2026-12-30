@@ -427,20 +427,24 @@ class ToolCorrectnessEvaluatorDsl {
     var toolCallsKey: String = "toolCalls"
     var expectedToolCallsKey: String = "toolCalls"
     var matchMode: ToolCorrectnessEvaluator.MatchMode = ToolCorrectnessEvaluator.MatchMode.NAMES_ONLY
+    var argumentMatcher: ArgumentMatcher? = null
     var evaluationParams: List<EvalTestCaseParam> = listOf()
 
     fun params(vararg params: EvalTestCaseParam) {
         evaluationParams = params.toList()
     }
 
-    fun build(): ToolCorrectnessEvaluator = ToolCorrectnessEvaluator.builder()
-        .name(name)
-        .threshold(threshold)
-        .toolCallsKey(toolCallsKey)
-        .expectedToolCallsKey(expectedToolCallsKey)
-        .matchMode(matchMode)
-        .evaluationParams(evaluationParams)
-        .build()
+    fun build(): ToolCorrectnessEvaluator {
+        val builder = ToolCorrectnessEvaluator.builder()
+            .name(name)
+            .threshold(threshold)
+            .toolCallsKey(toolCallsKey)
+            .expectedToolCallsKey(expectedToolCallsKey)
+            .matchMode(matchMode)
+            .evaluationParams(evaluationParams)
+        argumentMatcher?.let { builder.argumentMatcher(it) }
+        return builder.build()
+    }
 }
 
 @DokimosDsl

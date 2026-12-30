@@ -408,6 +408,28 @@ class EvaluatorDslTest {
     }
 
     @Test
+    fun `toolCorrectness standalone DSL evaluates with argument matcher`() {
+        val evaluator = toolCorrectness {
+            matchMode = ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS
+            argumentMatcher = ArgumentMatcher.of(ArgMatchMode.SUBSET)
+            threshold = 1.0
+        }
+
+        val testCase = EvalTestCase.builder()
+            .actualOutput("toolCalls", listOf(ToolCall.of("book", mapOf("id" to "X", "seat" to "A1"))))
+            .expectedOutput("toolCalls", listOf(ToolCall.of("book", mapOf("id" to "X"))))
+            .build()
+
+        val result = evaluator.evaluate(testCase)
+
+        assertThat(result.score()).isEqualTo(1.0)
+        assertThat(result.success()).isTrue()
+
+        val strict = toolCorrectness { matchMode = ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS }
+        assertThat(strict.evaluate(testCase).success()).isFalse()
+    }
+
+    @Test
     fun `toolNameReliability standalone DSL evaluates correctly`() {
         val tool = ToolDefinition.of(
             "search_flights",

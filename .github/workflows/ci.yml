@@ -57,22 +57,26 @@ jobs:
       # first (a small compat job) saved a partial repository. The other jobs then downloaded the rest
       # from Maven Central all at once and got HTTP 429. Only the build jobs save this cache, and only
       # on master: each pull request copy takes 2.6 GB of the 10 GB limit and pushes out this one.
+      # The JDK 27 job reads the JDK 25 cache instead of adding a fourth one of about 900 MB.
       - name: Restore Maven repository
         id: maven-cache
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
-          key: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version }}-
+          key: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version == 27 && 25 || matrix.java_version }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-${{ runner.os }}-jdk${{ matrix.java_version == 27 && 25 || matrix.java_version }}-
 
+      # The formatter does not run on JDK 27 yet (palantir/palantir-java-format#1785). The other JDKs check
+      # the same files.
       - name: Check formatting
+        if: matrix.java_version != 27
         run: mvn -B spotless:check
 
       - name: Build and test
         run: mvn -B -U test javadoc:aggregate
 
       - name: Save Maven repository
-        if: github.ref == 'refs/heads/master' && steps.maven-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && matrix.java_version != 27 && steps.maven-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ~/.m2/repository

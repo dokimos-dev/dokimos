@@ -1,10 +1,12 @@
 package dev.dokimos.junit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.dokimos.core.*;
 import dev.dokimos.core.internal.NoOpReporter;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 
 class DatasetSourceTest {
@@ -93,5 +95,31 @@ class DatasetSourceTest {
       """)
     void shouldLoadFromInlineJsonl(Example example) {
         assertThat(example.input()).isNotBlank();
+    }
+
+    @ParameterizedTest
+    @DatasetSource(csv = """
+      input,expectedOutput,category
+      What is 2+2?,4,math
+      Capital of France?,"Paris, France",geography
+      """)
+    void shouldLoadFromInlineCsv(Example example) {
+        assertThat(example.input()).isNotBlank();
+        assertThat(example.expectedOutput()).isNotBlank();
+        assertThat(example.metadata()).isNotEmpty();
+    }
+
+    @DatasetSource
+    private void withoutSource() {}
+
+    @Test
+    void shouldMentionCsvWhenNoSourceIsSpecified() throws NoSuchMethodException {
+        DatasetArgumentsProvider provider = new DatasetArgumentsProvider();
+        provider.accept(
+                DatasetSourceTest.class.getDeclaredMethod("withoutSource").getAnnotation(DatasetSource.class));
+
+        assertThatThrownBy(() -> provider.provideArguments(null))
+                .isInstanceOf(DatasetResolutionException.class)
+                .hasMessageContaining("`csv()`");
     }
 }

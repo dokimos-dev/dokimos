@@ -174,6 +174,19 @@ class DatasetParserTest {
     }
 
     @Test
+    void shouldSkipCsvLinesWithOnlyWhitespace() {
+        // Kotlin keeps the indentation of a text block in an annotation, including the last line.
+        String csv = "\n    input,expectedOutput\n    test1,result1\n   \t \n    \" \",result2\n    ";
+
+        Dataset dataset = DatasetParser.parseCsv(csv, "indented");
+
+        assertThat(dataset.size()).isEqualTo(2);
+        assertThat(dataset.get(0).input()).isEqualTo("test1");
+        assertThat(dataset.get(0).expectedOutput()).isEqualTo("result1");
+        assertThat(dataset.get(1).input()).isEqualTo(" ");
+    }
+
+    @Test
     void shouldReadCsvIdColumnAsDatasetItemIdAndExcludeItFromMetadata() {
         String csv = """
                 id,input,expectedOutput,category

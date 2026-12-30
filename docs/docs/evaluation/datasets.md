@@ -463,7 +463,7 @@ class DatasetTests {
   </TabItem>
 </Tabs>
 
-You can also pass JSON or JSONL inline in the annotation:
+You can also pass JSON, JSONL, or CSV inline in the annotation:
 
 <Tabs groupId="lang" defaultValue="java">
   <TabItem value="java" label="Java">
@@ -489,6 +489,16 @@ void testWithInlineJson(Example example) {
     {"input": "test2", "expectedOutput": "result2"}
     """)
 void testWithInlineJsonl(Example example) {
+    // Test implementation
+}
+
+@ParameterizedTest
+@DatasetSource(csv = """
+    input,expectedOutput
+    test1,result1
+    test2,result2
+    """)
+void testWithInlineCsv(Example example) {
     // Test implementation
 }
 ```
@@ -517,6 +527,16 @@ fun testWithInlineJson(example: Example) {
     {"input": "test2", "expectedOutput": "result2"}
     """)
 fun testWithInlineJsonl(example: Example) {
+    // Test implementation
+}
+
+@ParameterizedTest
+@DatasetSource(csv = """
+    input,expectedOutput
+    test1,result1
+    test2,result2
+    """)
+fun testWithInlineCsv(example: Example) {
     // Test implementation
 }
 ```

@@ -29,12 +29,14 @@ class DatasetArgumentsProvider implements ArgumentsProvider, AnnotationConsumer<
     private String uri;
     private String inlineJson;
     private String inlineJsonl;
+    private String inlineCsv;
 
     @Override
     public void accept(DatasetSource annotation) {
         this.uri = annotation.value();
         this.inlineJson = annotation.json();
         this.inlineJsonl = annotation.jsonl();
+        this.inlineCsv = annotation.csv();
     }
 
     @Override
@@ -53,13 +55,17 @@ class DatasetArgumentsProvider implements ArgumentsProvider, AnnotationConsumer<
             return load("jsonl()", "inline JSONL", () -> Dataset.fromJsonl(inlineJsonl));
         }
 
+        if (!inlineCsv.isBlank()) {
+            return load("csv()", "inline CSV", () -> Dataset.fromCsv(inlineCsv, "unnamed"));
+        }
+
         if (!uri.isBlank()) {
             return load(
                     "value()", uri, () -> DatasetResolverRegistry.getInstance().resolve(uri));
         }
 
         throw new DatasetResolutionException(
-                "Either `value()`, `json()`, or `jsonl()` must be specified in @DatasetSource");
+                "Either `value()`, `json()`, `jsonl()`, or `csv()` must be specified in @DatasetSource");
     }
 
     /**

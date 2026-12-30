@@ -205,6 +205,8 @@ final class DatasetParser {
      * entire text (RFC 4180). A quoted field may contain the delimiter, a newline,
      * and doubled quotes (two double-quote chars collapse to one literal quote).
      * Whitespace inside quoted fields is preserved; unquoted fields are trimmed.
+     * Lines with only whitespace are skipped, such as the last line of an indented
+     * text block.
      */
     private static List<List<String>> parseCsvRecords(String csv, char delimiter) {
         List<List<String>> rows = new ArrayList<>();
@@ -233,6 +235,9 @@ final class DatasetParser {
             }
 
             if (c == '"') {
+                if (!quotedField && field.toString().isBlank()) {
+                    field.setLength(0); // Spaces before the opening quote are not part of the value.
+                }
                 inQuotes = true;
                 quotedField = true;
                 rowHasContent = true;
@@ -246,21 +251,21 @@ final class DatasetParser {
                 if (c == '\r' && i + 1 < len && csv.charAt(i + 1) == '\n') {
                     i++;
                 }
-                if (rowHasContent || !current.isEmpty() || field.length() > 0) {
+                if (rowHasContent) {
                     current.add(finishField(field, quotedField));
                     rows.add(current);
                     current = new ArrayList<>();
-                    field.setLength(0);
                     quotedField = false;
                     rowHasContent = false;
                 }
+                field.setLength(0);
             } else {
                 field.append(c);
-                rowHasContent = true;
+                rowHasContent = rowHasContent || !Character.isWhitespace(c);
             }
         }
 
-        if (rowHasContent || !current.isEmpty() || field.length() > 0) {
+        if (rowHasContent) {
             current.add(finishField(field, quotedField));
             rows.add(current);
         }

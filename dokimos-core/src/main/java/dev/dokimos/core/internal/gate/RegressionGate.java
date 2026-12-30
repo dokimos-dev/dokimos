@@ -133,7 +133,9 @@ public final class RegressionGate {
         Map<String, Map<String, Double>> candidateMeans = candidateMeans(candidateRuns, keys);
         boolean noItemInCommon =
                 comparedBaseline.items().stream().noneMatch(item -> candidateMeans.containsKey(item.key()));
-        if (!errored.isEmpty() && noItemInCommon) {
+        // Crashes explain an empty comparison only if an item of the baseline crashed. If none did, the ids
+        // do not match, and the gate fails for that below.
+        if (noItemInCommon && baseline.items().stream().anyMatch(item -> errored.containsKey(item.key()))) {
             return nothingCompared(baseline.pairing(), errored);
         }
 
@@ -180,9 +182,7 @@ public final class RegressionGate {
 
         // With no item on both sides, neither guard can see anything, so a pass would say nothing about
         // quality. One warning says this, instead of one for each missing id.
-        boolean nothingComparedFail =
-                noItemInCommon && !comparedBaseline.items().isEmpty();
-        if (nothingComparedFail) {
+        if (noItemInCommon) {
             warnings.add(0, NOTHING_IN_COMMON_WARNING);
         } else if (byId) {
             for (String missing : missingBaselineIds(comparedBaseline, candidateMeans)) {
@@ -195,7 +195,7 @@ public final class RegressionGate {
         if (experiment != null
                 && config.recheckRuns() > 0
                 && config.failOnRegression()
-                && !(guard1 || removedEvaluatorFail || removedItemFail || idPairingBrokenFail || nothingComparedFail)) {
+                && !(guard1 || removedEvaluatorFail || removedItemFail || idPairingBrokenFail)) {
             guard2Cases = recheck(
                     guard2Cases,
                     comparedBaseline,
@@ -211,7 +211,7 @@ public final class RegressionGate {
 
         boolean regressionFail = config.failOnRegression() && (guard1 || !guard2Cases.isEmpty());
         boolean fail =
-                regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail || nothingComparedFail;
+                regressionFail || removedEvaluatorFail || removedItemFail || idPairingBrokenFail || noItemInCommon;
         boolean error = !fail && !errored.isEmpty() && config.onErroredItems() == GateConfig.ErroredItemPolicy.FAIL;
         List<GateVerdict.InconclusiveDrop> inconclusive = fail || error || guard1 || !guard2Cases.isEmpty()
                 ? List.of()
@@ -263,9 +263,10 @@ public final class RegressionGate {
                 status,
                 !fail && !error && !inconclusiveFail,
                 comparedBaseline.pairing(),
-                result.baselinePassRate(),
+                // Without a common item, a change of the pass rate would compare two unrelated sets.
+                noItemInCommon ? null : result.baselinePassRate(),
                 result.candidatePassRate(),
-                result.passRateDelta(),
+                noItemInCommon ? null : result.passRateDelta(),
                 significant,
                 result.improvedCount(),
                 displayedRegressedCount,
@@ -276,7 +277,7 @@ public final class RegressionGate {
                 regressedEvaluators,
                 shown,
                 casesTruncated,
-                !nothingComparedFail,
+                !noItemInCommon,
                 List.copyOf(warnings),
                 errored.size(),
                 errored.values().stream().limit(MAX_CASES).toList(),

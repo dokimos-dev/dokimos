@@ -104,7 +104,7 @@ runs:
         set -euo pipefail
         if [ "$FAIL_ON_REGRESSION" = "true" ] && [ "$PASSED" != "true" ]; then
           case "$STATUS" in
-            FAIL) echo "Eval gate failed: a significant regression was detected." >&2 ;;
+            FAIL) echo "Eval gate failed. See the job summary." >&2 ;;
             ERROR) echo "Eval gate error: items crashed, so the gate cannot tell whether quality changed." >&2 ;;
             *) echo "Eval gate inconclusive: a score dropped, but there are too few items to tell whether the drop is real." >&2 ;;
           esac

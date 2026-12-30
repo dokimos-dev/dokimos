@@ -218,10 +218,30 @@ class RegressionGateTest {
         assertThat(verdict.status()).isEqualTo("FAIL");
         assertThat(verdict.passed()).isFalse();
         assertThat(verdict.comparedPass()).isFalse();
+        assertThat(verdict.baselinePassRate()).isNull();
+        assertThat(verdict.passRateDelta()).isNull();
         assertThat(verdict.addedCount()).isEqualTo(20);
         assertThat(verdict.removedCount()).isEqualTo(20);
         assertThat(verdict.warnings()).first().isEqualTo(RegressionGate.NOTHING_IN_COMMON_WARNING);
         assertThat(verdict.warnings()).noneMatch(w -> w.contains("Baseline item id"));
+    }
+
+    @Test
+    void changedIdsStillFailWithTheirOwnReasonIfAnItemAlsoCrashed() {
+        List<ItemResult> baseItems = new ArrayList<>();
+        List<ItemResult> candItems = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            baseItems.add(idItem("q" + i, ev("correctness", 1.0, 0.7)));
+            candItems.add(idItem("renamed-" + i, ev("correctness", 1.0, 0.7)));
+        }
+        candItems.set(0, errored(candItems.get(0), null));
+        BaselineFile baseline = BaselineStore.project(experiment(baseItems), GateConfig.defaults());
+
+        GateVerdict verdict = RegressionGate.evaluate(experiment(candItems), baseline, WARN_ON_ERRORS);
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.warnings()).first().isEqualTo(RegressionGate.NOTHING_IN_COMMON_WARNING);
+        assertThat(verdict.erroredCount()).isEqualTo(1);
     }
 
     @Test

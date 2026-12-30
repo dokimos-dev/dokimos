@@ -202,6 +202,39 @@ class RegressionGateTest {
     }
 
     @Test
+    void aRunWithNoItemOfTheBaselineFailsEvenIfEveryAnswerStillPasses() {
+        List<ItemResult> baseItems = new ArrayList<>();
+        List<ItemResult> candItems = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            baseItems.add(idItem("q" + i, ev("correctness", 1.0, 0.7)));
+            candItems.add(idItem("renamed-" + i, ev("correctness", 1.0, 0.7)));
+        }
+        BaselineFile baseline = BaselineStore.project(experiment(baseItems), GateConfig.defaults());
+
+        // Turning off failOnRegression does not help, because nothing was compared.
+        GateConfig lenient = GateConfig.builder().failOnRegression(false).build();
+        GateVerdict verdict = RegressionGate.evaluate(experiment(candItems), baseline, lenient);
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.passed()).isFalse();
+        assertThat(verdict.comparedPass()).isFalse();
+        assertThat(verdict.addedCount()).isEqualTo(20);
+        assertThat(verdict.removedCount()).isEqualTo(20);
+        assertThat(verdict.warnings()).first().isEqualTo(RegressionGate.NOTHING_IN_COMMON_WARNING);
+        assertThat(verdict.warnings()).noneMatch(w -> w.contains("Baseline item id"));
+    }
+
+    @Test
+    void anEmptyRunFailsAgainstABaselineWithItems() {
+        BaselineFile baseline = BaselineStore.project(thirtyItems(-1, 1.0, 1.0), GateConfig.defaults());
+
+        GateVerdict verdict = RegressionGate.evaluate(experiment(List.of()), baseline, GateConfig.defaults());
+
+        assertThat(verdict.status()).isEqualTo("FAIL");
+        assertThat(verdict.warnings()).first().isEqualTo(RegressionGate.NOTHING_IN_COMMON_WARNING);
+    }
+
+    @Test
     void capsCasesAtFiftyAndFlagsTruncationOffTheUnionTotal() {
         // 60 localized breaks: cases cap at 50, casesTruncated true, and the honest union total is 60
         // even though the engine's significance-gated regressedCount may differ.

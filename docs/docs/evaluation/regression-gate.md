@@ -178,7 +178,7 @@ The gate reports one of five results:
 | Status | Meaning | The test |
 | --- | --- | --- |
 | `PASS` | No regression found. | passes |
-| `FAIL` | Something got worse, or an evaluator from the baseline is missing. | fails |
+| `FAIL` | Something got worse, an evaluator from the baseline is missing, or the run has no item of the baseline. | fails |
 | `ERROR` | [Items crashed](#when-items-crash), so the gate cannot tell. | fails |
 | `INCONCLUSIVE` | A score got worse, but there are [too few items](#when-there-are-too-few-items) to tell whether the change is real. | passes |
 | `NO_BASELINE` | There is no baseline to compare with yet. | passes |
@@ -346,6 +346,8 @@ Give each example a stable `id` and the gate pairs by id instead. Inserting, reo
 id,input,expectedOutput
 qa-001,What is 2+2?,4
 ```
+
+If every id changes, the gate has nothing to compare and fails. If the change is intended, [write the baseline again](#re-baseline-an-intended-change).
 
 ## In CI
 

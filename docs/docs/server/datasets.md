@@ -119,7 +119,7 @@ val dataset: Dataset = DatasetResolverRegistry.getInstance()
 
 ### Resolve a dataset in a JUnit test
 
-Use `@DatasetSource` on a parameterized test. Pin to `@latest` to always pull the newest version.
+Use `@DatasetSource` on a parameterized test. Pin to `@latest` to always pull the newest version. If you use the [regression gate](../evaluation/regression-gate), pin a number instead, because every new version gives the items new ids.
 
 ```java
 @ParameterizedTest

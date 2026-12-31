@@ -10,6 +10,16 @@ A project that uses only evaluators, datasets, experiments and `assertEval` usua
 
 Use the same version for all Dokimos modules, because mixed versions can fail at runtime. The [BOM](./getting-started/installation#set-the-version-once) sets it once.
 
+## From 1.6.0
+
+Most projects only need the new version number.
+
+Some results can change, so a regression gate can fail although your app did not. If the new result is right, write the baseline again.
+
+- Tool calls are checked more closely: values behind `$ref`, in optional fields and in LangChain4j enums. `ToolDescriptionReliabilityEvaluator` now also sees LangChain4j parameter descriptions.
+- The gate fails if no item of the baseline is in the run, for example after you switch the version of a server dataset.
+- CSV datasets skip lines with only whitespace and drop spaces before an opening quote.
+
 ## From 1.5.0
 
 Most projects only need the new version number.

@@ -41,18 +41,13 @@ class DatasetArgumentsProvider implements ArgumentsProvider, AnnotationConsumer<
 
     @Override
     public Stream<? extends Arguments> provideArguments(ExtensionContext context) {
-        Dataset dataset;
-        try {
-            dataset = loadDataset();
-        } catch (DatasetResolutionException e) {
-            // JUnit 5.13 and later wrap an exception from this method in one that calls the provider broken.
-            // Thrown from the stream, the reason reaches the user as it is.
-            return Stream.generate(() -> {
-                throw e;
-            });
-        }
-        context.getStore(NAMESPACE).put(DATASET_KEY, dataset);
-        return dataset.examples().stream().map(Arguments::of);
+        // JUnit 5.13 and later wrap an exception from this method in one that calls the provider broken.
+        // Thrown from the stream, the reason reaches the user as it is.
+        return Stream.of(context).flatMap(ctx -> {
+            Dataset dataset = loadDataset();
+            ctx.getStore(NAMESPACE).put(DATASET_KEY, dataset);
+            return dataset.examples().stream().map(Arguments::of);
+        });
     }
 
     private Dataset loadDataset() {

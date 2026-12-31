@@ -7,6 +7,59 @@ type Release = { version: string; date: string; lead?: string; groups: Group[] }
 
 const RELEASES: Release[] = [
   {
+    version: "1.7.0",
+    date: "December 2026",
+    lead: "Tool call checks understand more schemas, the regression gate no longer passes when it compared nothing, and @DatasetSource takes inline CSV.",
+    groups: [
+      {
+        label: "Added",
+        items: [
+          {
+            title: "Inline CSV in JUnit",
+            body: "@DatasetSource has a csv() attribute for small tabular datasets.",
+          },
+          {
+            title: "OpenAI Java class tools",
+            body: "Tools defined with addTool(Class) can be converted and checked.",
+          },
+          {
+            title: "Kotlin argument matcher",
+            body: "toolCorrectness in the Kotlin DSL has argumentMatcher.",
+          },
+          {
+            title: "Java 27",
+            body: "CI builds and tests Dokimos on Java 27.",
+          },
+        ],
+      },
+      {
+        label: "Fixed",
+        items: [
+          {
+            title: "Regression gate",
+            body: "It fails if no item of the baseline is in the run, instead of passing with warnings.",
+          },
+          {
+            title: "Tool call checks",
+            body: "ToolCallValidityEvaluator follows $ref and checks optional values and lists of types.",
+          },
+          {
+            title: "LangChain4j tools",
+            body: "Enum values and parameter descriptions are kept.",
+          },
+          {
+            title: "CSV files",
+            body: "Lines with only whitespace are skipped, and spaces before an opening quote are not part of the value.",
+          },
+          {
+            title: "Run diff page",
+            body: "The verdict uses the cases that both runs share and says whether the pass rate got better or worse.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "1.6.0",
     date: "December 2026",
     lead: "The regression gate judges correctly if you add or remove dataset items, and two new checks.",

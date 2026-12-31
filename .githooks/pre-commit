@@ -6,7 +6,7 @@
 set -euo pipefail
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
-UNSTAGED_FILES=$(git diff --name-only)
+UNSTAGED_FILES=$(git -c core.quotePath=false diff --name-only)
 FILES=()
 
 while IFS= read -r file; do
@@ -15,11 +15,20 @@ while IFS= read -r file; do
     else
         FILES+=("$file")
     fi
-done < <(git diff --cached --name-only --diff-filter=d | grep -E '\.(java|kt)$')
+done < <(git -c core.quotePath=false diff --cached --name-only --diff-filter=d | grep -E '\.(java|kt)$')
 
 if [ ${#FILES[@]} -eq 0 ]; then
     exit 0
 fi
+
+# For "git commit <path>", git gives the hook a temporary index. What we stage here would be missing from
+# the real one, and the next commit would undo the formatting.
+case "${GIT_INDEX_FILE:-}" in
+    *next-index-*)
+        echo "Not formatted, because the commit names its files. Run mvn spotless:apply yourself."
+        exit 0
+        ;;
+esac
 
 # Build regex pattern for spotlessFiles (matches against absolute paths)
 PATTERN=$(printf '%s\n' "${FILES[@]/#/$REPO_ROOT/}" | paste -sd '|' -)
@@ -29,5 +38,6 @@ if mvn -B -q spotless:apply "-DspotlessFiles=${PATTERN}"; then
     git add -- "${FILES[@]}"
 else
     echo "Formatting failed, so the files are committed as they are. CI checks the formatting."
-    echo "The formatter does not work on JDK 27 yet. Use JDK 17, 21 or 25."
+    echo "Some files may now have formatting changes that are not staged."
+    echo "If you use JDK 27, switch to 17, 21 or 25, because the formatter does not work on 27 yet."
 fi

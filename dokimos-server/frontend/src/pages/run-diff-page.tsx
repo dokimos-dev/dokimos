@@ -338,7 +338,16 @@ export default function RunDiffPage() {
             <MetricCard
               label="Verdict"
               value={
-                <span className="inline-flex items-center gap-2">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-2",
+                    // "negligible" is too wide for a narrow card at full size.
+                    summary?.significant &&
+                      !summary.passRateImproved &&
+                      !summary.passRateRegressed &&
+                      "text-[19px] xl:text-[26px]",
+                  )}
+                >
                   <span
                     className={cn("inline-block h-2.5 w-2.5 rounded-full", {
                       "bg-success": summary?.passRateImproved,
@@ -359,8 +368,8 @@ export default function RunDiffPage() {
               }
               sub={
                 summary?.significant
-                  ? "p < 0.05 on shared cases"
-                  : "not significant"
+                  ? "pass rate, p < 0.05 on shared cases"
+                  : "pass rate, not significant"
               }
             />
           </MetricGrid>

@@ -1,22 +1,33 @@
 #!/usr/bin/env bash
 # Pre-commit hook: runs Spotless on staged Java/Kotlin files.
 # Formats in-place and re-stages so the commit contains clean code.
+# Files with unstaged changes are left alone, because re-staging them would commit those changes too.
 
 set -euo pipefail
 
-STAGED_FILES=$(git diff --cached --name-only --diff-filter=d | grep -E '\.(java|kt)$' || true)
+REPO_ROOT=$(git rev-parse --show-toplevel)
+UNSTAGED_FILES=$(git diff --name-only)
+FILES=()
 
-if [ -z "$STAGED_FILES" ]; then
+while IFS= read -r file; do
+    if grep -qxF -- "$file" <<<"$UNSTAGED_FILES"; then
+        echo "Not formatted, because it has unstaged changes: $file"
+    else
+        FILES+=("$file")
+    fi
+done < <(git diff --cached --name-only --diff-filter=d | grep -E '\.(java|kt)$')
+
+if [ ${#FILES[@]} -eq 0 ]; then
     exit 0
 fi
 
 # Build regex pattern for spotlessFiles (matches against absolute paths)
-REPO_ROOT=$(git rev-parse --show-toplevel)
-PATTERN=$(echo "$STAGED_FILES" | sed "s|.*|${REPO_ROOT}/&|" | paste -sd '|' -)
+PATTERN=$(printf '%s\n' "${FILES[@]/#/$REPO_ROOT/}" | paste -sd '|' -)
 
-echo "Formatting $(echo "$STAGED_FILES" | wc -l | tr -d ' ') staged file(s)..."
-mvn -B -q spotless:apply "-DspotlessFiles=${PATTERN}" 2>/dev/null || true
-
-echo "$STAGED_FILES" | xargs git add
-
-exit 0
+echo "Formatting ${#FILES[@]} staged file(s)..."
+if mvn -B -q spotless:apply "-DspotlessFiles=${PATTERN}"; then
+    git add -- "${FILES[@]}"
+else
+    echo "Formatting failed, so the files are committed as they are. CI checks the formatting."
+    echo "The formatter does not work on JDK 27 yet. Use JDK 17, 21 or 25."
+fi

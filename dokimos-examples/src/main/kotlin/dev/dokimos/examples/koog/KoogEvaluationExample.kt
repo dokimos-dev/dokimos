@@ -101,7 +101,7 @@ fun main() {
         println("Status: ${if (item.success()) "✅ PASS" else "❌ FAIL"}")
         println("Scores:")
         item.evalResults().forEach { eval ->
-            println("  • ${eval.name()}: ${"%.2f".format(eval.score())}${if (eval.success()) " ❌" else " ✅"}")
+            println("  • ${eval.name()}: ${"%.2f".format(eval.score())}${if (eval.success()) " ✅" else " ❌"}")
         }
     }
     println()

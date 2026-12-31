@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.dokimos.server.judge.JudgeResponseParser.ParsedScore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JudgeResponseParserTest {
 
@@ -23,6 +25,32 @@ class JudgeResponseParserTest {
         assertThat(result.parsed()).isTrue();
         assertThat(result.score()).isEqualTo(1.0);
         assertThat(result.reason()).isEqualTo("perfect");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Here is my evaluation: {\"score\": 0.9, \"reason\": \"ok\"}",
+                "Here is my evaluation:\n```json\n{\"score\": 0.9, \"reason\": \"ok\"}\n```\nLet me know.",
+                "{\"score\": 0.9, \"reason\": \"ok\"}\nThe set {a, b} is covered.",
+                "{\"score\": 0.9, \"reason\": \"ok\",}",
+                "{'score': 0.9, 'reason': 'ok'}"
+            })
+    void readsTheScoreOfALooselyFormattedReply(String response) {
+        ParsedScore result = JudgeResponseParser.parse(response, 0, 1);
+
+        assertThat(result).isEqualTo(ParsedScore.of(0.9, "ok"));
+    }
+
+    @Test
+    void failsOnALooselyFormattedReplyWithoutAValidScore() {
+        assertThat(JudgeResponseParser.parse("My rating: {\"score\": 8}", 0, 1).parsed())
+                .isFalse();
+        assertThat(JudgeResponseParser.parse("My rating: {\"score\": \"0.9\"}", 0, 1)
+                        .parsed())
+                .isFalse();
+        assertThat(JudgeResponseParser.parse("", 0, 1).parsed()).isFalse();
+        assertThat(JudgeResponseParser.parse(null, 0, 1).parsed()).isFalse();
     }
 
     @Test

@@ -7,6 +7,7 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -312,7 +313,8 @@ class ToolErrorEvaluatorTest {
                 .evaluate(of(List.of(pending, withResult("a", "done"), withResult("b", "{\"error\":\"boom\"}"))));
 
         assertThat(result.score()).isEqualTo(0.5);
-        assertThat(result.reason()).isEqualTo("1/2 tool calls succeeded. Left out 1 waiting for an answer.");
+        assertThat(result.reason())
+                .isEqualTo("1/2 tool calls succeeded. Failed: b. Left out 1 waiting for an answer.");
         assertThat(score(pending)).isEqualTo(1.0);
     }
 
@@ -326,6 +328,44 @@ class ToolErrorEvaluatorTest {
                 .build();
         assertThat(ToolErrorEvaluator.builder().build().evaluate(testCase).score())
                 .isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("the reason names the failed tools, once each")
+    void reasonNamesFailedTools() {
+        var result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(of(List.of(
+                        withResult("getWeather", "{\"error\":\"boom\"}"),
+                        withResult("getWeather", "{\"error\":\"boom\"}"),
+                        withResult("good", "done"),
+                        withResult("getTime", "{\"error\":\"nope\"}"))));
+
+        assertThat(result.reason()).isEqualTo("1/4 tool calls succeeded. Failed: getWeather, getTime.");
+    }
+
+    @Test
+    @DisplayName("the reason shows at most five failed tool names, then and N more")
+    void reasonLimitsFailedNames() {
+        List<ToolCall> calls = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            calls.add(withResult("tool" + i, "{\"error\":\"x\"}"));
+        }
+
+        var result = ToolErrorEvaluator.builder().build().evaluate(of(calls));
+
+        assertThat(result.reason())
+                .isEqualTo("0/7 tool calls succeeded. Failed: tool0, tool1, tool2, tool3, tool4, and 2 more.");
+    }
+
+    @Test
+    @DisplayName("a run without a failure keeps the plain reason")
+    void reasonUnchangedWithoutFailure() {
+        var result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(of(List.of(withResult("a", "done"), withResult("b", "ok"))));
+
+        assertThat(result.reason()).isEqualTo("2/2 tool calls succeeded.");
     }
 
     private static double score(ToolCall... calls) {

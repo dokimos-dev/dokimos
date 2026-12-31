@@ -28,6 +28,21 @@ final class ToolCallTexts {
         return firstLabel + ": " + firstText + ", " + secondLabel + ": " + secondText + hint;
     }
 
+    /**
+     * Distinct tool names as one line, at most five, then {@code and N more}.
+     * <p>
+     * Only the names are put in the reason, never results or arguments. The names come from a model,
+     * so each is shortened and kept on one line like the other texts here.
+     */
+    static String names(List<String> names) {
+        List<String> distinct = names.stream()
+                .filter(name -> name != null)
+                .distinct()
+                .toList();
+        return distinct.stream().limit(MAX_CALLS).map(ToolCallTexts::shorten).collect(Collectors.joining(", "))
+                + more(distinct.size() - MAX_CALLS);
+    }
+
     /** Writes the name and validation errors of one invalid tool call. */
     static String validationError(String toolName, List<String> errors) {
         return shorten(toolName) + ": "

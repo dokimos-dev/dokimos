@@ -118,7 +118,7 @@ class DatasetSourceTest {
         provider.accept(
                 DatasetSourceTest.class.getDeclaredMethod("withoutSource").getAnnotation(DatasetSource.class));
 
-        assertThatThrownBy(() -> provider.provideArguments(null))
+        assertThatThrownBy(() -> provider.provideArguments(null).toList())
                 .isInstanceOf(DatasetResolutionException.class)
                 .hasMessageContaining("`csv()`");
     }

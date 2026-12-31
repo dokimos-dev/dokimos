@@ -70,16 +70,16 @@ You bring your own framework. CI tests each module with the oldest and the newes
 
 | Module | Framework | Versions |
 |---|---|---|
-| `dokimos-junit` | JUnit | 5.10.3 to 6.0.1 |
+| `dokimos-junit` | JUnit | 5.10.3 to 6.1.3 |
 | `dokimos-spring-ai` | Spring AI | 1.1.2 to 2.1.1 |
-| `dokimos-langchain4j` | LangChain4j | 1.9.1 to 1.25.0 |
+| `dokimos-langchain4j` | LangChain4j | 1.9.1 to 1.26.0 |
 | `dokimos-koog` | Koog | 0.6.4 to 1.5.0 |
 | `dokimos-adk-java` | Google ADK for Java | 2.0.0 to 2.0.1 |
 | `dokimos-adk-kotlin` | Google ADK for Kotlin | 2.0.0 to 2.2.0 |
 | `dokimos-embabel` | Embabel | 0.3.5 to 1.5.6 |
 | `dokimos-spring-ai-alibaba` | Spring AI Alibaba | 1.1.2.3 to 2.1.0.1 |
 | `dokimos-spring-ai-agent` | Spring AI Agent | 0.8.1 |
-| `dokimos-openai` | OpenAI Java SDK | 4.11.0 to 5.12.1 (5.x needs Dokimos 1.1.0) |
+| `dokimos-openai` | OpenAI Java SDK | 4.11.0 to 5.13.0 (5.x needs Dokimos 1.1.0) |
 | `dokimos-mcp-client` | MCP Java SDK | 0.16.0 to 2.2.1 (needs Dokimos 1.2.0) |
 
 Newer versions often work too, but we have not tested them.

@@ -127,6 +127,8 @@ jobs:
             platform: '1.11.4'
           - version: '5.14.1'
             platform: '1.14.1'
+          - version: '6.1.3'
+            platform: '6.1.3'
       fail-fast: false
 
     steps:
@@ -193,7 +195,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mvn -B install -DskipTests -Dmaven.javadoc.skip -pl dokimos-openai -am
-          mvn -B verify -pl dokimos-openai -Dgroups=integration -Dopenai-java.version=5.12.1 -Dfailsafe.rerunFailingTestsCount=2
+          mvn -B verify -pl dokimos-openai -Dgroups=integration -Dopenai-java.version=5.13.0 -Dfailsafe.rerunFailingTestsCount=2
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
@@ -222,7 +224,7 @@ jobs:
             version: '1.11.0'
           - module: dokimos-langchain4j
             property: langchain4j.version
-            version: '1.25.0'
+            version: '1.26.0'
           - module: dokimos-spring-ai
             property: spring-ai.version
             version: '1.1.2'
@@ -302,7 +304,7 @@ jobs:
             version: '5.0.0'
           - module: dokimos-openai
             property: openai-java.version
-            version: '5.12.1'
+            version: '5.13.0'
           # Version 2 of the SDK changed the type of a tool's input schema. The oldest version is the one that
           # Spring AI 1.1.0 brings.
           - module: dokimos-mcp-client

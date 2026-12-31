@@ -101,7 +101,7 @@ mvn verify -Dgroups=integration
 CI runs on GitHub Actions (`.github/workflows/ci.yml`):
 
 - **Build matrix**: JDK 17, 21, 25, 27 on Ubuntu
-- **JUnit compatibility matrix**: Tests `dokimos-junit` against JUnit 5.10.3, 5.11.4, 5.14.1 (default build uses JUnit 6.0.1)
+- **JUnit compatibility matrix**: Tests `dokimos-junit` against JUnit 5.10.3, 5.11.4, 5.14.1, 6.1.3 (default build uses JUnit 6.0.1)
 - **Integration tests**: Run in parallel with the build, require `OPENAI_API_KEY` secret
 - CI is triggered on pushes to `master` and pull requests targeting `master`
 - Markdown files, docs, LICENSE, and .gitignore changes do not trigger CI

@@ -47,7 +47,7 @@ test {
 
 If your project already runs JUnit 5 or 6 tests with Gradle, you only need the first line. With Maven, a new project needs nothing else, because `dokimos-junit` brings JUnit 6 with it.
 
-:::note Using JUnit 5 with Maven?
+:::note Using JUnit 5 or a newer JUnit 6 with Maven?
 Import `junit-bom` with your JUnit version, so that Maven uses that version everywhere:
 
 ```xml
@@ -64,7 +64,7 @@ Import `junit-bom` with your JUnit version, so that Maven uses that version ever
 </dependencyManagement>
 ```
 
-Without it, Maven can mix your JUnit 5 with the JUnit 6 from `dokimos-junit`. The tests then fail to start with an error such as `NoSuchMethodError` or `NoClassDefFoundError`. Projects that use the Spring Boot parent or BOM are not affected.
+Without it, Maven can mix your JUnit version with the JUnit 6.0.1 from `dokimos-junit`. The tests then fail to start with an error such as `NoSuchMethodError` or `NoClassDefFoundError`. Projects that use the Spring Boot parent or BOM are not affected.
 :::
 
 Write the test:

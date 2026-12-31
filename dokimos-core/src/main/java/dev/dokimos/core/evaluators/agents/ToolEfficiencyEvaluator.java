@@ -82,6 +82,9 @@ public class ToolEfficiencyEvaluator extends BaseEvaluator {
         double score = (double) distinct.size() / toolCalls.size();
         String reason = "%d/%d calls were distinct (%d redundant)."
                 .formatted(distinct.size(), toolCalls.size(), redundant.size());
+        if (!redundant.isEmpty()) {
+            reason += " Repeated: " + ToolCallTexts.names(redundant) + ".";
+        }
         return EvalResult.builder()
                 .name(name)
                 .score(score)

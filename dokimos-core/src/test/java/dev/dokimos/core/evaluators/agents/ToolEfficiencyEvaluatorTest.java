@@ -7,6 +7,7 @@ import dev.dokimos.core.EvalResult;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolCall;
 import dev.dokimos.core.evaluators.EvaluationException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -144,5 +145,43 @@ class ToolEfficiencyEvaluatorTest {
         assertThatThrownBy(() -> ToolEfficiencyEvaluator.builder().build().evaluate(testCase))
                 .isInstanceOf(EvaluationException.class)
                 .hasMessageContaining("toolCalls");
+    }
+
+    @Test
+    @DisplayName("the reason names the repeated tools, once each")
+    void reasonNamesRepeatedTools() {
+        var result = ToolEfficiencyEvaluator.builder()
+                .build()
+                .evaluate(of(List.of(
+                        ToolCall.of("page", Map.of("n", 1)),
+                        ToolCall.of("page", Map.of("n", 1)),
+                        ToolCall.of("page", Map.of("n", 1)),
+                        ToolCall.of("other", Map.of("n", 2)))));
+
+        assertThat(result.reason()).isEqualTo("2/4 calls were distinct (2 redundant). Repeated: page.");
+    }
+
+    @Test
+    @DisplayName("the reason shows at most five repeated tool names, then and N more")
+    void reasonLimitsRepeatedNames() {
+        List<ToolCall> calls = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            calls.add(ToolCall.of("t" + i, Map.of()));
+            calls.add(ToolCall.of("t" + i, Map.of()));
+        }
+
+        var result = ToolEfficiencyEvaluator.builder().build().evaluate(of(calls));
+
+        assertThat(result.reason()).contains("Repeated: t0, t1, t2, t3, t4, and 2 more.");
+    }
+
+    @Test
+    @DisplayName("a run without redundancy keeps the plain reason")
+    void reasonUnchangedWithoutRedundancy() {
+        var result = ToolEfficiencyEvaluator.builder()
+                .build()
+                .evaluate(of(List.of(ToolCall.of("a", Map.of()), ToolCall.of("b", Map.of()))));
+
+        assertThat(result.reason()).isEqualTo("2/2 calls were distinct (0 redundant).");
     }
 }

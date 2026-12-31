@@ -79,6 +79,7 @@ public class ToolErrorEvaluator extends BaseEvaluator {
         }
 
         List<Map<String, Object>> perCall = new ArrayList<>();
+        List<String> failedNames = new ArrayList<>();
         int succeeded = 0;
         int pending = 0;
         for (ToolCall call : toolCalls) {
@@ -95,15 +96,22 @@ public class ToolErrorEvaluator extends BaseEvaluator {
                         "Waiting for an answer."));
                 continue;
             }
-            String reason = errorReason(call);
-            boolean errored = reason != null;
-            if (!errored) succeeded++;
-            perCall.add(Map.of("toolName", call.name(), "errored", errored, "reason", errored ? reason : ""));
+            String errorReason = errorReason(call);
+            boolean errored = errorReason != null;
+            if (errored) {
+                failedNames.add(call.name());
+            } else {
+                succeeded++;
+            }
+            perCall.add(Map.of("toolName", call.name(), "errored", errored, "reason", errored ? errorReason : ""));
         }
 
         int finished = toolCalls.size() - pending;
         double score = finished == 0 ? 1.0 : (double) succeeded / finished;
         String reason = "%d/%d tool calls succeeded.".formatted(succeeded, finished);
+        if (!failedNames.isEmpty()) {
+            reason += " Failed: " + ToolCallTexts.names(failedNames) + ".";
+        }
         if (pending > 0) {
             reason += " Left out %d waiting for an answer.".formatted(pending);
         }

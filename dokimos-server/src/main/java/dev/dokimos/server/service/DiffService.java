@@ -127,6 +127,8 @@ public class DiffService {
                 comparison.candidatePassRate(),
                 comparison.passRateDelta(),
                 significant,
+                comparison.passRateRegressed(),
+                comparison.passRateImproved(),
                 comparison.improvedCount(),
                 comparison.regressedCount(),
                 comparison.unchangedCount(),

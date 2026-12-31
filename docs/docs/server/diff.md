@@ -60,8 +60,9 @@ The summary reports the whole-run movement.
 
 | Field | Meaning |
 |-------|---------|
-| `baselinePassRate`, `candidatePassRate`, `passRateDelta` | Pass rate on each side, and candidate minus baseline |
-| `significant` | Whether the pass-rate change is statistically significant, not noise |
+| `baselinePassRate`, `candidatePassRate`, `passRateDelta` | Pass rate on each side, and candidate minus baseline, over all items of each run |
+| `significant` | Whether the pass-rate change on the items in both runs is statistically significant, not noise |
+| `passRateRegressed`, `passRateImproved` | `true` when that significant change is a drop, or a rise, of more than 0.001 (0.1 percentage points). Both are `false` for a smaller change. `passRateDelta` can still have the opposite sign if added or removed items outweigh it |
 | `improvedCount`, `regressedCount`, `unchangedCount` | How items moved between the runs |
 | `addedCount`, `removedCount` | Items present in only one of the two runs |
 | `pairing` | How items were matched: `dataset_item_id` (matched one to one by id) or `positional` (matched by position) |

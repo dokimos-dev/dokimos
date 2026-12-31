@@ -341,17 +341,27 @@ export default function RunDiffPage() {
                 <span className="inline-flex items-center gap-2">
                   <span
                     className={cn("inline-block h-2.5 w-2.5 rounded-full", {
-                      "bg-success":
-                        summary?.significant && passRateDirection === "up",
-                      "bg-destructive":
-                        summary?.significant && passRateDirection !== "up",
-                      "bg-muted-foreground": !summary?.significant,
+                      "bg-success": summary?.passRateImproved,
+                      "bg-destructive": summary?.passRateRegressed,
+                      "bg-muted-foreground":
+                        !summary?.passRateImproved &&
+                        !summary?.passRateRegressed,
                     })}
                   />
-                  {summary?.significant ? "significant" : "ns"}
+                  {summary?.passRateRegressed
+                    ? "worse"
+                    : summary?.passRateImproved
+                      ? "better"
+                      : summary?.significant
+                        ? "negligible"
+                        : "ns"}
                 </span>
               }
-              sub={summary?.significant ? "p < 0.05" : "not significant"}
+              sub={
+                summary?.significant
+                  ? "p < 0.05 on shared cases"
+                  : "not significant"
+              }
             />
           </MetricGrid>
 

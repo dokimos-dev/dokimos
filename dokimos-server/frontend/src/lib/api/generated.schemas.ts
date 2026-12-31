@@ -851,6 +851,8 @@ export interface DiffSummary {
   candidatePassRate?: number;
   passRateDelta?: number;
   significant?: boolean;
+  passRateRegressed?: boolean;
+  passRateImproved?: boolean;
   improvedCount?: number;
   regressedCount?: number;
   unchangedCount?: number;

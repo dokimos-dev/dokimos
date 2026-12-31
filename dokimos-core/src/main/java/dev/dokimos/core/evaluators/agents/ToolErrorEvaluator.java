@@ -103,8 +103,7 @@ public class ToolErrorEvaluator extends BaseEvaluator {
             } else {
                 succeeded++;
             }
-            perCall.add(Map.of(
-                    "toolName", call.name(), "errored", errored, "reason", errored ? errorReason : ""));
+            perCall.add(Map.of("toolName", call.name(), "errored", errored, "reason", errored ? errorReason : ""));
         }
 
         int finished = toolCalls.size() - pending;

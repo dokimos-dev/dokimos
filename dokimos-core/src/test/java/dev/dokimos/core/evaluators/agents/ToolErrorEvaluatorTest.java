@@ -313,8 +313,7 @@ class ToolErrorEvaluatorTest {
                 .evaluate(of(List.of(pending, withResult("a", "done"), withResult("b", "{\"error\":\"boom\"}"))));
 
         assertThat(result.score()).isEqualTo(0.5);
-        assertThat(result.reason())
-                .isEqualTo("1/2 tool calls succeeded. Failed: b. Left out 1 waiting for an answer.");
+        assertThat(result.reason()).isEqualTo("1/2 tool calls succeeded. Failed: b. Left out 1 waiting for an answer.");
         assertThat(score(pending)).isEqualTo(1.0);
     }
 
@@ -356,6 +355,19 @@ class ToolErrorEvaluatorTest {
 
         assertThat(result.reason())
                 .isEqualTo("0/7 tool calls succeeded. Failed: tool0, tool1, tool2, tool3, tool4, and 2 more.");
+    }
+
+    @Test
+    @DisplayName("a long tool name with line breaks is shortened and kept on one line")
+    void reasonShortensFailedNames() {
+        var result = ToolErrorEvaluator.builder()
+                .build()
+                .evaluate(of(List.of(withResult("x\n::error::" + "a".repeat(100), "{\"error\":\"boom\"}"))));
+
+        assertThat(result.reason())
+                .startsWith("0/1 tool calls succeeded. Failed: x ::error::")
+                .doesNotContain("\n")
+                .hasSizeLessThan(120);
     }
 
     @Test

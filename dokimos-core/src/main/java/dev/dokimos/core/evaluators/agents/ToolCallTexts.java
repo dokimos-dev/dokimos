@@ -35,10 +35,8 @@ final class ToolCallTexts {
      * so each is shortened and kept on one line like the other texts here.
      */
     static String names(List<String> names) {
-        List<String> distinct = names.stream()
-                .filter(name -> name != null)
-                .distinct()
-                .toList();
+        List<String> distinct =
+                names.stream().filter(name -> name != null).distinct().toList();
         return distinct.stream().limit(MAX_CALLS).map(ToolCallTexts::shorten).collect(Collectors.joining(", "))
                 + more(distinct.size() - MAX_CALLS);
     }

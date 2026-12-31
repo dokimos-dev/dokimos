@@ -67,6 +67,8 @@ The summary reports the whole-run movement.
 | `addedCount`, `removedCount` | Items present in only one of the two runs |
 | `pairing` | How items were matched: `dataset_item_id` (matched one to one by id) or `positional` (matched by position) |
 
+The Verdict card on the diff page covers only the pass rate. It says `worse`, `better`, `negligible` (significant, but at most 0.1 percentage points) or `ns` (not significant). Evaluator scores can drop while it says `better`, so check the regressed count too.
+
 ## Read a case
 
 Each case is one item compared across the two runs. A case carries:
@@ -94,7 +96,7 @@ Only items present in both runs are tested. They also decide whether the pass ra
 
 With several evaluators, all of them are tested together, so that more evaluators do not add false alarms.
 
-A noisy judge nudging one item does not register as a regression. That is what keeps the gate and alerts from flaking. The `significant` flag in the summary is that same gate, surfaced so you can tell a real move from sampling noise.
+A noisy judge nudging one item does not register as a regression. That is what keeps the gate and alerts from flaking. `passRateRegressed` in the summary is the pass-rate part of that gate. `significant` only says that the change is not sampling noise: it can be a gain or a drop.
 
 ## Next steps
 

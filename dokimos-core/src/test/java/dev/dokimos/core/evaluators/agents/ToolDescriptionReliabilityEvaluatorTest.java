@@ -2,6 +2,8 @@ package dev.dokimos.core.evaluators.agents;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dokimos.core.EvalTestCase;
 import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.EvaluationException;
@@ -403,6 +405,83 @@ class ToolDescriptionReliabilityEvaluatorTest {
         var result = evaluator.evaluate(toolsCase(ToolDefinition.of("search_flights", null, GOOD_SCHEMA)));
 
         assertThat(result.score()).isZero();
+    }
+
+    // --- $ref and anyOf ---
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{'$ref': '#/$defs/Unit', 'description': 'Unit of the input'}",
+                "{'$ref': '#/$defs/Described'}",
+                "{'$ref': '#/$defs/Alias', 'description': 'Unit of the input'}",
+                "{'anyOf': [{'type': 'string'}, {'type': 'null'}], 'description': 'Unit'}",
+                "{'anyOf': [{'$ref': '#/$defs/Unit'}, {'$ref': '#/$defs/Nothing'}], 'description': 'Unit'}",
+                "{'anyOf': [{'type': 'string'}, {'type': 'integer'}], 'description': 'Unit'}",
+                "{'$ref': '#/$defs/Optional'}"
+            })
+    void parameterTypedThroughRefOrAnyOfPasses(String parameter) throws Exception {
+        assertThat(ruleChecks(parameter))
+                .containsEntry("input_arguments_types", true)
+                .containsEntry("input_arguments_clarity", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{'$ref': '#/$defs/Missing', 'description': 'Unit'}",
+                "{'$ref': 'https://example.com/unit.json', 'description': 'Unit'}",
+                "{'$ref': '#/$defs/Circle', 'description': 'Unit'}",
+                "{'$ref': '#/$defs/Untyped', 'description': 'Unit'}",
+                "{'enum': ['CELSIUS', 'FAHRENHEIT'], 'description': 'Unit'}",
+                "{'anyOf': [{'type': 'null'}], 'description': 'Unit'}",
+                "{'anyOf': [], 'description': 'Unit'}",
+                "{'anyOf': [{'type': 'string'}, {'enum': [1, 2]}], 'description': 'Unit'}",
+                "{'anyOf': [{'type': 'string'}, {'$ref': '#/$defs/Missing'}], 'description': 'Unit'}",
+                "{'anyOf': [{'type': 'string'}, true], 'description': 'Unit'}"
+            })
+    void parameterWithoutATypeStillFails(String parameter) throws Exception {
+        assertThat(ruleChecks(parameter))
+                .containsEntry("input_arguments_types", false)
+                .containsEntry("input_arguments_clarity", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{'$ref': '#/$defs/Unit'}", "{'anyOf': [{'type': 'string'}, {'type': 'null'}]}"})
+    void parameterWithoutADescriptionStillFails(String parameter) throws Exception {
+        assertThat(ruleChecks(parameter))
+                .containsEntry("input_arguments_types", true)
+                .containsEntry("input_arguments_clarity", false);
+    }
+
+    /** The checks of a tool with the given parameter and one that passes both rules. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> ruleChecks(String parameter) throws Exception {
+        String schema = """
+                {
+                  '$defs': {
+                    'Unit': {'type': 'string', 'enum': ['CELSIUS', 'FAHRENHEIT']},
+                    'Described': {'type': 'string', 'description': 'A unit'},
+                    'Alias': {'$ref': '#/$defs/Unit'},
+                    'Optional': {'anyOf': [{'type': 'string'}, {'type': 'null'}], 'description': 'A unit'},
+                    'Nothing': {'type': 'null'},
+                    'Untyped': {'enum': ['CELSIUS', 'FAHRENHEIT']},
+                    'Circle': {'$ref': '#/$defs/Circle'}
+                  },
+                  'type': 'object',
+                  'properties': {
+                    'value': {'type': 'number', 'description': 'Temperature'},
+                    'from': %s
+                  },
+                  'required': ['value', 'from']
+                }
+                """.formatted(parameter).replace('\'', '"');
+        Map<String, Object> inputSchema = new ObjectMapper().readValue(schema, new TypeReference<>() {});
+        var result = ToolDescriptionReliabilityEvaluator.builder()
+                .build()
+                .evaluate(toolsCase(ToolDefinition.of("convert", "Converts a temperature", inputSchema)));
+        var perTool = (List<?>) result.metadata().get("perToolResults");
+        return (Map<String, Object>) ((Map<?, ?>) perTool.get(0)).get("checks");
     }
 
     private static EvalTestCase toolsCase(ToolDefinition... tools) {

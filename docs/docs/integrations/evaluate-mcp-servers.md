@@ -139,7 +139,7 @@ class McpServerTest {
 
 Without a judge, `ToolDescriptionReliabilityEvaluator` applies four fixed rules to each tool: every argument has a description, every argument has a `type`, there are at most 5 arguments, and at most 3 of them are optional. The score is the share of rules that pass, averaged over all tools.
 
-With a threshold of `0.75`, one rule per tool can fail. Raise it to `1.0` if your server can meet all of them. Some valid servers cannot. An argument that is defined with `anyOf` or `$ref` has no `type` of its own, so that rule fails. Many libraries generate `anyOf` for optional arguments.
+With a threshold of `0.75`, one rule per tool can fail. Raise it to `1.0` if your server can meet all of them. Some valid servers cannot, for example because a tool needs more than 5 arguments. An argument that is defined with `$ref` has a `type` if the target has one. With `anyOf`, which many libraries generate for optional arguments, each branch other than `null` needs a `type`. Dokimos 1.2.0 does not follow `$ref` and `anyOf`, so the rule fails there.
 
 A tool without a description of its own scores 0, and the reason names it. If your server has many tools, a single one lowers the average only a little, so the test can still pass with a lower threshold than `1.0`. Dokimos 1.2.0 does not notice a missing description.
 

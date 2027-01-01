@@ -10,6 +10,7 @@ import dev.dokimos.core.evaluators.ExactMatchEvaluator
 import dev.dokimos.core.evaluators.FaithfulnessEvaluator
 import dev.dokimos.core.evaluators.HallucinationEvaluator
 import dev.dokimos.core.evaluators.LLMJudgeEvaluator
+import dev.dokimos.core.evaluators.LengthEvaluator
 import dev.dokimos.core.evaluators.NumericMatchEvaluator
 import dev.dokimos.core.evaluators.PrecisionEvaluator
 import dev.dokimos.core.evaluators.RecallEvaluator
@@ -45,6 +46,10 @@ class EvaluatorsDsl {
 
     fun numericMatch(block: NumericMatchEvaluatorDsl.() -> Unit = {}) {
         evaluators += NumericMatchEvaluatorDsl().apply(block).build()
+    }
+
+    fun length(block: LengthEvaluatorDsl.() -> Unit) {
+        evaluators += LengthEvaluatorDsl().apply(block).build()
     }
 
     fun llmJudge(judge: JudgeLM, block: LlmJudgeEvaluatorDsl.() -> Unit) {
@@ -132,6 +137,8 @@ class EvaluatorsDsl {
 class ExactMatchEvaluatorDsl {
     var name: String = "Exact Match"
     var threshold: Double = 1.0
+    var ignoreCase: Boolean = false
+    var trimWhitespace: Boolean = false
     var evaluationParams: List<EvalTestCaseParam> = listOf(
         EvalTestCaseParam.ACTUAL_OUTPUT,
         EvalTestCaseParam.EXPECTED_OUTPUT,
@@ -144,8 +151,33 @@ class ExactMatchEvaluatorDsl {
     fun build(): ExactMatchEvaluator = ExactMatchEvaluator.builder()
         .name(name)
         .threshold(threshold)
+        .ignoreCase(ignoreCase)
+        .trimWhitespace(trimWhitespace)
         .evaluationParams(evaluationParams)
         .build()
+}
+
+@DokimosDsl
+class LengthEvaluatorDsl {
+    var name: String = "Length"
+    var threshold: Double = 1.0
+    var maximumOutputLength: Int? = null
+    var minimumOutputLength: Int = 0
+    var evaluationParams: List<EvalTestCaseParam> = listOf(EvalTestCaseParam.ACTUAL_OUTPUT)
+
+    fun params(vararg params: EvalTestCaseParam) {
+        evaluationParams = params.toList()
+    }
+
+    fun build(): LengthEvaluator {
+        val builder = LengthEvaluator.builder()
+            .name(name)
+            .threshold(threshold)
+            .minimumOutputLength(minimumOutputLength)
+            .evaluationParams(evaluationParams)
+        maximumOutputLength?.let { builder.maximumOutputLength(it) }
+        return builder.build()
+    }
 }
 
 @DokimosDsl

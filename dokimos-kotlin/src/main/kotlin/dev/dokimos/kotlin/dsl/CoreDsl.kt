@@ -25,6 +25,8 @@ fun regex(block: RegexEvaluatorDsl.() -> Unit): RegexEvaluator = RegexEvaluatorD
 fun numericMatch(block: NumericMatchEvaluatorDsl.() -> Unit = {}): NumericMatchEvaluator =
     NumericMatchEvaluatorDsl().apply(block).build()
 
+fun length(block: LengthEvaluatorDsl.() -> Unit): LengthEvaluator = LengthEvaluatorDsl().apply(block).build()
+
 fun llmJudge(judge: JudgeLM, block: LlmJudgeEvaluatorDsl.() -> Unit): LLMJudgeEvaluator =
     LlmJudgeEvaluatorDsl(judge).apply(block).build()
 

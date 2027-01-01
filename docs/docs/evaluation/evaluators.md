@@ -91,6 +91,8 @@ Checks if the output matches the expected result exactly. Use it when there is o
 ```java
 Evaluator evaluator = ExactMatchEvaluator.builder()
     .name("Exact Match")
+    .ignoreCase(true)       // Optional: ignore letter case (default: false)
+    .trimWhitespace(true)   // Optional: strip leading/trailing whitespace (default: false)
     .threshold(1.0)
     .build();
 ```
@@ -101,6 +103,8 @@ Evaluator evaluator = ExactMatchEvaluator.builder()
 ```kotlin
 val evaluator = exactMatch {
     name = "Exact Match"
+    ignoreCase = true       // Optional: ignore letter case (default: false)
+    trimWhitespace = true   // Optional: strip leading/trailing whitespace (default: false)
     threshold = 1.0
 }
 ```
@@ -211,6 +215,41 @@ Both outputs are parsed as numbers and compared by value, so `5` matches `5.0`. 
 Returns `1.0` if the actual number is within tolerance of the expected number, `0.0` otherwise.
 
 **When to use:** numeric extraction, calculations and prices, where a small difference should not fail the evaluation.
+
+### LengthEvaluator
+
+Checks if the length of the actual output (measured in Unicode code points) falls within an inclusive `[minimumOutputLength, maximumOutputLength]` range.
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+Evaluator length = LengthEvaluator.builder()
+    .name("Summary Length")
+    .minimumOutputLength(50)    // Optional, defaults to 0
+    .maximumOutputLength(280)   // Required, must be at least 1
+    .threshold(1.0)
+    .build();
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+val length = length {
+    name = "Summary Length"
+    minimumOutputLength = 50    // Optional, defaults to 0
+    maximumOutputLength = 280   // Required, must be at least 1
+    threshold = 1.0
+}
+```
+
+  </TabItem>
+</Tabs>
+
+Returns `1.0` if the output length is within `[minimumOutputLength, maximumOutputLength]`, `0.0` otherwise.
+
+**When to use:** enforcing length budgets on summaries, titles, SMS/social copy, or concise answers.
 
 ### LLMJudgeEvaluator
 

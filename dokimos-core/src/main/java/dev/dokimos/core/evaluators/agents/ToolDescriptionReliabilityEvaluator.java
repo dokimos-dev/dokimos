@@ -10,6 +10,7 @@ import dev.dokimos.core.agents.ToolDefinition;
 import dev.dokimos.core.evaluators.EvaluationException;
 import dev.dokimos.core.internal.LlmResponseUtils;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -19,8 +20,10 @@ import java.util.regex.Pattern;
  * <p>
  * <b>Rule-based (always run):</b>
  * <ul>
- *   <li>{@code input_arguments_clarity}: Each parameter has a "description" key</li>
- *   <li>{@code input_arguments_types}: Each parameter has a "type" key</li>
+ *   <li>{@code input_arguments_clarity}: Each parameter has a "description" key, also in the target of its
+ *       {@code $ref}</li>
+ *   <li>{@code input_arguments_types}: Each parameter has a "type" key, also in the target of its {@code $ref}. With
+ *       {@code anyOf}, each branch other than {@code null} needs one, and there must be at least one such branch</li>
  *   <li>{@code max_num_input_arguments}: Total params ≤ maxInputArgs (default 5)</li>
  *   <li>{@code max_optional_input_arguments}: Optional params ≤ maxOptionalArgs (default 3)</li>
  * </ul>
@@ -144,10 +147,10 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
         // Rule-based checks (always run)
 
         // 1. input_arguments_clarity: every parameter has a "description"
-        checks.put("input_arguments_clarity", allParamsHaveKey(tool, "description"));
+        checks.put("input_arguments_clarity", allParams(tool, schema -> schema.containsKey("description")));
 
         // 2. input_arguments_types: every parameter has a "type"
-        checks.put("input_arguments_types", allParamsHaveKey(tool, "type"));
+        checks.put("input_arguments_types", allParams(tool, schema -> hasType(schema, tool.inputSchema())));
 
         // 3. max_num_input_arguments: total params <= maxInputArgs
         checks.put("max_num_input_arguments", tool.parameterNames().size() <= maxInputArgs);
@@ -170,17 +173,26 @@ public class ToolDescriptionReliabilityEvaluator extends BaseEvaluator {
         return Map.of("toolName", tool.name(), "hasDescription", described, "checks", checks);
     }
 
-    private boolean allParamsHaveKey(ToolDefinition tool, String key) {
-        Set<String> paramNames = tool.parameterNames();
-        if (paramNames.isEmpty()) return true;
+    private boolean allParams(ToolDefinition tool, Predicate<Map<String, Object>> check) {
+        return tool.parameterNames().stream()
+                .map(param -> SchemaRefs.resolve(tool.parameterSchema(param), tool.inputSchema()))
+                .allMatch(check);
+    }
 
-        for (String param : paramNames) {
-            Map<String, Object> schema = tool.parameterSchema(param);
-            if (schema.isEmpty() || !schema.containsKey(key)) {
-                return false;
-            }
+    /** Takes a parameter whose own {@code $ref} is already resolved. */
+    @SuppressWarnings("unchecked")
+    private boolean hasType(Map<String, Object> schema, Map<String, Object> root) {
+        if (schema.containsKey("type")) return true;
+        if (!(schema.get("anyOf") instanceof List<?> branches)) return false;
+
+        boolean typed = false;
+        for (Object branch : branches) {
+            if (!(branch instanceof Map<?, ?> map)) return false;
+            Object type = SchemaRefs.resolve((Map<String, Object>) map, root).get("type");
+            if (type == null) return false;
+            if (!"null".equals(type)) typed = true;
         }
-        return true;
+        return typed;
     }
 
     private int countOptionalParams(ToolDefinition tool) {

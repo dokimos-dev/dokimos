@@ -152,11 +152,11 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
 
         // Check parameter types
         for (Map.Entry<String, Object> arg : call.arguments().entrySet()) {
-            Map<String, Object> paramSchema = resolveRef(def.parameterSchema(arg.getKey()), def.inputSchema());
+            Map<String, Object> paramSchema = SchemaRefs.resolve(def.parameterSchema(arg.getKey()), def.inputSchema());
             Map<String, Object> optional = nonNullSchema(paramSchema);
             if (optional != null) {
                 if (arg.getValue() == null) continue;
-                paramSchema = resolveRef(optional, def.inputSchema());
+                paramSchema = SchemaRefs.resolve(optional, def.inputSchema());
             }
             if (!paramSchema.isEmpty()) {
                 validateType(arg.getKey(), arg.getValue(), paramSchema, errors);
@@ -227,30 +227,6 @@ public class ToolCallValidityEvaluator extends BaseEvaluator {
 
     private boolean isNullType(Object schema) {
         return schema instanceof Map<?, ?> map && "null".equals(map.get("type"));
-    }
-
-    /**
-     * Follows {@code $ref} pointers that start with {@code #/}. A pointer that cannot be followed is
-     * ignored. Keys next to {@code $ref} are kept.
-     */
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> resolveRef(Map<String, Object> schema, Map<String, Object> root) {
-        Map<String, Object> resolved = schema;
-        Set<String> seen = new HashSet<>();
-        while (resolved.get("$ref") instanceof String ref && ref.startsWith("#/") && seen.add(ref)) {
-            Object target = root;
-            for (String token : ref.substring(2).split("/", -1)) {
-                String key = token.replace("~1", "/").replace("~0", "~");
-                target = target instanceof Map<?, ?> map ? map.get(key) : null;
-            }
-            if (!(target instanceof Map<?, ?> targetSchema)) break;
-            Map<String, Object> merged = new HashMap<>((Map<String, Object>) targetSchema);
-            for (Map.Entry<String, Object> entry : resolved.entrySet()) {
-                if (!"$ref".equals(entry.getKey())) merged.put(entry.getKey(), entry.getValue());
-            }
-            resolved = merged;
-        }
-        return resolved;
     }
 
     private void validateEnum(String paramName, Object value, Map<String, Object> schema, List<String> errors) {

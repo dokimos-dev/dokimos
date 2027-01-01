@@ -69,6 +69,8 @@ The summary reports the whole-run movement.
 
 The Verdict card on the diff page covers only the pass rate. It says `worse`, `better`, `negligible` (significant, but at most 0.1 percentage points) or `ns` (not significant). Evaluator scores can drop while it says `better`, so check the regressed count too.
 
+If items were added or removed, a line below the summary cards says how many are new or dropped. The pass rate covers all items, and the verdict only the shared ones.
+
 ## Read a case
 
 Each case is one item compared across the two runs. A case carries:

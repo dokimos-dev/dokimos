@@ -61,6 +61,30 @@ function formatPct(rate: number | undefined): string {
   return `${Math.round(rate * 100)}%`;
 }
 
+/**
+ * Explains why the pass rate and the verdict can disagree. Returns null if both
+ * runs have the same cases.
+ */
+function presenceNote(
+  added: number,
+  removed: number,
+  shared: number
+): string | null {
+  const parts: string[] = [];
+  if (added > 0) parts.push(`${added} new case${added === 1 ? "" : "s"}`);
+  if (removed > 0) {
+    parts.push(`${removed} dropped case${removed === 1 ? "" : "s"}`);
+  }
+  if (parts.length === 0) return null;
+  const counts = parts.join(" and ");
+  if (shared === 0) {
+    return `${counts}. The runs share no cases, so the verdict covers none of them.`;
+  }
+  const covered =
+    shared === 1 ? "the shared one" : `the ${shared} shared ones`;
+  return `${counts}. The pass rate covers all cases, the verdict only ${covered}.`;
+}
+
 type CaseStatus =
   | "IMPROVED"
   | "REGRESSED"
@@ -235,6 +259,11 @@ export default function RunDiffPage() {
   // Summary counts are unfiltered, so this holds regardless of the active status
   // filter: the runs produced cases but none are comparable across both sides.
   const noSharedCases = sharedCount === 0 && presenceOnlyCount > 0;
+  const presenceLine = presenceNote(
+    summary?.addedCount ?? 0,
+    summary?.removedCount ?? 0,
+    sharedCount
+  );
 
   const passRateDelta = summary?.passRateDelta;
   const passRateDirection =
@@ -373,6 +402,10 @@ export default function RunDiffPage() {
               }
             />
           </MetricGrid>
+
+          {presenceLine && (
+            <p className="text-[12.5px] text-muted-foreground">{presenceLine}</p>
+          )}
 
           {summary?.pairing === "positional" && (
             <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warn-tint px-3 py-2.5 text-[12.5px] text-foreground">

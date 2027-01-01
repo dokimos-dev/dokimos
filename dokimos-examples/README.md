@@ -380,6 +380,21 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Koog integration guide](https://dokimos.dev/integrations/koog) for the adapter API.
 
+### 19. Retrieved Context Deduplication
+
+[dev.dokimos.examples.basic.ContextDeduplicationExample](./src/main/java/dev/dokimos/examples/basic/ContextDeduplicationExample.java)
+
+Scores semantic redundancy in retrieved RAG context chunks with a custom `BaseEvaluator`, using deterministic word-vector cosine similarity and no API key:
+
+- Removes near-duplicate chunks before returning the retrieval context
+- Checks the surviving chunks for remaining redundancy with `ContextDeduplicationEvaluator`
+
+**Run**:
+
+```bash
+make run-example CLASS=dev.dokimos.examples.basic.ContextDeduplicationExample
+```
+
 ## Building the Examples
 
 Build all examples:

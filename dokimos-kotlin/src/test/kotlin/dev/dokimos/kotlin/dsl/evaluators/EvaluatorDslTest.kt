@@ -16,8 +16,10 @@ import dev.dokimos.core.evaluators.agents.ToolTrajectoryEvaluator
 import dev.dokimos.kotlin.core.EvalTestCase
 import dev.dokimos.kotlin.dsl.contextualRelevance
 import dev.dokimos.kotlin.dsl.evaluators
+import dev.dokimos.kotlin.dsl.exactMatch
 import dev.dokimos.kotlin.dsl.faithfulness
 import dev.dokimos.kotlin.dsl.hallucination
+import dev.dokimos.kotlin.dsl.length
 import dev.dokimos.kotlin.dsl.llmJudge
 import dev.dokimos.kotlin.dsl.numericMatch
 import dev.dokimos.kotlin.dsl.planAdherence
@@ -57,6 +59,49 @@ class EvaluatorDslTest {
         assertThat(result.score()).isEqualTo(0.8)
         assertThat(result.success()).isTrue()
         assertThat(result.reason()).contains("fine")
+    }
+
+    @Test
+    fun `exact match DSL passes ignoreCase and trimWhitespace on`() {
+        fun score(actual: String, expected: String, block: ExactMatchEvaluatorDsl.() -> Unit = {}) =
+            exactMatch(block).evaluate(EvalTestCase.of("q", actual, expected)).score()
+
+        assertThat(score("  Hello  ", "hello")).isEqualTo(0.0)
+        assertThat(score("Hello", "hello") { ignoreCase = true }).isEqualTo(1.0)
+        assertThat(score("  hello  ", "hello") { trimWhitespace = true }).isEqualTo(1.0)
+        assertThat(
+            score("  Hello  ", "hello") {
+                ignoreCase = true
+                trimWhitespace = true
+            },
+        ).isEqualTo(1.0)
+    }
+
+    @Test
+    fun `length DSL wires bounds and validates required maximumOutputLength`() {
+        val evaluator = length {
+            name = "Summary Length"
+            minimumOutputLength = 3
+            maximumOutputLength = 5
+        }
+
+        assertThat(evaluator.name()).isEqualTo("Summary Length")
+        assertThat(evaluator.evaluate(EvalTestCase.of("q", "ab", "")).score()).isEqualTo(0.0)
+        assertThat(evaluator.evaluate(EvalTestCase.of("q", "abc", "")).score()).isEqualTo(1.0)
+        assertThat(evaluator.evaluate(EvalTestCase.of("q", "abcdef", "")).score()).isEqualTo(0.0)
+
+        val list = evaluators {
+            length {
+                name = "Concise"
+                maximumOutputLength = 100
+            }
+        }
+        assertThat(list.map { it.name() }).containsExactly("Concise")
+
+        assertThatThrownBy {
+            length { name = "Missing Max" }
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("maximumOutputLength")
     }
 
     @Test

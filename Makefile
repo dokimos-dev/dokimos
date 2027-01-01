@@ -1,4 +1,4 @@
-.PHONY: help clean compile test test-all build install package verify deps tree fmt fmt-check check setup
+.PHONY: help clean compile test test-all build install package verify deps tree fmt fmt-check check setup run-example
 
 # Default target
 help:
@@ -28,6 +28,7 @@ help:
 	@echo "Module-specific (use MODULE=dokimos-core, etc.):"
 	@echo "  make test-module  - Run tests for a specific module"
 	@echo "  make build-module - Build a specific module"
+	@echo "  make run-example CLASS=... - Run an example class in dokimos-examples"
 	@echo ""
 	@echo "Release targets:"
 	@echo "  make release      - Clean install with signing"
@@ -87,6 +88,12 @@ test-module:
 
 build-module:
 	mvn install -DskipTests -pl $(MODULE) -am
+
+CLASS ?=
+
+run-example:
+	@if [ -z "$(CLASS)" ]; then echo "Usage: make run-example CLASS=dev.dokimos.examples.basic.BasicEvaluationExample"; exit 1; fi
+	mvn exec:java -pl dokimos-examples -Dexec.mainClass=$(CLASS)
 
 # Setup
 setup:

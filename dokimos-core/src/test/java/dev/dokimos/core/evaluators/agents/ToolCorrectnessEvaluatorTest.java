@@ -326,6 +326,46 @@ class ToolCorrectnessEvaluatorTest {
     }
 
     @Test
+    void namesAndArgsFindsMaximumMatchingRegardlessOfCallOrder() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .argumentMatcher(ArgumentMatcher.of(ArgMatchMode.SUBSET))
+                .build();
+        var broad = ToolCall.of("search", Map.of("query", "lamp"));
+        var narrow = ToolCall.of("search", Map.of("query", "lamp", "maxPrice", 50));
+
+        for (var actual : List.of(List.of(narrow, broad), List.of(broad, narrow))) {
+            for (var expected : List.of(List.of(broad, narrow), List.of(narrow, broad))) {
+                var result = evaluator.evaluate(EvalTestCase.builder()
+                        .actualOutput("toolCalls", actual)
+                        .expectedOutput("toolCalls", expected)
+                        .build());
+                assertThat(result.score()).isEqualTo(1.0);
+                assertThat(result.metadata()).containsEntry("matchedCount", 2);
+                assertThat(result.reason()).doesNotContain("Unexpected", "Missing");
+            }
+        }
+    }
+
+    @Test
+    void namesAndArgsReportsOnlyUnpairedCallsAfterReassignment() {
+        var evaluator = ToolCorrectnessEvaluator.builder()
+                .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)
+                .argumentMatcher(ArgumentMatcher.of(ArgMatchMode.SUBSET))
+                .build();
+        var broad = ToolCall.of("search", Map.of("query", "lamp"));
+        var narrow = ToolCall.of("search", Map.of("query", "lamp", "maxPrice", 50));
+        var result = evaluator.evaluate(EvalTestCase.builder()
+                .actualOutput("toolCalls", List.of(narrow, broad, ToolCall.of("unexpected", Map.of())))
+                .expectedOutput("toolCalls", List.of(broad, narrow, ToolCall.of("missing", Map.of())))
+                .build());
+
+        assertThat(result.score()).isEqualTo(2.0 / 3);
+        assertThat(result.metadata()).containsEntry("matchedCount", 2);
+        assertThat(result.reason()).endsWith("Unexpected: [unexpected()], Missing: [missing()]");
+    }
+
+    @Test
     void namesAndArgsNamesTheWrongAndTheMissingCall() {
         var evaluator = ToolCorrectnessEvaluator.builder()
                 .matchMode(ToolCorrectnessEvaluator.MatchMode.NAMES_AND_ARGS)

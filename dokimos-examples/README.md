@@ -238,6 +238,15 @@ mvn exec:java -pl dokimos-examples \
   -Dexec.mainClass="dev.dokimos.examples.langchain4j.CostMetricsExample"
 ```
 
+The equivalent Spring AI example, `dev.dokimos.examples.springai.SpringAiCostMetricsExample`, uses
+`SpringAiSupport.measuredAsyncTask(client, modelId, priceTable)` with `.asyncTask(...)` to capture the
+same metrics from a Spring AI response. It has the same prerequisites and uses illustrative prices.
+
+```bash
+mvn exec:java -pl dokimos-examples \
+  -Dexec.mainClass="dev.dokimos.examples.springai.SpringAiCostMetricsExample"
+```
+
 See the [Cost and Pricing](https://dokimos.dev/evaluation/cost-and-pricing) guide for the `PriceTable` seam and the partial-coverage signal.
 
 ### 12. Multi-Turn Tool-Call Evaluation

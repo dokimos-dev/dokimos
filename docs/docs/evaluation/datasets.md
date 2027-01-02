@@ -420,6 +420,41 @@ The registry picks JSON, JSONL, or CSV from the file extension.
 
 Add the `dokimos-server-client` dependency to your classpath, and the registry also resolves `dataset://name@version` URIs against a running Dokimos server. Now a dataset can be versioned and shared instead of living in a file. See [Server datasets](../server/datasets) for the version model, the resolver's environment variables, and its offline cache.
 
+### From an HTTP endpoint
+
+The built-in resolvers read the classpath and the file system. To load a dataset from an `http://` or `https://` URL, such as a file on a CDN or the response of a REST API, register a resolver of your own. Registered resolvers are tried before the built-in ones.
+
+[`HttpDatasetResolver`](https://github.com/dokimos-dev/dokimos/blob/master/dokimos-examples/src/main/java/dev/dokimos/examples/dataset/HttpDatasetResolver.java) in the examples module is a complete one to copy. It picks JSON, JSONL, or CSV from the URL extension or the `Content-Type` header, sends headers such as a bearer token, and reports every failure as a `DatasetResolutionException`:
+
+<Tabs groupId="lang" defaultValue="java">
+  <TabItem value="java" label="Java">
+
+```java
+DatasetResolverRegistry.getInstance()
+    .register(HttpDatasetResolver.builder()
+        .header("Authorization", "Bearer " + token)
+        .build());
+
+Dataset dataset = Dataset.load("https://api.example.com/qa-dataset-v1.json");
+```
+
+  </TabItem>
+  <TabItem value="kotlin" label="Kotlin">
+
+```kotlin
+DatasetResolverRegistry.getInstance()
+    .register(
+        HttpDatasetResolver.builder()
+            .header("Authorization", "Bearer $token")
+            .build()
+    )
+
+val dataset = Dataset.load("https://api.example.com/qa-dataset-v1.json")
+```
+
+  </TabItem>
+</Tabs>
+
 ## Run a dataset in JUnit
 
 The `dokimos-junit` module feeds a dataset into a JUnit parameterized test through the `@DatasetSource` annotation. Each example arrives as one `Example` parameter, so JUnit runs your test once per example.

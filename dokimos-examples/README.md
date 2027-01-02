@@ -380,6 +380,31 @@ mvn exec:java -pl dokimos-examples \
 
 See the [Koog integration guide](https://dokimos.dev/integrations/koog) for the adapter API.
 
+### 19. HTTP Dataset Resolver
+
+[dev.dokimos.examples.dataset.HttpDatasetExample](./src/main/java/dev/dokimos/examples/dataset/HttpDatasetExample.java)
+
+Loads a dataset from an `http://` or `https://` URL through a custom `DatasetResolver`, for example a file on a CDN or the response of a REST API:
+
+- Reads JSON, JSONL, and CSV. The URL extension picks the format. Without one, as is common for REST APIs, the `Content-Type` header does.
+- Sends headers, such as `Authorization: Bearer <token>`, and follows redirects.
+- Reports a status outside 2xx, a network problem, and an invalid body as a `DatasetResolutionException`.
+
+Without arguments, it serves the bundled QA dataset from a local HTTP server, so it needs no network and no API key. Pass a URL to load that dataset instead, and set `DATASET_API_TOKEN` when the API needs a bearer token.
+
+**Run**:
+
+```bash
+mvn exec:java -pl dokimos-examples \
+  -Dexec.mainClass="dev.dokimos.examples.dataset.HttpDatasetExample"
+```
+
+[HttpDatasetResolverTest](./src/test/java/dev/dokimos/examples/dataset/HttpDatasetResolverTest.java) runs the resolver against a local HTTP server, so it needs no network either:
+
+```bash
+mvn test -pl dokimos-examples -Dtest=HttpDatasetResolverTest
+```
+
 ## Building the Examples
 
 Build all examples:
